@@ -73,6 +73,7 @@ public enum SamplingSource: String, Equatable, Sendable {
     case coreUsage
     case gpu
     case systemHealth
+    case workloads
 }
 
 public struct SamplingDiagnostic: Equatable, Sendable {
@@ -117,6 +118,8 @@ public struct DashboardSnapshot: Equatable, Sendable {
     public let aiMemoryBytes: Int64
     public let leadingAIApplicationName: String?
     public let hasActiveLocalModel: Bool
+    public let activities: [WorkloadActivity]
+    public let sourceAvailability: [String: SourceAvailability]
 
     public init(
         timestamp: Date = .now,
@@ -133,7 +136,9 @@ public struct DashboardSnapshot: Equatable, Sendable {
         gpuTelemetry: GpuTelemetry = .unavailable("GPU telemetry has not been sampled."),
         history: [HistorySample] = [],
         processNameByPID: [Int: String] = [:],
-        diagnostics: [SamplingDiagnostic] = []
+        diagnostics: [SamplingDiagnostic] = [],
+        activities: [WorkloadActivity] = [],
+        sourceAvailability: [String: SourceAvailability] = [:]
     ) {
         self.timestamp = timestamp
         self.isAvailable = isAvailable
@@ -150,6 +155,8 @@ public struct DashboardSnapshot: Equatable, Sendable {
         self.aiMemoryBytes = aiMemoryBytes
         self.leadingAIApplicationName = leadingAIApplicationName
         self.hasActiveLocalModel = hasActiveLocalModel
+        self.activities = activities
+        self.sourceAvailability = sourceAvailability
     }
 
     public static let unavailable = DashboardSnapshot(
@@ -189,7 +196,9 @@ public struct DashboardSnapshot: Equatable, Sendable {
             gpuTelemetry: gpuTelemetry,
             history: history,
             processNameByPID: processNameByPID,
-            diagnostics: diagnostics
+            diagnostics: diagnostics,
+            activities: activities,
+            sourceAvailability: sourceAvailability
         )
     }
 }

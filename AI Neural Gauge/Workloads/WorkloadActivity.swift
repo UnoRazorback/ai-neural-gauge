@@ -1,0 +1,91 @@
+import Foundation
+
+/// A local-only observation of AI work. It deliberately contains no tab title,
+/// URL, prompt, command arguments, or filesystem path.
+public struct WorkloadActivity: Equatable, Identifiable, Sendable {
+    public enum Kind: String, Equatable, Sendable {
+        case claudeCode = "Claude Code"
+        case codex = "Codex"
+        case ollama = "Ollama"
+        case lmStudio = "LM Studio"
+        case chatGPTWeb = "ChatGPT Web"
+        case codexWeb = "Codex Web"
+        case claudeWeb = "Claude Web"
+        case plaudWeb = "PLAUD Web"
+        case geminiWeb = "Gemini Web"
+        case notebookLMWeb = "NotebookLM Web"
+        case copilotWeb = "Copilot Web"
+        case perplexityWeb = "Perplexity Web"
+        case grokWeb = "Grok Web"
+        case otherAIWeb = "AI Web"
+    }
+
+    public let kind: Kind
+    /// A generic source label or local model identifier; never a session/tab title.
+    public let title: String
+    public let model: String?
+    public let route: WorkloadRoute
+    public let tokensIn: Int?
+    public let tokensOut: Int?
+    public let contextUsedTokens: Int?
+    public let memoryBytes: Int64?
+    public let lastActivity: Date?
+    /// A recognized service name, never user-provided page or prompt content.
+    public let detailNote: String?
+
+    public var id: String { "\(kind.rawValue):\(title)" }
+    public var nameDisplay: String { "\(kind.rawValue) · \(title)" }
+
+    public init(
+        kind: Kind,
+        title: String,
+        model: String? = nil,
+        route: WorkloadRoute,
+        tokensIn: Int? = nil,
+        tokensOut: Int? = nil,
+        contextUsedTokens: Int? = nil,
+        memoryBytes: Int64? = nil,
+        lastActivity: Date? = nil,
+        detailNote: String? = nil
+    ) {
+        self.kind = kind
+        self.title = title
+        self.model = model
+        self.route = route
+        self.tokensIn = tokensIn
+        self.tokensOut = tokensOut
+        self.contextUsedTokens = contextUsedTokens
+        self.memoryBytes = memoryBytes
+        self.lastActivity = lastActivity
+        self.detailNote = detailNote
+    }
+
+    public func detailDisplay(now: Date = .now) -> String {
+        var parts = [detailNote, model].compactMap { $0 }
+        if let contextUsedTokens { parts.append("ctx \(Self.formatCount(contextUsedTokens))") }
+        if let tokensIn { parts.append("in \(Self.formatCount(tokensIn))") }
+        if let tokensOut { parts.append("out \(Self.formatCount(tokensOut))") }
+        if let memoryBytes {
+            parts.append("\(ByteCountFormatter.string(fromByteCount: memoryBytes, countStyle: .memory)) VRAM")
+        }
+        if let lastActivity {
+            let minutes = max(0, Int(now.timeIntervalSince(lastActivity) / 60))
+            parts.append(minutes == 0 ? "active now" : "\(minutes)m ago")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private static func formatCount(_ count: Int) -> String {
+        switch count {
+        case 1_000_000...: String(format: "%.1fM", Double(count) / 1_000_000)
+        case 1_000...: String(format: "%.1fK", Double(count) / 1_000)
+        default: "\(count)"
+        }
+    }
+}
+
+public enum WorkloadRoute: String, Equatable, Sendable {
+    case local = "Local"
+    case cloud = "Cloud"
+    case cloudLikely = "Cloud likely"
+}

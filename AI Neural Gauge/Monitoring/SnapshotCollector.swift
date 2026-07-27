@@ -9,6 +9,7 @@ public actor SnapshotCollector: SnapshotCollecting {
     private let coreSample: @Sendable () async -> SampleResult<[CoreUsage]>
     private let gpuSample: @Sendable () async -> SampleResult<GpuTelemetry>
     private let healthSample: @Sendable () async -> SystemHealthSnapshot
+    private let workloadSample: @Sendable () async -> WorkloadSample
     private let now: @Sendable () -> Date
     private let classifier: AIProcessClassifier
 
@@ -17,10 +18,12 @@ public actor SnapshotCollector: SnapshotCollecting {
         let cores = CoreUsageSampler()
         let gpu = GpuSampler()
         let health = SystemHealthSampler()
+        let workloads = WorkloadSourceSampler()
         processSample = { await Self.offMain { processes.sampleResult() } }
         coreSample = { await cores.sampleResult() }
         gpuSample = { await Self.offMain { gpu.sampleResult() } }
         healthSample = { await health.sample() }
+        workloadSample = { await workloads.sample() }
         now = Date.init
         classifier = AIProcessClassifier()
     }
@@ -30,6 +33,7 @@ public actor SnapshotCollector: SnapshotCollecting {
         coreSample: @escaping @Sendable () async -> SampleResult<[CoreUsage]>,
         gpuSample: @escaping @Sendable () async -> SampleResult<GpuTelemetry>,
         healthSample: @escaping @Sendable () async -> SystemHealthSnapshot,
+        workloadSample: @escaping @Sendable () async -> WorkloadSample = { .unavailable },
         now: @escaping @Sendable () -> Date = Date.init,
         classifier: AIProcessClassifier = AIProcessClassifier()
     ) {
@@ -37,6 +41,7 @@ public actor SnapshotCollector: SnapshotCollecting {
         self.coreSample = coreSample
         self.gpuSample = gpuSample
         self.healthSample = healthSample
+        self.workloadSample = workloadSample
         self.now = now
         self.classifier = classifier
     }
@@ -46,14 +51,18 @@ public actor SnapshotCollector: SnapshotCollecting {
         async let coreResult = coreSample()
         async let gpuResult = gpuSample()
         async let health = healthSample()
-        let (processesResult, coresResult, gpuResultValue, healthValue) = await (processResult, coreResult, gpuResult, health)
+        async let workloads = workloadSample()
+        let (processesResult, coresResult, gpuResultValue, healthValue, workloadValue) = await (processResult, coreResult, gpuResult, health, workloads)
         let records = processesResult.value
         let processes = classifier.classify(records)
         let groups = ProcessGrouper.group(processes)
         let summary = ResourceSummary(processes: processes)
         let diagnostics = [processesResult.diagnostic, coresResult.diagnostic, gpuResultValue.diagnostic].compactMap { $0 }
+            + workloadValue.sources.values.compactMap { availability in
+                availability.diagnosticMessage.map { SamplingDiagnostic(source: .workloads, message: $0) }
+            }
         let leadingName = groups.first?.name
-        let hasLocalModel = processes.contains { process in
+        let hasLocalModel = workloadValue.activities.contains { $0.route == .local } || processes.contains { process in
             let text = "\(process.record.commandName) \(process.record.arguments)".lowercased()
             return text.contains("ollama") || text.contains("lmstudio") || text.contains("lm studio") || text.contains("llama")
         }
@@ -65,7 +74,9 @@ public actor SnapshotCollector: SnapshotCollecting {
             gpuTelemetry: gpuResultValue.value,
             history: [],
             processNameByPID: Dictionary(records.map { ($0.pid, $0.commandName) }, uniquingKeysWith: { first, _ in first }),
-            diagnostics: diagnostics
+            diagnostics: diagnostics,
+            activities: workloadValue.activities,
+            sourceAvailability: workloadValue.sources
         )
     }
 
