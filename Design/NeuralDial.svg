@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title description">
+  <title id="title">AI Neural Gauge Neural Dial</title>
+  <desc id="description">A white semicircular gauge with five connected neural nodes, a needle, and a hub on an original blue-to-violet rounded square.</desc>
+  <defs>
+    <linearGradient id="neural-dial-gradient" x1="128" y1="128" x2="896" y2="896" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1677FF"/>
+      <stop offset="0.52" stop-color="#5451E8"/>
+      <stop offset="1" stop-color="#8B38D9"/>
+    </linearGradient>
+    <filter id="icon-shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="24" stdDeviation="32" flood-color="#15104C" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <!-- Transparent outer margin preserves the silhouette under the macOS icon mask. -->
+  <rect x="64" y="64" width="896" height="896" rx="210" fill="url(#neural-dial-gradient)" filter="url(#icon-shadow)"/>
+
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
+    <!-- The arc is both a gauge scale and the connection between five neural nodes. -->
+    <path d="M236 660A276 276 0 0 1 788 660" stroke-width="44"/>
+
+    <!-- Needle and hub stay bold enough to read at the smallest macOS icon size. -->
+    <path d="M512 660L654 454" stroke-width="52"/>
+  </g>
+
+  <g fill="#FFFFFF">
+    <circle cx="255" cy="559" r="30"/>
+    <circle cx="361" cy="409" r="30"/>
+    <circle cx="512" cy="354" r="30"/>
+    <circle cx="663" cy="409" r="30"/>
+    <circle cx="769" cy="559" r="30"/>
+    <circle cx="512" cy="660" r="62"/>
+  </g>
+</svg>

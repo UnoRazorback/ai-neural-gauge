@@ -15,16 +15,17 @@ struct MenuBarLabelView: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: "cpu")
-                .overlay {
-                    Image(systemName: "waveform.path.ecg")
-                        .font(.system(size: 7, weight: .bold))
-                }
+            Image("MenuBarNeuralDial")
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 18, height: 18)
+                .foregroundStyle(statusColor)
             Text(title)
                 .monospacedDigit()
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("AI Neural Gauge, \(title)")
+        .accessibilityLabel("AI Neural Gauge, status \(statusAccessibilityLabel), \(title)")
         .task {
             guard !handledUITestLaunch,
                   ProcessInfo.processInfo.arguments.contains("--ui-test-open-dashboard")
@@ -43,6 +44,25 @@ struct MenuBarLabelView: View {
             aiMemoryBytes: snapshot.processMetricAvailability.hasDisplayableMetrics ? snapshot.aiMemoryBytes : nil,
             processMetricAvailability: snapshot.processMetricAvailability
         )
+    }
+
+    private var statusAccessibilityLabel: String {
+        switch model.presentationState {
+        case .unavailable: "unavailable"
+        case .normal: "normal"
+        case .elevated: "elevated"
+        case .heavy: "heavy"
+        case .paused: "paused"
+        }
+    }
+
+    private var statusColor: Color {
+        switch model.presentationState {
+        case .unavailable, .paused: .secondary
+        case .normal: .primary
+        case .elevated: .orange
+        case .heavy: .red
+        }
     }
 
     private func openDashboard() {

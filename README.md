@@ -1,0 +1,131 @@
+# AI Neural Gauge
+
+![Neural Dial app icon](AI%20Neural%20Gauge/Assets.xcassets/AppIcon.appiconset/AppIcon-128.png)
+
+AI Neural Gauge is a private, local-first macOS menu-bar monitor for understanding how AI workloads affect an Apple-silicon Mac. It keeps the glance tiny, then provides a decision-first dashboard when you need the explanation.
+
+## What does it answer?
+
+- Is an AI workload active, and which application or local model is leading it?
+- How much whole-Mac CPU and unified memory are classified AI processes using?
+- Are memory pressure, swap, thermal state, power source, or Low Power Mode becoming the bottleneck?
+- Is the current reading live, stale, unavailable, or paused?
+- Which measurements came from macOS, a loopback model service, a browser, or a local session log?
+
+## Screenshot
+
+![AI Neural Gauge dashboard showing current impact, active workload, trends, and source diagnostics](docs/images/dashboard.png)
+
+## Features
+
+- Silent `MenuBarExtra` launch with the accessible Neural Dial template glyph and a selectable compact metric.
+- Native SwiftUI dashboard for health, AI CPU/memory, process groups, short in-memory trends, per-core CPU, GPU availability, and source diagnostics.
+- Process classification that groups known AI apps and helpers while showing confidence rather than claiming false precision.
+- Apple-silicon health sampling for CPU, unified-memory pressure, swap, thermal state, battery/AC power, and Low Power Mode.
+- Local workload context from Ollama, LM Studio, recent Codex/Claude Code session metadata, and supported active browser tabs.
+- Battery-aware refresh intervals, pause/manual refresh, launch at login, and opt-in sustained alerts with cooldowns.
+- Explicit stale and unavailable states; failed samplers are never silently rendered as zero.
+- No analytics, crash reporting, remote telemetry, persistent monitoring history, or third-party runtime dependencies.
+
+## Requirements
+
+- Apple-silicon Mac (`arm64`).
+- macOS 13.0 or later.
+- To build: Xcode 27 beta 4, exactly `Xcode 27.0` build `27A5228h`.
+
+The release scripts default to the verified beta location but accept an environment override for another machine:
+
+```bash
+DEVELOPER_DIR="/Users/scott/Downloads/Xcode-beta.app/Contents/Developer" \
+xcodebuild -version
+
+DEVELOPER_DIR="/path/to/Xcode-beta.app/Contents/Developer" \
+xcodebuild build \
+  -project "AI Neural Gauge.xcodeproj" \
+  -scheme "AI Neural Gauge" \
+  -destination "platform=macOS,arch=arm64"
+```
+
+The version check must print both `Xcode 27.0` and `Build version 27A5228h`.
+
+## Privacy and local data sources
+
+AI Neural Gauge sends no telemetry. Sampling and classification happen on the Mac, and the rolling trend exists only in memory. Settings such as refresh intervals and alert choices are stored locally.
+
+The app reads:
+
+- `/bin/ps` for current process identifiers, names, command lines, CPU, and resident memory;
+- Mach and IOKit APIs for CPU counters, memory, power, and related system-health values;
+- `/usr/sbin/ioreg` for GPU fields exposed by the current Mac and macOS version;
+- loopback-only Ollama (`127.0.0.1:11434`) and LM Studio (`127.0.0.1:1234`) status endpoints;
+- recent local Codex and Claude Code JSONL session metadata for model/token activity;
+- titles and URLs of active tabs in visible supported browser windows, only long enough to classify supported AI services.
+
+Prompts, completions, browser titles, URLs, process arguments, and local session-log contents are not persisted or transmitted by the app. See [PRIVACY.md](PRIVACY.md) for the complete data and retention contract.
+
+## Permissions
+
+### Browser Automation
+
+Browser workload classification is optional. macOS asks for Automation access the first time the app attempts to inspect supported browsers. To review or change access:
+
+1. Open **System Settings → Privacy & Security → Automation**.
+2. Find **AI Neural Gauge**.
+3. Enable only the browsers you want it to inspect.
+
+If access is denied, the dashboard reports the browser source as permission denied; core process and system monitoring continue.
+
+### Notifications
+
+Notifications are off by default and are requested only after you enable them:
+
+1. Open AI Neural Gauge **Settings**.
+2. Turn on **Enable notifications**.
+3. Approve the macOS prompt.
+4. Choose sustained CPU/memory durations, system-health rules, and cooldown.
+
+You can revoke access in **System Settings → Notifications → AI Neural Gauge**. Launch at login is also opt-in from Settings.
+
+## Development and tests
+
+Open `AI Neural Gauge.xcodeproj`, or run the complete unit and UI suite:
+
+```bash
+DEVELOPER_DIR="/path/to/Xcode-beta.app/Contents/Developer" \
+xcodebuild test \
+  -project "AI Neural Gauge.xcodeproj" \
+  -scheme "AI Neural Gauge" \
+  -destination "platform=macOS,arch=arm64" \
+  -derivedDataPath /tmp/ai-neural-gauge-derived
+```
+
+Focused unit tests can use the `AI Neural GaugeTests` scheme. Contributions must follow [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Release build
+
+```bash
+DEVELOPER_DIR="/path/to/Xcode-beta.app/Contents/Developer" \
+scripts/build-release.sh
+
+DEVELOPER_DIR="/path/to/Xcode-beta.app/Contents/Developer" \
+scripts/verify-release.sh \
+  "dist/AI-Neural-Gauge-0.3.0/AI Neural Gauge.app"
+```
+
+This produces `dist/AI-Neural-Gauge-0.3.0.zip`. The local release is ad-hoc signed for integrity verification; public distribution still requires a Developer ID signature and Apple notarization.
+
+## Known telemetry limitations
+
+- AI process attribution is classification and correlation, not proof that a process caused a system-wide condition.
+- Apple unified memory is shown as unified memory; the app does not pretend it is a discrete VRAM meter.
+- `ioreg` GPU keys vary by hardware and macOS release. Missing or unsupported values are labeled unavailable. Neural Engine utilization is not reported.
+- Local model endpoints reveal loaded/resident models, not necessarily an active inference phase or tokens per second.
+- Browser inspection covers only the active tab in visible windows of supported browsers and requires Automation permission.
+- Recent Codex/Claude activity is inferred from local session metadata and modification time; the app does not inspect prompt text for display.
+- The dashboard trend is a short, in-memory session window and resets when the app exits.
+
+## Roadmap and license
+
+The independent product roadmap is in [ROADMAP.md](ROADMAP.md), informed by a feature-level review in [docs/research/comparable-products-2026-07.md](docs/research/comparable-products-2026-07.md). No competitor code or assets were copied.
+
+AI Neural Gauge is available under the [MIT License](LICENSE). Copyright © 2026 Scott Ray.

@@ -1,0 +1,45 @@
+# Privacy
+
+AI Neural Gauge 0.3.0 is a local monitoring utility. It contains no analytics, advertising, tracking SDK, crash-report upload, account system, cloud synchronization, or remote telemetry. The app does not send monitoring data to the developer or any third party.
+
+## Data sources
+
+The app may read the following local sources while monitoring is active:
+
+| Source | Data read | Purpose |
+|---|---|---|
+| `/bin/ps` | PID/parent PID, executable and command line, CPU, memory percentage, and resident memory | Classify AI-related processes and aggregate their current resource use |
+| Mach APIs | System and per-core CPU counters, memory and swap information | Describe whole-Mac load and unified-memory health |
+| IOKit power APIs | AC/battery source and charge state | Select battery-aware refresh behavior and explain power context |
+| `/usr/sbin/ioreg` | GPU fields exposed by `IOAccelerator` | Show available GPU status without elevated privileges |
+| Ollama loopback API | Loaded model name, loaded size, and `size_vram` when provided at `http://127.0.0.1:11434/api/ps` | Identify locally resident Ollama models |
+| LM Studio loopback API | Loaded model identifiers and state at `http://127.0.0.1:1234/api/v0/models` | Identify locally loaded LM Studio models |
+| Codex and Claude Code session logs | Recent JSONL metadata including model, token counts, modification time, and session presence | Indicate recent local AI-tool activity |
+| Browser Automation | Title and URL of the active tab in each visible supported browser window | Classify whether a supported AI web service is active |
+
+The app does not connect to non-loopback AI service endpoints. Normal macOS framework behavior, such as notification delivery by the operating system, remains controlled by macOS.
+
+## Transient sensitive values
+
+Process command lines, browser titles/URLs, and local JSONL contents are transient classification inputs. Browser classification retains only the browser name, a recognized service category, and observation time. Session scanners retain only derived activity metadata. AI Neural Gauge does not persist or transmit prompts, completions, browser titles, browser URLs, process arguments, or raw session-log records.
+
+## Storage and retention
+
+- Current snapshots and the short trend buffer are held only in memory and are discarded when the app exits.
+- There is no persistent monitoring history.
+- User-selected preferences—refresh cadence, menu-bar metric, notification thresholds, and similar settings—are stored locally with macOS preferences.
+- Notification authorization and launch-at-login registration are managed by macOS.
+
+## Permissions and control
+
+Browser inspection requires macOS Automation permission and remains useful only for browsers the user authorizes. Notification access is requested only after the user enables notifications. Either permission can be revoked in System Settings without disabling core process and system-health monitoring.
+
+Pausing monitoring stops scheduled samples. Quitting the app clears all in-memory monitoring state.
+
+## Network behavior
+
+The only application-initiated HTTP requests are short-timeout status requests to the loopback addresses listed above. AI Neural Gauge has no updater, public-IP lookup, analytics endpoint, or internet telemetry endpoint.
+
+## Questions
+
+Privacy issues should be reported through the repository issue tracker without attaching private prompts, session logs, browser history, or full process listings.
