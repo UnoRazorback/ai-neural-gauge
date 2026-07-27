@@ -8,14 +8,14 @@ struct AINeuralGaugeApp: App {
         MenuBarExtra {
             MenuBarContentView(model: model)
         } label: {
-            Image(systemName: "waveform.path.ecg")
-                .accessibilityLabel("Pulse Chip")
+            MenuBarLabelView(model: model)
         }
         .menuBarExtraStyle(.window)
 
         Window("AI Neural Gauge Dashboard", id: "dashboard") {
             DashboardView(model: model)
         }
+        .defaultSize(width: 920, height: 760)
 
         Settings {
             SettingsView(model: model)

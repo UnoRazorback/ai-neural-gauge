@@ -35,6 +35,20 @@
                ReferencedContainer="container:AI Neural Gauge.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting="YES"
+            buildForRunning="NO"
+            buildForProfiling="NO"
+            buildForArchiving="NO"
+            buildForAnalyzing="YES">
+            <BuildableReference
+               BuildableIdentifier="primary"
+               BlueprintIdentifier="G70000000000000000000052"
+               BuildableName="AI Neural GaugeUITests.xctest"
+               BlueprintName="AI Neural GaugeUITests"
+               ReferencedContainer="container:AI Neural Gauge.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
@@ -51,6 +65,17 @@
                BlueprintIdentifier="A10000000000000000000052"
                BuildableName="AI Neural GaugeTests.xctest"
                BlueprintName="AI Neural GaugeTests"
+               ReferencedContainer="container:AI Neural Gauge.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped="NO"
+            parallelizable="NO">
+            <BuildableReference
+               BuildableIdentifier="primary"
+               BlueprintIdentifier="G70000000000000000000052"
+               BuildableName="AI Neural GaugeUITests.xctest"
+               BlueprintName="AI Neural GaugeUITests"
                ReferencedContainer="container:AI Neural Gauge.xcodeproj">
             </BuildableReference>
          </TestableReference>
