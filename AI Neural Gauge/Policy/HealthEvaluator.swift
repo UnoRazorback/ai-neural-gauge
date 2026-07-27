@@ -1,19 +1,5 @@
 import Foundation
 
-// Task 6 owns persisted alert configuration and will extend this canonical
-// policy input with sustained-duration and notification settings.
-public struct AlertThresholds: Equatable, Sendable {
-    public let aiCPUPercent: Double
-    public let aiMemoryBytes: Int64
-
-    public init(aiCPUPercent: Double, aiMemoryBytes: Int64) {
-        self.aiCPUPercent = aiCPUPercent
-        self.aiMemoryBytes = aiMemoryBytes
-    }
-
-    public static let defaults = AlertThresholds(aiCPUPercent: 80, aiMemoryBytes: 4_000_000_000)
-}
-
 public enum HealthSeverity: String, Equatable, Sendable {
     case unavailable
     case normal

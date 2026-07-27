@@ -18,7 +18,7 @@ struct AINeuralGaugeApp: App {
         }
 
         Settings {
-            SettingsView()
+            SettingsView(model: model)
         }
     }
 }

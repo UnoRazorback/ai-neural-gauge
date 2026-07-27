@@ -1,0 +1,129 @@
+import Combine
+import Foundation
+
+protocol AppSettingsStore: AnyObject {
+    func object(forKey key: String) -> Any?
+    func set(_ value: Any?, forKey key: String)
+}
+
+extension UserDefaults: AppSettingsStore {}
+
+public enum MenuBarMetric: String, CaseIterable, Equatable, Sendable {
+    case state
+    case aiCPU
+    case aiMemory
+
+    var title: String {
+        switch self {
+        case .state: "State only"
+        case .aiCPU: "AI CPU"
+        case .aiMemory: "AI memory"
+        }
+    }
+}
+
+@MainActor
+final class AppSettings: ObservableObject {
+    @Published var menuBarMetric: MenuBarMetric { didSet { persist(menuBarMetric.rawValue, key: Keys.menuBarMetric) } }
+    @Published var acRefreshSeconds: Int { didSet { persist(acRefreshSeconds, key: Keys.acRefreshSeconds) } }
+    @Published var batteryRefreshSeconds: Int { didSet { persist(batteryRefreshSeconds, key: Keys.batteryRefreshSeconds) } }
+    @Published var adaptOnBattery: Bool { didSet { persist(adaptOnBattery, key: Keys.adaptOnBattery) } }
+    @Published var adaptForLowPowerMode: Bool { didSet { persist(adaptForLowPowerMode, key: Keys.adaptForLowPowerMode) } }
+    @Published var notificationsEnabled: Bool { didSet { persist(notificationsEnabled, key: Keys.notificationsEnabled) } }
+    @Published var aiCPUThresholdPercent: Double { didSet { persist(aiCPUThresholdPercent, key: Keys.aiCPUThresholdPercent) } }
+    @Published var aiMemoryThresholdBytes: Int64 { didSet { persist(aiMemoryThresholdBytes, key: Keys.aiMemoryThresholdBytes) } }
+    @Published var cpuSustainedSeconds: Int { didSet { persist(cpuSustainedSeconds, key: Keys.cpuSustainedSeconds) } }
+    @Published var memorySustainedSeconds: Int { didSet { persist(memorySustainedSeconds, key: Keys.memorySustainedSeconds) } }
+    @Published var notifySeriousThermal: Bool { didSet { persist(notifySeriousThermal, key: Keys.notifySeriousThermal) } }
+    @Published var notifyCriticalMemoryPressure: Bool { didSet { persist(notifyCriticalMemoryPressure, key: Keys.notifyCriticalMemoryPressure) } }
+    @Published var notificationCooldownSeconds: Int { didSet { persist(notificationCooldownSeconds, key: Keys.notificationCooldownSeconds) } }
+
+    var refreshSettings: RefreshSettings {
+        RefreshSettings(
+            acInterval: .seconds(acRefreshSeconds),
+            batteryInterval: .seconds(batteryRefreshSeconds),
+            adaptOnBattery: adaptOnBattery,
+            adaptForLowPowerMode: adaptForLowPowerMode
+        )
+    }
+
+    var alertThresholds: AlertThresholds {
+        AlertThresholds(
+            aiCPUPercent: aiCPUThresholdPercent,
+            aiMemoryBytes: aiMemoryThresholdBytes,
+            aiCPUSustainedSeconds: TimeInterval(cpuSustainedSeconds),
+            aiMemorySustainedSeconds: TimeInterval(memorySustainedSeconds),
+            notifySeriousThermal: notifySeriousThermal,
+            notifyCriticalMemoryPressure: notifyCriticalMemoryPressure,
+            cooldownSeconds: TimeInterval(notificationCooldownSeconds)
+        )
+    }
+
+    private let store: any AppSettingsStore
+
+    init(store: any AppSettingsStore = UserDefaults.standard) {
+        self.store = store
+        menuBarMetric = Self.menuBarMetric(from: store.object(forKey: Keys.menuBarMetric))
+        acRefreshSeconds = Self.interval(from: store.object(forKey: Keys.acRefreshSeconds), allowed: [2, 5, 15], defaultValue: 5)
+        batteryRefreshSeconds = Self.interval(from: store.object(forKey: Keys.batteryRefreshSeconds), allowed: [5, 15, 30], defaultValue: 15)
+        adaptOnBattery = Self.bool(from: store.object(forKey: Keys.adaptOnBattery), defaultValue: true)
+        adaptForLowPowerMode = Self.bool(from: store.object(forKey: Keys.adaptForLowPowerMode), defaultValue: true)
+        notificationsEnabled = Self.bool(from: store.object(forKey: Keys.notificationsEnabled), defaultValue: false)
+        aiCPUThresholdPercent = Self.positiveDouble(from: store.object(forKey: Keys.aiCPUThresholdPercent), defaultValue: 80)
+        aiMemoryThresholdBytes = Self.positiveInt64(from: store.object(forKey: Keys.aiMemoryThresholdBytes), defaultValue: 4_000_000_000)
+        cpuSustainedSeconds = Self.positiveInt(from: store.object(forKey: Keys.cpuSustainedSeconds), defaultValue: 60)
+        memorySustainedSeconds = Self.positiveInt(from: store.object(forKey: Keys.memorySustainedSeconds), defaultValue: 60)
+        notifySeriousThermal = Self.bool(from: store.object(forKey: Keys.notifySeriousThermal), defaultValue: true)
+        notifyCriticalMemoryPressure = Self.bool(from: store.object(forKey: Keys.notifyCriticalMemoryPressure), defaultValue: true)
+        notificationCooldownSeconds = Self.positiveInt(from: store.object(forKey: Keys.notificationCooldownSeconds), defaultValue: 15 * 60)
+    }
+
+    private func persist(_ value: Any, key: String) {
+        store.set(value, forKey: key)
+    }
+
+    private static func menuBarMetric(from value: Any?) -> MenuBarMetric {
+        guard let rawValue = value as? String, let metric = MenuBarMetric(rawValue: rawValue) else { return .state }
+        return metric
+    }
+
+    private static func interval(from value: Any?, allowed: Set<Int>, defaultValue: Int) -> Int {
+        guard let number = value as? NSNumber, allowed.contains(number.intValue) else { return defaultValue }
+        return number.intValue
+    }
+
+    private static func bool(from value: Any?, defaultValue: Bool) -> Bool {
+        value as? Bool ?? defaultValue
+    }
+
+    private static func positiveInt(from value: Any?, defaultValue: Int) -> Int {
+        guard let number = value as? NSNumber, number.intValue > 0 else { return defaultValue }
+        return number.intValue
+    }
+
+    private static func positiveInt64(from value: Any?, defaultValue: Int64) -> Int64 {
+        guard let number = value as? NSNumber, number.int64Value > 0 else { return defaultValue }
+        return number.int64Value
+    }
+
+    private static func positiveDouble(from value: Any?, defaultValue: Double) -> Double {
+        guard let number = value as? NSNumber, number.doubleValue > 0 else { return defaultValue }
+        return number.doubleValue
+    }
+
+    private enum Keys {
+        static let menuBarMetric = "menuBarMetric"
+        static let acRefreshSeconds = "acRefreshSeconds"
+        static let batteryRefreshSeconds = "batteryRefreshSeconds"
+        static let adaptOnBattery = "adaptOnBattery"
+        static let adaptForLowPowerMode = "adaptForLowPowerMode"
+        static let notificationsEnabled = "notificationsEnabled"
+        static let aiCPUThresholdPercent = "aiCPUThresholdPercent"
+        static let aiMemoryThresholdBytes = "aiMemoryThresholdBytes"
+        static let cpuSustainedSeconds = "cpuSustainedSeconds"
+        static let memorySustainedSeconds = "memorySustainedSeconds"
+        static let notifySeriousThermal = "notifySeriousThermal"
+        static let notifyCriticalMemoryPressure = "notifyCriticalMemoryPressure"
+        static let notificationCooldownSeconds = "notificationCooldownSeconds"
+    }
+}
