@@ -18,7 +18,7 @@ public actor SnapshotCollector: SnapshotCollecting {
         let gpu = GpuSampler()
         let health = SystemHealthSampler()
         processSample = { await Self.offMain { processes.sampleResult() } }
-        coreSample = { .success(await cores.sample()) }
+        coreSample = { await cores.sampleResult() }
         gpuSample = { await Self.offMain { gpu.sampleResult() } }
         healthSample = { await health.sample() }
         now = Date.init

@@ -15,8 +15,17 @@ public struct ProcessListSampler: Sendable {
         do {
             let namesOutput = try commandRunner(["/bin/ps", "-arcwwwxo", "pid=,ppid=,pcpu=,pmem=,rss=,command="])
             let records = ProcessParser.parse(namesOutput)
-            let argumentsByPID = (try? commandRunner(["/bin/ps", "-awwwxo", "pid=,command="]))
-                .map(ProcessParser.parseArguments) ?? [:]
+            let argumentsOutput: String
+            do {
+                argumentsOutput = try commandRunner(["/bin/ps", "-awwwxo", "pid=,command="])
+            } catch {
+                return .failure(
+                    source: .processList,
+                    message: "Process arguments unavailable: \(error.localizedDescription)",
+                    fallback: records
+                )
+            }
+            let argumentsByPID = ProcessParser.parseArguments(argumentsOutput)
             let resolvedRecords = records.map { record in
                 guard let arguments = argumentsByPID[record.pid] else { return record }
                 return ProcessRecord(pid: record.pid, ppid: record.ppid, cpuPercent: record.cpuPercent, memoryPercent: record.memoryPercent, rssKilobytes: record.rssKilobytes, commandName: record.commandName, arguments: arguments)

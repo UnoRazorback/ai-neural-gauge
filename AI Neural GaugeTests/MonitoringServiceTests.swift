@@ -41,6 +41,24 @@ final class MonitoringServiceTests: XCTestCase {
         XCTAssertEqual(cancellationCount, 1)
     }
 
+    func testStartupCollectsBeforeSelectingBatteryCadence() async {
+        let clock = TestMonitoringClock()
+        let collector = FixtureCollector(snapshot: .fixture(powerSource: .battery))
+        let service = MonitoringService(
+            collector: collector,
+            clock: clock,
+            automaticallyStarts: true
+        )
+
+        await clock.waitForSleepRequests(count: 1)
+
+        let intervals = await clock.requestedIntervals()
+        let collectionCount = await collector.collectionCount()
+        XCTAssertEqual(collectionCount, 1)
+        XCTAssertEqual(intervals, [.seconds(15)])
+        service.pause()
+    }
+
     func testPauseCancelsScheduledWork() async {
         let clock = TestMonitoringClock()
         let service = MonitoringService(
@@ -117,10 +135,10 @@ private actor TestMonitoringClock: MonitoringClock {
 }
 
 private extension DashboardSnapshot {
-    static func fixture() -> DashboardSnapshot {
+    static func fixture(powerSource: PowerSource = .ac) -> DashboardSnapshot {
         DashboardSnapshot(
             isAvailable: true,
-            health: .fixture(powerSource: .ac),
+            health: .fixture(powerSource: powerSource),
             aiCPUPercent: 21,
             aiMemoryBytes: 2_048,
             leadingAIApplicationName: "Claude",

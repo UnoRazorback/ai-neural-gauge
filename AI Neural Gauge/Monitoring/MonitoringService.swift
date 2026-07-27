@@ -26,6 +26,7 @@ public final class MonitoringService: ObservableObject {
     private var trendBuffer = TrendBuffer()
     private var cadenceHealth = DashboardSnapshot.unavailable.health
     private var scheduledTask: Task<Void, Never>?
+    private var startupTask: Task<Void, Never>?
     private var refreshTask: Task<DashboardSnapshot, Never>?
 
     public init(
@@ -44,8 +45,11 @@ public final class MonitoringService: ObservableObject {
     }
 
     public func start() {
-        guard !isPaused, scheduledTask == nil else { return }
-        scheduleNextRefresh()
+        guard !isPaused, scheduledTask == nil, startupTask == nil else { return }
+        startupTask = Task { [weak self] in
+            await self?.refresh(rescheduleAfterward: true)
+            self?.startupTask = nil
+        }
     }
 
     public func pause() {
@@ -57,7 +61,7 @@ public final class MonitoringService: ObservableObject {
     public func resume() {
         guard isPaused else { return }
         isPaused = false
-        scheduleNextRefresh()
+        start()
     }
 
     public func refreshNow() async {
@@ -130,5 +134,8 @@ public final class MonitoringService: ObservableObject {
         lastRefresh = snapshot.timestamp
     }
 
-    deinit { scheduledTask?.cancel() }
+    deinit {
+        scheduledTask?.cancel()
+        startupTask?.cancel()
+    }
 }

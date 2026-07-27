@@ -33,24 +33,46 @@ public enum CoreUsageCalculator {
 
 public actor CoreUsageSampler {
     private var previousTicks: [CoreTick]?
-    public init() {}
-    public func sample() -> [CoreUsage] {
-        let current = readTicks()
-        defer { previousTicks = current }
-        return CoreUsageCalculator.calculate(previous: previousTicks, current: current)
+    private var latestUsage: [CoreUsage] = []
+    private let tickReader: @Sendable () -> SampleResult<[CoreTick]>
+
+    public init() {
+        tickReader = Self.readTicks
     }
 
-    private func readTicks() -> [CoreTick] {
+    public init(tickReader: @escaping @Sendable () -> SampleResult<[CoreTick]>) {
+        self.tickReader = tickReader
+    }
+
+    public func sample() -> [CoreUsage] { sampleResult().value }
+
+    public func sampleResult() -> SampleResult<[CoreUsage]> {
+        let tickResult = tickReader()
+        guard case let .success(current) = tickResult else {
+            guard case let .failure(source, message, _) = tickResult else {
+                fatalError("Unhandled core tick result")
+            }
+            return .failure(source: source, message: message, fallback: latestUsage)
+        }
+        let usage = CoreUsageCalculator.calculate(previous: previousTicks, current: current)
+        previousTicks = current
+        latestUsage = usage
+        return .success(usage)
+    }
+
+    private static func readTicks() -> SampleResult<[CoreTick]> {
         var processorInfo: processor_info_array_t?
         var messageCount: mach_msg_type_number_t = 0
         var processorCount: natural_t = 0
         guard host_processor_info(mach_host_self(), PROCESSOR_CPU_LOAD_INFO, &processorCount, &processorInfo, &messageCount) == KERN_SUCCESS,
-              let processorInfo else { return [] }
+              let processorInfo else {
+            return .failure(source: .coreUsage, message: "Core usage sampling is unavailable.", fallback: [])
+        }
         defer { vm_deallocate(mach_task_self_, vm_address_t(bitPattern: processorInfo), vm_size_t(messageCount) * vm_size_t(MemoryLayout<integer_t>.stride)) }
-        return (0..<Int(processorCount)).map { index in
+        return .success((0..<Int(processorCount)).map { index in
             let base = index * Int(CPU_STATE_MAX)
             return CoreTick(user: UInt64(bitPattern: Int64(processorInfo[base + Int(CPU_STATE_USER)])), system: UInt64(bitPattern: Int64(processorInfo[base + Int(CPU_STATE_SYSTEM)])), idle: UInt64(bitPattern: Int64(processorInfo[base + Int(CPU_STATE_IDLE)])), nice: UInt64(bitPattern: Int64(processorInfo[base + Int(CPU_STATE_NICE)])))
-        }
+        })
     }
 }
 

@@ -71,4 +71,22 @@ final class ProcessParserTests: XCTestCase {
         XCTAssertEqual(records[0].commandName, "Claude Helper (Renderer)")
         XCTAssertTrue(records[0].arguments.contains("--type=renderer"))
     }
+
+    func testSamplerReportsArgumentQueryFailureWhilePreservingProcessRecords() throws {
+        let sampler = ProcessListSampler { arguments in
+            if arguments.contains("-arcwwwxo") {
+                return "  10 1 5.0 0.1 1024 Claude"
+            }
+            throw SamplingCommandError.failed("arguments unavailable")
+        }
+
+        let result = sampler.sampleResult()
+
+        guard case let .failure(source, message, fallback) = result else {
+            return XCTFail("Expected argument sampling failure diagnostic")
+        }
+        XCTAssertEqual(source, .processList)
+        XCTAssertEqual(message, "Process arguments unavailable: arguments unavailable")
+        XCTAssertEqual(fallback.map(\.pid), [10])
+    }
 }
