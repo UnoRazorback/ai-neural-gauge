@@ -26,6 +26,32 @@ final class GaugeFormatterTests: XCTestCase {
         )
     }
 
+    func testUnavailableProcessMetricOverridesOtherwiseNormalState() {
+        XCTAssertEqual(
+            GaugeFormatter.menuBarTitle(
+                state: .normal(""),
+                metric: .aiCPU,
+                aiCPUPercent: 0,
+                aiMemoryBytes: 0,
+                processMetricAvailability: .unavailable(message: "ps exited 1")
+            ),
+            "AI --"
+        )
+    }
+
+    func testStaleProcessMetricIsCalledOutInsteadOfShowingCurrentValue() {
+        XCTAssertEqual(
+            GaugeFormatter.menuBarTitle(
+                state: .normal(""),
+                metric: .aiMemory,
+                aiCPUPercent: 12,
+                aiMemoryBytes: 500_000_000,
+                processMetricAvailability: .stale(message: "ps timed out")
+            ),
+            "AI Stale"
+        )
+    }
+
     func testStateOnlyNamesCurrentHealth() {
         XCTAssertEqual(
             GaugeFormatter.menuBarTitle(

@@ -2,7 +2,7 @@ import XCTest
 @testable import AI_Neural_Gauge
 
 final class SourceAvailabilityTests: XCTestCase {
-    func testUnavailableBrowserSourceIsIncludedAsDiagnosticInsteadOfNoActivity() async {
+    func testUnavailableBrowserSourceIsRepresentedOnceBySourceAvailability() async {
         let timestamp = Date(timeIntervalSince1970: 1_000)
         let collector = SnapshotCollector(
             processSample: { .success([]) },
@@ -22,7 +22,7 @@ final class SourceAvailabilityTests: XCTestCase {
 
         XCTAssertEqual(snapshot.activities, [])
         XCTAssertEqual(snapshot.sourceAvailability["browser"], .permissionDenied(message: "Browser activity requires Automation access."))
-        XCTAssertTrue(snapshot.diagnostics.contains(.init(source: .workloads, message: "Browser activity requires Automation access.")))
+        XCTAssertFalse(snapshot.diagnostics.contains(.init(source: .workloads, message: "Browser activity requires Automation access.")))
     }
 }
 

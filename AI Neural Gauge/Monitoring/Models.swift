@@ -102,6 +102,23 @@ public enum SampleResult<Value: Sendable>: Sendable {
     }
 }
 
+public enum ProcessMetricAvailability: Equatable, Sendable {
+    case available
+    case stale(message: String)
+    case unavailable(message: String)
+
+    public var hasDisplayableMetrics: Bool {
+        switch self {
+        case .available, .stale: true
+        case .unavailable: false
+        }
+    }
+
+    public var isFresh: Bool {
+        self == .available
+    }
+}
+
 public struct DashboardSnapshot: Equatable, Sendable {
     public let timestamp: Date
     public let isAvailable: Bool
@@ -114,18 +131,23 @@ public struct DashboardSnapshot: Equatable, Sendable {
     public let history: [HistorySample]
     public let processNameByPID: [Int: String]
     public let diagnostics: [SamplingDiagnostic]
+    /// AI process CPU normalized to a 0...100 percentage of the whole Mac.
     public let aiCPUPercent: Double
+    /// Sum of `ps` per-process CPU percentages, where one saturated core is 100%.
+    public let aiSummedCPUPercent: Double
     public let aiMemoryBytes: Int64
     public let leadingAIApplicationName: String?
     public let hasActiveLocalModel: Bool
     public let activities: [WorkloadActivity]
     public let sourceAvailability: [String: SourceAvailability]
+    public let processMetricAvailability: ProcessMetricAvailability
 
     public init(
         timestamp: Date = .now,
         isAvailable: Bool,
         health: SystemHealthSnapshot,
         aiCPUPercent: Double,
+        aiSummedCPUPercent: Double? = nil,
         aiMemoryBytes: Int64,
         leadingAIApplicationName: String?,
         hasActiveLocalModel: Bool,
@@ -138,7 +160,8 @@ public struct DashboardSnapshot: Equatable, Sendable {
         processNameByPID: [Int: String] = [:],
         diagnostics: [SamplingDiagnostic] = [],
         activities: [WorkloadActivity] = [],
-        sourceAvailability: [String: SourceAvailability] = [:]
+        sourceAvailability: [String: SourceAvailability] = [:],
+        processMetricAvailability: ProcessMetricAvailability = .available
     ) {
         self.timestamp = timestamp
         self.isAvailable = isAvailable
@@ -152,11 +175,13 @@ public struct DashboardSnapshot: Equatable, Sendable {
         self.processNameByPID = processNameByPID
         self.diagnostics = diagnostics
         self.aiCPUPercent = aiCPUPercent
+        self.aiSummedCPUPercent = aiSummedCPUPercent ?? aiCPUPercent
         self.aiMemoryBytes = aiMemoryBytes
         self.leadingAIApplicationName = leadingAIApplicationName
         self.hasActiveLocalModel = hasActiveLocalModel
         self.activities = activities
         self.sourceAvailability = sourceAvailability
+        self.processMetricAvailability = processMetricAvailability
     }
 
     public static let unavailable = DashboardSnapshot(
@@ -177,7 +202,8 @@ public struct DashboardSnapshot: Equatable, Sendable {
         aiCPUPercent: 0,
         aiMemoryBytes: 0,
         leadingAIApplicationName: nil,
-        hasActiveLocalModel: false
+        hasActiveLocalModel: false,
+        processMetricAvailability: .unavailable(message: "Process metrics have not been sampled.")
     )
 
     public func replacing(history: [HistorySample]) -> DashboardSnapshot {
@@ -186,6 +212,7 @@ public struct DashboardSnapshot: Equatable, Sendable {
             isAvailable: isAvailable,
             health: health,
             aiCPUPercent: aiCPUPercent,
+            aiSummedCPUPercent: aiSummedCPUPercent,
             aiMemoryBytes: aiMemoryBytes,
             leadingAIApplicationName: leadingAIApplicationName,
             hasActiveLocalModel: hasActiveLocalModel,
@@ -198,7 +225,8 @@ public struct DashboardSnapshot: Equatable, Sendable {
             processNameByPID: processNameByPID,
             diagnostics: diagnostics,
             activities: activities,
-            sourceAvailability: sourceAvailability
+            sourceAvailability: sourceAvailability,
+            processMetricAvailability: processMetricAvailability
         )
     }
 }

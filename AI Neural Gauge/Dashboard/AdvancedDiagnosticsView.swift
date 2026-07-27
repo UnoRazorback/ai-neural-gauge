@@ -17,7 +17,7 @@ struct AdvancedDiagnosticsView: View {
                             sourceRow(source, availability: availability)
                         }
                     }
-                    ForEach(Array(diagnostics.enumerated()), id: \.offset) { _, diagnostic in
+                    ForEach(Array(uniqueDiagnostics.enumerated()), id: \.offset) { _, diagnostic in
                         diagnosticRow(diagnostic)
                     }
                 }
@@ -38,9 +38,20 @@ struct AdvancedDiagnosticsView: View {
     }
 
     private var issueCount: Int {
-        sourceAvailability.values.reduce(diagnostics.count) { count, availability in
+        sourceAvailability.values.reduce(uniqueDiagnostics.count) { count, availability in
             if case .available = availability { return count }
             return count + 1
+        }
+    }
+
+    private var uniqueDiagnostics: [SamplingDiagnostic] {
+        let sourceMessages = Set(sourceAvailability.compactMap { source, availability in
+            availability.diagnosticMessage.map { "\(source)|\($0)" }
+        })
+        var seen = Set<String>()
+        return diagnostics.filter { diagnostic in
+            let key = "\(diagnostic.source.rawValue)|\(diagnostic.message)"
+            return !sourceMessages.contains(key) && seen.insert(key).inserted
         }
     }
 

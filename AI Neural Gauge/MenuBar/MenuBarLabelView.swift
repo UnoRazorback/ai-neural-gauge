@@ -39,8 +39,9 @@ struct MenuBarLabelView: View {
         return GaugeFormatter.menuBarTitle(
             state: model.presentationState,
             metric: settings.menuBarMetric,
-            aiCPUPercent: snapshot.isAvailable ? snapshot.aiCPUPercent : nil,
-            aiMemoryBytes: snapshot.isAvailable ? snapshot.aiMemoryBytes : nil
+            aiCPUPercent: snapshot.processMetricAvailability.hasDisplayableMetrics ? snapshot.aiCPUPercent : nil,
+            aiMemoryBytes: snapshot.processMetricAvailability.hasDisplayableMetrics ? snapshot.aiMemoryBytes : nil,
+            processMetricAvailability: snapshot.processMetricAvailability
         )
     }
 

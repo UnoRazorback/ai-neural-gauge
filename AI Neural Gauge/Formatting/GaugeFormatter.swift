@@ -5,13 +5,25 @@ enum GaugeFormatter {
         state: GaugePresentationState,
         metric: MenuBarMetric,
         aiCPUPercent: Double?,
-        aiMemoryBytes: Int64?
+        aiMemoryBytes: Int64?,
+        processMetricAvailability: ProcessMetricAvailability = .available
     ) -> String {
-        switch state {
+        if case .paused = state {
+            return "AI Paused"
+        }
+
+        switch processMetricAvailability {
         case .unavailable:
             return "AI --"
-        case .paused:
-            return "AI Paused"
+        case .stale:
+            return "AI Stale"
+        case .available:
+            if case .unavailable = state { return "AI --" }
+        }
+
+        switch state {
+        case .unavailable, .paused:
+            return "AI --"
         case .normal, .elevated, .heavy:
             break
         }

@@ -22,6 +22,32 @@ final class HealthEvaluatorTests: XCTestCase {
         XCTAssertEqual(assessment.primaryExplanationCategory, .normal)
     }
 
+    func testUnavailableProcessMetricsCannotReportNormalHealth() {
+        let assessment = HealthEvaluator.evaluate(
+            snapshot: .fixture(
+                processMetricAvailability: .unavailable(message: "ps exited 1")
+            ),
+            thresholds: .defaults
+        )
+
+        XCTAssertEqual(assessment.severity, .unavailable)
+        XCTAssertEqual(assessment.primaryExplanationCategory, .processMetricsUnavailable)
+        XCTAssertTrue(assessment.primaryExplanation.contains("ps exited 1"))
+    }
+
+    func testStaleProcessMetricsCannotReportNormalHealth() {
+        let assessment = HealthEvaluator.evaluate(
+            snapshot: .fixture(
+                processMetricAvailability: .stale(message: "ps timed out")
+            ),
+            thresholds: .defaults
+        )
+
+        XCTAssertEqual(assessment.severity, .unavailable)
+        XCTAssertEqual(assessment.primaryExplanationCategory, .processMetricsStale)
+        XCTAssertTrue(assessment.primaryExplanation.contains("stale"))
+    }
+
     func testLocalModelOnBatteryIsElevated() {
         let assessment = HealthEvaluator.evaluate(
             snapshot: .fixture(
@@ -77,7 +103,8 @@ private extension DashboardSnapshot {
         aiCPUPercent: Double = 0,
         aiMemoryBytes: Int64 = 0,
         leadingAIApplicationName: String? = nil,
-        hasActiveLocalModel: Bool = false
+        hasActiveLocalModel: Bool = false,
+        processMetricAvailability: ProcessMetricAvailability = .available
     ) -> DashboardSnapshot {
         DashboardSnapshot(
             isAvailable: true,
@@ -85,7 +112,8 @@ private extension DashboardSnapshot {
             aiCPUPercent: aiCPUPercent,
             aiMemoryBytes: aiMemoryBytes,
             leadingAIApplicationName: leadingAIApplicationName,
-            hasActiveLocalModel: hasActiveLocalModel
+            hasActiveLocalModel: hasActiveLocalModel,
+            processMetricAvailability: processMetricAvailability
         )
     }
 }

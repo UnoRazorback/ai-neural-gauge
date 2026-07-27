@@ -2,17 +2,34 @@ import SwiftUI
 
 struct ProcessGroupsView: View {
     let groups: [AppGroup]
+    let processMetricAvailability: ProcessMetricAvailability
     @State private var expandedGroups = Set<String>()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             DashboardSectionHeading(
                 title: "AI application groups",
-                detail: "\(groups.count) active \(groups.count == 1 ? "group" : "groups")"
+                detail: groupCountDetail
             )
 
-            if groups.isEmpty {
-                Label("No classified AI processes are active.", systemImage: "moon.zzz")
+            if case .stale = processMetricAvailability {
+                Label("Showing groups from the last usable process sample.", systemImage: "clock.badge.exclamationmark")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+
+            if case .unavailable = processMetricAvailability {
+                Label("AI process metrics are unavailable.", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+                    .instrumentPanel()
+            } else if groups.isEmpty {
+                Label(
+                    processMetricAvailability == .available
+                        ? "No classified AI processes are active."
+                        : "No classified AI processes were in the last usable sample.",
+                    systemImage: "moon.zzz"
+                )
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
                     .instrumentPanel()
@@ -39,19 +56,30 @@ struct ProcessGroupsView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                metric(GaugeFormatter.percent(group.totalCPUPercent), label: "CPU")
+                                metric(GaugeFormatter.percent(group.totalCPUPercent), label: "summed CPU")
                                 metric(GaugeFormatter.memory(group.totalMemoryBytes), label: "memory")
                             }
                         }
                         .padding(14)
                         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .accessibilityLabel("\(group.name), \(group.processCount) processes, \(GaugeFormatter.percent(group.totalCPUPercent)) CPU, \(GaugeFormatter.memory(group.totalMemoryBytes)) memory")
+                        .accessibilityLabel("\(group.name), \(group.processCount) processes, \(GaugeFormatter.percent(group.totalCPUPercent)) summed CPU, \(GaugeFormatter.memory(group.totalMemoryBytes)) memory")
                     }
                 }
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("dashboard.processGroups")
+    }
+
+    private var groupCountDetail: String {
+        switch processMetricAvailability {
+        case .available:
+            "\(groups.count) active \(groups.count == 1 ? "group" : "groups")"
+        case .stale:
+            "\(groups.count) cached \(groups.count == 1 ? "group" : "groups")"
+        case .unavailable:
+            "Current groups unavailable"
+        }
     }
 
     private func expansionBinding(for id: String) -> Binding<Bool> {
@@ -73,7 +101,7 @@ struct ProcessGroupsView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            metric(GaugeFormatter.percent(process.record.cpuPercent), label: "CPU")
+            metric(GaugeFormatter.percent(process.record.cpuPercent), label: "per-core CPU")
             metric(GaugeFormatter.memory(process.record.memoryBytes), label: "memory")
         }
         .padding(.vertical, 8)

@@ -21,7 +21,10 @@ struct DashboardView: View {
                 metricGrid
                 attributionSection
                 trendSection
-                ProcessGroupsView(groups: snapshot.groups)
+                ProcessGroupsView(
+                    groups: snapshot.groups,
+                    processMetricAvailability: snapshot.processMetricAvailability
+                )
                 hardwareSection
                 AdvancedDiagnosticsView(
                     sourceAvailability: snapshot.sourceAvailability,
@@ -45,19 +48,19 @@ struct DashboardView: View {
 
     private var metricGrid: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DashboardSectionHeading(title: "Current impact", detail: snapshot.isAvailable ? "Live system sample" : "Waiting for a valid sample")
+            DashboardSectionHeading(title: "Current impact", detail: processSampleDetail)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 12)], spacing: 12) {
                 MetricCard(
                     "AI CPU",
-                    value: snapshot.isAvailable ? GaugeFormatter.percent(snapshot.aiCPUPercent) : "--",
-                    detail: "of the whole Mac",
+                    value: processMetricValue(GaugeFormatter.percent(snapshot.aiCPUPercent)),
+                    detail: processMetricDetail("of the whole Mac"),
                     systemImage: "cpu",
                     tint: .blue
                 )
                 MetricCard(
                     "AI memory",
-                    value: snapshot.isAvailable ? GaugeFormatter.memory(snapshot.aiMemoryBytes) : "--",
-                    detail: "\(snapshot.summary.processCount) classified processes",
+                    value: processMetricValue(GaugeFormatter.memory(snapshot.aiMemoryBytes)),
+                    detail: processMetricDetail("\(snapshot.summary.processCount) classified processes"),
                     systemImage: "memorychip",
                     tint: .purple
                 )
@@ -92,10 +95,8 @@ struct DashboardView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12)], spacing: 12) {
                 attributionPanel(
                     title: "Leading AI application",
-                    value: snapshot.leadingAIApplicationName ?? (snapshot.isAvailable ? "No AI application detected" : "Unavailable"),
-                    detail: snapshot.groups.first.map {
-                        "\(GaugeFormatter.percent($0.totalCPUPercent)) CPU · \(GaugeFormatter.memory($0.totalMemoryBytes)) memory"
-                    },
+                    value: leadingApplication,
+                    detail: leadingApplicationDetail,
                     symbol: "app.badge.fill"
                 )
                 attributionPanel(
@@ -125,6 +126,9 @@ struct DashboardView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Label("CPU cores", systemImage: "cpu")
                         .font(.headline)
+                    Text("AI process CPU sum: \(processMetricValue(GaugeFormatter.percent(snapshot.aiSummedCPUPercent)))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     if snapshot.coreUsage.isEmpty {
                         Text("Per-core usage is unavailable.")
                             .foregroundStyle(.secondary)
@@ -199,6 +203,47 @@ struct DashboardView: View {
         .frame(maxWidth: .infinity, minHeight: 80, alignment: .topLeading)
         .instrumentPanel()
         .accessibilityElement(children: .combine)
+    }
+
+    private var processSampleDetail: String {
+        switch snapshot.processMetricAvailability {
+        case .available: "Live process sample"
+        case .stale: "Showing the last usable process sample"
+        case .unavailable: "Process metrics unavailable"
+        }
+    }
+
+    private func processMetricValue(_ value: String) -> String {
+        snapshot.processMetricAvailability.hasDisplayableMetrics ? value : "--"
+    }
+
+    private func processMetricDetail(_ detail: String) -> String {
+        switch snapshot.processMetricAvailability {
+        case .available: detail
+        case .stale: "\(detail) · stale"
+        case .unavailable: "Process metrics unavailable"
+        }
+    }
+
+    private var leadingApplication: String {
+        switch snapshot.processMetricAvailability {
+        case .available:
+            snapshot.leadingAIApplicationName ?? "No AI application detected"
+        case .stale:
+            snapshot.leadingAIApplicationName ?? "No AI application in last sample"
+        case .unavailable:
+            "Process metrics unavailable"
+        }
+    }
+
+    private var leadingApplicationDetail: String? {
+        let metrics = snapshot.groups.first.map {
+            "\(GaugeFormatter.percent($0.totalCPUPercent)) summed CPU · \(GaugeFormatter.memory($0.totalMemoryBytes)) memory"
+        }
+        if case .stale = snapshot.processMetricAvailability {
+            return ["Last usable sample", metrics].compactMap { $0 }.joined(separator: " · ")
+        }
+        return metrics
     }
 
     private var memoryPressureTitle: String {

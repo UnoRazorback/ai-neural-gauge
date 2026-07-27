@@ -126,8 +126,10 @@ public final class MonitoringService: ObservableObject {
     }
 
     private func publish(_ snapshot: DashboardSnapshot) {
-        let sample = HistorySample(timestamp: snapshot.timestamp, cpuPercent: snapshot.aiCPUPercent, memoryBytes: snapshot.aiMemoryBytes)
-        trendBuffer.append(sample, now: snapshot.timestamp)
+        if snapshot.processMetricAvailability.isFresh {
+            let sample = HistorySample(timestamp: snapshot.timestamp, cpuPercent: snapshot.aiCPUPercent, memoryBytes: snapshot.aiMemoryBytes)
+            trendBuffer.append(sample, now: snapshot.timestamp)
+        }
         latestSnapshot = snapshot.replacing(history: trendBuffer.samples)
         cadenceHealth = latestSnapshot.health
         assessment = HealthEvaluator.evaluate(snapshot: latestSnapshot, thresholds: thresholds)

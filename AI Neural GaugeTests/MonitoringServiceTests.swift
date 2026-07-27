@@ -78,6 +78,28 @@ final class MonitoringServiceTests: XCTestCase {
         XCTAssertEqual(cancellationCount, 1)
         XCTAssertEqual(intervals, [.seconds(5)])
     }
+
+    func testStaleProcessMetricsDoNotAppendAFalseHistorySample() async {
+        let collector = SequenceCollector(snapshots: [
+            .fixture(timestamp: Date(timeIntervalSince1970: 1_000)),
+            .fixture(
+                timestamp: Date(timeIntervalSince1970: 1_005),
+                processMetricAvailability: .stale(message: "ps timed out")
+            )
+        ])
+        let service = MonitoringService(
+            collector: collector,
+            clock: TestMonitoringClock(),
+            automaticallyStarts: false
+        )
+
+        await service.refreshNow()
+        await service.refreshNow()
+
+        XCTAssertEqual(service.latestSnapshot.history.count, 1)
+        XCTAssertEqual(service.latestSnapshot.history.first?.timestamp, Date(timeIntervalSince1970: 1_000))
+        XCTAssertEqual(service.assessment.primaryExplanationCategory, .processMetricsStale)
+    }
 }
 
 private actor FixtureCollector: SnapshotCollecting {
@@ -94,6 +116,18 @@ private actor FixtureCollector: SnapshotCollecting {
     }
 
     func collectionCount() -> Int { count }
+}
+
+private actor SequenceCollector: SnapshotCollecting {
+    private var snapshots: [DashboardSnapshot]
+
+    init(snapshots: [DashboardSnapshot]) {
+        self.snapshots = snapshots
+    }
+
+    func collect() -> DashboardSnapshot {
+        snapshots.removeFirst()
+    }
 }
 
 private actor TestMonitoringClock: MonitoringClock {
@@ -135,14 +169,20 @@ private actor TestMonitoringClock: MonitoringClock {
 }
 
 private extension DashboardSnapshot {
-    static func fixture(powerSource: PowerSource = .ac) -> DashboardSnapshot {
+    static func fixture(
+        timestamp: Date = Date(timeIntervalSince1970: 2_000),
+        powerSource: PowerSource = .ac,
+        processMetricAvailability: ProcessMetricAvailability = .available
+    ) -> DashboardSnapshot {
         DashboardSnapshot(
+            timestamp: timestamp,
             isAvailable: true,
             health: .fixture(powerSource: powerSource),
             aiCPUPercent: 21,
             aiMemoryBytes: 2_048,
             leadingAIApplicationName: "Claude",
-            hasActiveLocalModel: false
+            hasActiveLocalModel: false,
+            processMetricAvailability: processMetricAvailability
         )
     }
 }

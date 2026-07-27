@@ -27,8 +27,14 @@ struct CompactStatusView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 12) {
-                compactMetric("AI CPU", value: snapshot.isAvailable ? GaugeFormatter.percent(snapshot.aiCPUPercent) : "--")
-                compactMetric("AI memory", value: snapshot.isAvailable ? GaugeFormatter.memory(snapshot.aiMemoryBytes) : "--")
+                compactMetric("AI CPU", value: processMetricValue(GaugeFormatter.percent(snapshot.aiCPUPercent)))
+                compactMetric("AI memory", value: processMetricValue(GaugeFormatter.memory(snapshot.aiMemoryBytes)))
+            }
+
+            if case .stale = snapshot.processMetricAvailability {
+                Label("Metrics are from the last usable process sample.", systemImage: "clock.badge.exclamationmark")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
             }
 
             Divider()
@@ -36,7 +42,7 @@ struct CompactStatusView: View {
             HStack(alignment: .top, spacing: 12) {
                 compactDetail(
                     "Leading",
-                    value: snapshot.leadingAIApplicationName ?? (snapshot.isAvailable ? "No AI app" : "--"),
+                    value: leadingApplication,
                     symbol: "app.badge"
                 )
                 compactDetail("Mac", value: systemCondition, symbol: systemSymbol)
@@ -51,6 +57,21 @@ struct CompactStatusView: View {
             return "Monitoring is paused. Showing the last collected sample."
         }
         return assessment.primaryExplanation
+    }
+
+    private func processMetricValue(_ value: String) -> String {
+        snapshot.processMetricAvailability.hasDisplayableMetrics ? value : "--"
+    }
+
+    private var leadingApplication: String {
+        switch snapshot.processMetricAvailability {
+        case .available:
+            snapshot.leadingAIApplicationName ?? "No AI app"
+        case .stale:
+            snapshot.leadingAIApplicationName ?? "No AI app in last sample"
+        case .unavailable:
+            "Unavailable"
+        }
     }
 
     private var systemCondition: String {

@@ -9,6 +9,8 @@ public enum HealthSeverity: String, Equatable, Sendable {
 
 public enum HealthExplanationCategory: String, Equatable, Sendable {
     case unavailableSnapshot
+    case processMetricsUnavailable
+    case processMetricsStale
     case normal
     case memoryPressureWarning
     case memoryPressureCritical
@@ -42,6 +44,23 @@ public enum HealthEvaluator {
     ) -> HealthAssessment {
         guard snapshot.isAvailable else {
             return assessment(.unavailable, .unavailableSnapshot, "System health data is unavailable.")
+        }
+
+        switch snapshot.processMetricAvailability {
+        case .available:
+            break
+        case .unavailable(let message):
+            return assessment(
+                .unavailable,
+                .processMetricsUnavailable,
+                "AI process metrics are unavailable: \(message)"
+            )
+        case .stale(let message):
+            return assessment(
+                .unavailable,
+                .processMetricsStale,
+                "AI process metrics are stale; showing the last usable sample: \(message)"
+            )
         }
 
         switch snapshot.health.memoryPressure {

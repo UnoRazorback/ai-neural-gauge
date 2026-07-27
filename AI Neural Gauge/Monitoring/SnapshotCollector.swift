@@ -12,6 +12,8 @@ public actor SnapshotCollector: SnapshotCollecting {
     private let workloadSample: @Sendable () async -> WorkloadSample
     private let now: @Sendable () -> Date
     private let classifier: AIProcessClassifier
+    private let logicalCoreCount: Int
+    private var lastSuccessfulProcessRecords: [ProcessRecord]?
 
     public init() {
         let processes = ProcessListSampler()
@@ -26,6 +28,7 @@ public actor SnapshotCollector: SnapshotCollecting {
         workloadSample = { await workloads.sample() }
         now = Date.init
         classifier = AIProcessClassifier()
+        logicalCoreCount = max(1, ProcessInfo.processInfo.activeProcessorCount)
     }
 
     public init(
@@ -35,7 +38,8 @@ public actor SnapshotCollector: SnapshotCollecting {
         healthSample: @escaping @Sendable () async -> SystemHealthSnapshot,
         workloadSample: @escaping @Sendable () async -> WorkloadSample = { .unavailable },
         now: @escaping @Sendable () -> Date = Date.init,
-        classifier: AIProcessClassifier = AIProcessClassifier()
+        classifier: AIProcessClassifier = AIProcessClassifier(),
+        logicalCoreCount: Int = ProcessInfo.processInfo.activeProcessorCount
     ) {
         self.processSample = processSample
         self.coreSample = coreSample
@@ -44,6 +48,7 @@ public actor SnapshotCollector: SnapshotCollecting {
         self.workloadSample = workloadSample
         self.now = now
         self.classifier = classifier
+        self.logicalCoreCount = max(1, logicalCoreCount)
     }
 
     public func collect() async -> DashboardSnapshot {
@@ -53,14 +58,24 @@ public actor SnapshotCollector: SnapshotCollecting {
         async let health = healthSample()
         async let workloads = workloadSample()
         let (processesResult, coresResult, gpuResultValue, healthValue, workloadValue) = await (processResult, coreResult, gpuResult, health, workloads)
-        let records = processesResult.value
+        let (records, processMetricAvailability) = processRecords(from: processesResult)
         let processes = classifier.classify(records)
         let groups = ProcessGrouper.group(processes)
         let summary = ResourceSummary(processes: processes)
-        let diagnostics = [processesResult.diagnostic, coresResult.diagnostic, gpuResultValue.diagnostic].compactMap { $0 }
-            + workloadValue.sources.values.compactMap { availability in
-                availability.diagnosticMessage.map { SamplingDiagnostic(source: .workloads, message: $0) }
-            }
+        let diagnostics = [coresResult.diagnostic, gpuResultValue.diagnostic].compactMap { $0 }
+        let wholeMacCPUPercent = min(
+            max(summary.totalCPUPercent / Double(logicalCoreCount), 0),
+            100
+        )
+        var sourceAvailability = workloadValue.sources
+        sourceAvailability[SamplingSource.processList.rawValue] = switch processMetricAvailability {
+        case .available:
+            .available
+        case .stale(let message):
+            .failed(message: "Showing stale process metrics: \(message)")
+        case .unavailable(let message):
+            .failed(message: message)
+        }
         let leadingName = groups.first?.name
         let hasLocalModel = workloadValue.activities.contains { $0.route == .local } || processes.contains { process in
             let text = "\(process.record.commandName) \(process.record.arguments)".lowercased()
@@ -68,7 +83,9 @@ public actor SnapshotCollector: SnapshotCollecting {
         }
         return DashboardSnapshot(
             timestamp: now(), isAvailable: true, health: healthValue,
-            aiCPUPercent: summary.totalCPUPercent, aiMemoryBytes: summary.totalMemoryBytes,
+            aiCPUPercent: wholeMacCPUPercent,
+            aiSummedCPUPercent: summary.totalCPUPercent,
+            aiMemoryBytes: summary.totalMemoryBytes,
             leadingAIApplicationName: leadingName, hasActiveLocalModel: hasLocalModel,
             processes: processes, groups: groups, summary: summary, coreUsage: coresResult.value,
             gpuTelemetry: gpuResultValue.value,
@@ -76,8 +93,27 @@ public actor SnapshotCollector: SnapshotCollecting {
             processNameByPID: Dictionary(records.map { ($0.pid, $0.commandName) }, uniquingKeysWith: { first, _ in first }),
             diagnostics: diagnostics,
             activities: workloadValue.activities,
-            sourceAvailability: workloadValue.sources
+            sourceAvailability: sourceAvailability,
+            processMetricAvailability: processMetricAvailability
         )
+    }
+
+    private func processRecords(
+        from result: SampleResult<[ProcessRecord]>
+    ) -> ([ProcessRecord], ProcessMetricAvailability) {
+        switch result {
+        case .success(let records):
+            lastSuccessfulProcessRecords = records
+            return (records, .available)
+        case .failure(_, let message, let fallback):
+            if let lastSuccessfulProcessRecords {
+                return (lastSuccessfulProcessRecords, .stale(message: message))
+            }
+            if !fallback.isEmpty {
+                return (fallback, .stale(message: message))
+            }
+            return ([], .unavailable(message: message))
+        }
     }
 
     private static func offMain<Value: Sendable>(_ operation: @escaping @Sendable () -> Value) async -> Value {

@@ -95,7 +95,10 @@ final class AppModel: ObservableObject {
     }
 
     func evaluateAlert(after snapshot: DashboardSnapshot) {
-        guard snapshot.isAvailable, settings.notificationsEnabled else { return }
+        guard snapshot.isAvailable,
+              snapshot.processMetricAvailability.isFresh,
+              settings.notificationsEnabled
+        else { return }
         let alert = AlertEvaluator.evaluate(
             snapshot: snapshot,
             now: snapshot.timestamp,
