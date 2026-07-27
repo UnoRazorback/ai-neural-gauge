@@ -6,12 +6,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SCRIPT_DIR
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 readonly ROOT_DIR
-readonly DEFAULT_DEVELOPER_DIR="/Users/scott/Downloads/Xcode-beta.app/Contents/Developer"
 readonly EXPECTED_BUNDLE_ID="com.scottray.ai-neural-gauge"
 readonly EXPECTED_DISPLAY_NAME="AI Neural Gauge"
 readonly EXPECTED_VERSION="0.3.0"
 
-export DEVELOPER_DIR="${DEVELOPER_DIR:-${DEFAULT_DEVELOPER_DIR}}"
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/release-toolchain.sh"
+configure_release_developer_dir
 
 fail() {
     echo "error: $*" >&2
@@ -29,10 +30,8 @@ verify_toolchain() {
 
     local version_output
     version_output="$("${DEVELOPER_DIR}/usr/bin/xcodebuild" -version)"
-    grep -Fqx "Xcode 27.0" <<<"${version_output}" ||
-        fail "release verification requires Xcode 27.0"
-    grep -Fqx "Build version 27A5228h" <<<"${version_output}" ||
-        fail "release verification requires Xcode build 27A5228h"
+    release_xcode_version_matches "${version_output}" ||
+        fail "release verification requires Xcode 27.0 build 27A5228h"
 }
 
 [[ $# -eq 1 ]] || fail "usage: $0 /path/to/AI\\ Neural\\ Gauge.app"

@@ -33,13 +33,15 @@ AI Neural Gauge is a private, local-first macOS menu-bar monitor for understandi
 - macOS 13.0 or later.
 - To build: Xcode 27 beta 4, exactly `Xcode 27.0` build `27A5228h`.
 
-The release scripts default to the verified beta location but accept an environment override for another machine:
+The release scripts use `DEVELOPER_DIR` when supplied, then
+`XCODE_BETA_PATH`, then the active developer directory from `xcode-select`.
+For example:
 
 ```bash
-DEVELOPER_DIR="/Users/scott/Downloads/Xcode-beta.app/Contents/Developer" \
+DEVELOPER_DIR="/Applications/Xcode-beta.app/Contents/Developer" \
 xcodebuild -version
 
-DEVELOPER_DIR="/path/to/Xcode-beta.app/Contents/Developer" \
+DEVELOPER_DIR="/Applications/Xcode-beta.app/Contents/Developer" \
 xcodebuild build \
   -project "AI Neural Gauge.xcodeproj" \
   -scheme "AI Neural Gauge" \
@@ -91,7 +93,7 @@ You can revoke access in **System Settings → Notifications → AI Neural Gauge
 Open `AI Neural Gauge.xcodeproj`, or run the complete unit and UI suite:
 
 ```bash
-DEVELOPER_DIR="/path/to/Xcode-beta.app/Contents/Developer" \
+DEVELOPER_DIR="/Applications/Xcode-beta.app/Contents/Developer" \
 xcodebuild test \
   -project "AI Neural Gauge.xcodeproj" \
   -scheme "AI Neural Gauge" \
@@ -104,10 +106,10 @@ Focused unit tests can use the `AI Neural GaugeTests` scheme. Contributions must
 ## Release build
 
 ```bash
-DEVELOPER_DIR="/path/to/Xcode-beta.app/Contents/Developer" \
+XCODE_BETA_PATH="/Applications/Xcode-beta.app" \
 scripts/build-release.sh
 
-DEVELOPER_DIR="/path/to/Xcode-beta.app/Contents/Developer" \
+XCODE_BETA_PATH="/Applications/Xcode-beta.app" \
 scripts/verify-release.sh \
   "dist/AI-Neural-Gauge-0.3.0/AI Neural Gauge.app"
 ```

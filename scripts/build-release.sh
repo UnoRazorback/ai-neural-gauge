@@ -9,7 +9,6 @@ readonly ROOT_DIR
 readonly PROJECT_PATH="${ROOT_DIR}/AI Neural Gauge.xcodeproj"
 readonly SCHEME="AI Neural Gauge"
 readonly VERSION="0.3.0"
-readonly DEFAULT_DEVELOPER_DIR="/Users/scott/Downloads/Xcode-beta.app/Contents/Developer"
 BUILD_ROOT="$(mktemp -d "/tmp/ai-neural-gauge-release.XXXXXX")"
 readonly BUILD_ROOT
 readonly ARCHIVE_PATH="${BUILD_ROOT}/AI Neural Gauge.xcarchive"
@@ -17,7 +16,9 @@ readonly STAGE_DIR="${ROOT_DIR}/dist/AI-Neural-Gauge-${VERSION}"
 readonly STAGED_APP="${STAGE_DIR}/AI Neural Gauge.app"
 readonly ZIP_PATH="${ROOT_DIR}/dist/AI-Neural-Gauge-${VERSION}.zip"
 
-export DEVELOPER_DIR="${DEVELOPER_DIR:-${DEFAULT_DEVELOPER_DIR}}"
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/release-toolchain.sh"
+configure_release_developer_dir
 
 cleanup() {
     case "${BUILD_ROOT}" in
@@ -43,10 +44,8 @@ verify_toolchain() {
 
     local version_output
     version_output="$("${DEVELOPER_DIR}/usr/bin/xcodebuild" -version)"
-    grep -Fqx "Xcode 27.0" <<<"${version_output}" ||
-        fail "release requires Xcode 27.0"
-    grep -Fqx "Build version 27A5228h" <<<"${version_output}" ||
-        fail "release requires Xcode build 27A5228h"
+    release_xcode_version_matches "${version_output}" ||
+        fail "release requires Xcode 27.0 build 27A5228h"
 
     echo "Using ${version_output//$'\n'/, }"
 }

@@ -16,12 +16,8 @@ struct HealthSummaryView: View {
                             endPoint: .bottomTrailing
                         )
                     )
-                Image(systemName: "cpu")
-                    .font(.system(size: 29, weight: .medium))
-                    .foregroundStyle(.white)
-                PulseTraceShape()
-                    .stroke(.white, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
-                    .padding(10)
+                NeuralDialMark()
+                    .padding(9)
             }
             .frame(width: 72, height: 72)
             .accessibilityHidden(true)
@@ -65,22 +61,80 @@ struct HealthSummaryView: View {
     }
 }
 
-struct PulseTraceShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let midY = rect.midY
-        let points: [CGPoint] = [
-            CGPoint(x: rect.minX, y: midY),
-            CGPoint(x: rect.minX + rect.width * 0.27, y: midY),
-            CGPoint(x: rect.minX + rect.width * 0.37, y: midY - rect.height * 0.28),
-            CGPoint(x: rect.minX + rect.width * 0.48, y: midY + rect.height * 0.32),
-            CGPoint(x: rect.minX + rect.width * 0.59, y: midY - rect.height * 0.16),
-            CGPoint(x: rect.minX + rect.width * 0.68, y: midY),
-            CGPoint(x: rect.maxX, y: midY)
+struct NeuralDialGeometry {
+    let nodeCenters: [CGPoint]
+    let hubCenter: CGPoint
+    let needleEnd: CGPoint
+    let arcCenter: CGPoint
+    let arcRadius: CGFloat
+
+    init(in rect: CGRect) {
+        func point(x: CGFloat, y: CGFloat) -> CGPoint {
+            CGPoint(
+                x: rect.minX + rect.width * x / 48,
+                y: rect.minY + rect.height * y / 48
+            )
+        }
+
+        nodeCenters = [
+            point(x: 7.5, y: 27.5),
+            point(x: 14.2, y: 17.6),
+            point(x: 24, y: 14),
+            point(x: 33.8, y: 17.6),
+            point(x: 40.5, y: 27.5)
         ]
-        path.move(to: points[0])
-        for point in points.dropFirst() { path.addLine(to: point) }
-        return path
+        hubCenter = point(x: 24, y: 34)
+        needleEnd = point(x: 34, y: 20)
+        arcCenter = point(x: 24, y: 34)
+        arcRadius = min(rect.width, rect.height) * 18 / 48
+    }
+}
+
+private struct NeuralDialMark: View {
+    var body: some View {
+        GeometryReader { proxy in
+            let rect = CGRect(origin: .zero, size: proxy.size)
+            let geometry = NeuralDialGeometry(in: rect)
+            let scale = min(rect.width, rect.height) / 48
+
+            ZStack {
+                Path { path in
+                    path.addArc(
+                        center: geometry.arcCenter,
+                        radius: geometry.arcRadius,
+                        startAngle: .degrees(180),
+                        endAngle: .degrees(360),
+                        clockwise: false
+                    )
+                }
+                .stroke(
+                    .white,
+                    style: StrokeStyle(
+                        lineWidth: 2.75 * scale,
+                        lineCap: .round,
+                        lineJoin: .round
+                    )
+                )
+
+                Path { path in
+                    path.move(to: geometry.hubCenter)
+                    path.addLine(to: geometry.needleEnd)
+                }
+                .stroke(.white, style: StrokeStyle(lineWidth: 3.5 * scale, lineCap: .round))
+
+                ForEach(Array(geometry.nodeCenters.enumerated()), id: \.offset) { _, center in
+                    Circle()
+                        .fill(.white)
+                        .frame(width: 6 * scale, height: 6 * scale)
+                        .position(center)
+                }
+
+                Circle()
+                    .fill(.white)
+                    .frame(width: 7.5 * scale, height: 7.5 * scale)
+                    .position(geometry.hubCenter)
+            }
+        }
     }
 }
 

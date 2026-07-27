@@ -21,7 +21,7 @@ All changes must compile without warnings introduced by the change and must leav
 
 ## Portability and privacy rules
 
-- Never commit a personal absolute path such as `/Users/name/...` in source, project settings, test fixtures, resources, documentation examples, or release artifacts. The one documented default Xcode beta path in the release helper is a transitional, overrideable toolchain default required for the 0.3.0 build.
+- Never commit a personal absolute path in source, project settings, test fixtures, resources, documentation examples, or release artifacts.
 - Derive repository paths from the script location and accept environment overrides for machine-specific tools.
 - Do not commit prompts, completions, session logs, browser history, process listings, tokens, credentials, or screenshots containing personal data.
 - New data sources must document exact fields, retention, permissions, failure behavior, and network boundaries in `PRIVACY.md`.
