@@ -1,52 +1,5 @@
 import Foundation
 
-// Task 4 owns collection and will expand this canonical shape with its retained
-// process, workload, GPU, trend, and diagnostic data rather than duplicating it.
-public struct DashboardSnapshot: Equatable, Sendable {
-    public let isAvailable: Bool
-    public let health: SystemHealthSnapshot
-    public let aiCPUPercent: Double
-    public let aiMemoryBytes: Int64
-    public let leadingAIApplicationName: String?
-    public let hasActiveLocalModel: Bool
-
-    public init(
-        isAvailable: Bool,
-        health: SystemHealthSnapshot,
-        aiCPUPercent: Double,
-        aiMemoryBytes: Int64,
-        leadingAIApplicationName: String?,
-        hasActiveLocalModel: Bool
-    ) {
-        self.isAvailable = isAvailable
-        self.health = health
-        self.aiCPUPercent = aiCPUPercent
-        self.aiMemoryBytes = aiMemoryBytes
-        self.leadingAIApplicationName = leadingAIApplicationName
-        self.hasActiveLocalModel = hasActiveLocalModel
-    }
-
-    public static let unavailable = DashboardSnapshot(
-        isAvailable: false,
-        health: SystemHealthSnapshot(
-            timestamp: .distantPast,
-            systemCPUPercent: nil,
-            perCoreCPUPercent: nil,
-            availableMemoryBytes: nil,
-            memoryPressure: .unavailable,
-            swapUsedBytes: nil,
-            thermalState: .unavailable,
-            powerSource: .unknown,
-            isLowPowerModeEnabled: false,
-            batteryChargePercent: nil
-        ),
-        aiCPUPercent: 0,
-        aiMemoryBytes: 0,
-        leadingAIApplicationName: nil,
-        hasActiveLocalModel: false
-    )
-}
-
 // Task 6 owns persisted alert configuration and will extend this canonical
 // policy input with sustained-duration and notification settings.
 public struct AlertThresholds: Equatable, Sendable {

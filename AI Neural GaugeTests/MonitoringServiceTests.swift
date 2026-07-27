@@ -1,0 +1,130 @@
+import XCTest
+@testable import AI_Neural_Gauge
+
+@MainActor
+final class MonitoringServiceTests: XCTestCase {
+    func testManualRefreshCollectsOnceWhilePaused() async {
+        let collector = FixtureCollector(snapshot: .fixture())
+        let service = MonitoringService(
+            collector: collector,
+            clock: TestMonitoringClock(),
+            automaticallyStarts: false
+        )
+
+        service.pause()
+        await service.refreshNow()
+
+        XCTAssertTrue(service.isPaused)
+        let collectionCount = await collector.collectionCount()
+        XCTAssertEqual(collectionCount, 1)
+        XCTAssertEqual(service.latestSnapshot.aiCPUPercent, 21)
+        XCTAssertNotNil(service.lastRefresh)
+    }
+
+    func testPowerStateChangeReplacesScheduledInterval() async {
+        let clock = TestMonitoringClock()
+        let service = MonitoringService(
+            collector: FixtureCollector(snapshot: .fixture()),
+            clock: clock,
+            automaticallyStarts: false
+        )
+
+        service.start()
+        await Task.yield()
+        await Task.yield()
+        service.updatePowerState(.fixture(powerSource: .battery))
+        await Task.yield()
+        await Task.yield()
+
+        let intervals = await clock.requestedIntervals()
+        let cancellationCount = await clock.cancelledSleepCount()
+        XCTAssertEqual(intervals, [.seconds(5), .seconds(15)])
+        XCTAssertEqual(cancellationCount, 1)
+    }
+
+    func testPauseCancelsScheduledWork() async {
+        let clock = TestMonitoringClock()
+        let service = MonitoringService(
+            collector: FixtureCollector(snapshot: .fixture()),
+            clock: clock,
+            automaticallyStarts: false
+        )
+
+        service.start()
+        await Task.yield()
+        service.pause()
+        await Task.yield()
+
+        XCTAssertTrue(service.isPaused)
+        let cancellationCount = await clock.cancelledSleepCount()
+        let intervals = await clock.requestedIntervals()
+        XCTAssertEqual(cancellationCount, 1)
+        XCTAssertEqual(intervals, [.seconds(5)])
+    }
+}
+
+private actor FixtureCollector: SnapshotCollecting {
+    private let snapshot: DashboardSnapshot
+    private var count = 0
+
+    init(snapshot: DashboardSnapshot) {
+        self.snapshot = snapshot
+    }
+
+    func collect() async -> DashboardSnapshot {
+        count += 1
+        return snapshot
+    }
+
+    func collectionCount() -> Int { count }
+}
+
+private actor TestMonitoringClock: MonitoringClock {
+    private var intervals: [Duration] = []
+    private var cancellationCount = 0
+
+    func now() -> Date { Date(timeIntervalSince1970: 2_000) }
+
+    func sleep(for duration: Duration) async throws {
+        intervals.append(duration)
+        do {
+            try await Task.sleep(for: .seconds(3_600))
+        } catch {
+            cancellationCount += 1
+            throw error
+        }
+    }
+
+    func requestedIntervals() -> [Duration] { intervals }
+    func cancelledSleepCount() -> Int { cancellationCount }
+}
+
+private extension DashboardSnapshot {
+    static func fixture() -> DashboardSnapshot {
+        DashboardSnapshot(
+            isAvailable: true,
+            health: .fixture(powerSource: .ac),
+            aiCPUPercent: 21,
+            aiMemoryBytes: 2_048,
+            leadingAIApplicationName: "Claude",
+            hasActiveLocalModel: false
+        )
+    }
+}
+
+private extension SystemHealthSnapshot {
+    static func fixture(powerSource: PowerSource) -> SystemHealthSnapshot {
+        SystemHealthSnapshot(
+            timestamp: Date(timeIntervalSince1970: 2_000),
+            systemCPUPercent: 20,
+            perCoreCPUPercent: [20],
+            availableMemoryBytes: 8_000_000_000,
+            memoryPressure: .normal,
+            swapUsedBytes: 0,
+            thermalState: .nominal,
+            powerSource: powerSource,
+            isLowPowerModeEnabled: false,
+            batteryChargePercent: 75
+        )
+    }
+}
