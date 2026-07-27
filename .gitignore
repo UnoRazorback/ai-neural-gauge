@@ -6,4 +6,4 @@ dist/
 *.xcuserstate
 xcuserdata/
 .superpowers/
-
+.worktrees/
