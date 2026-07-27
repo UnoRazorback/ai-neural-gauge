@@ -8,4 +8,5 @@ xcuserdata/
 *.xcworkspace/xcuserdata/
 *.xcuserdatad/
 .superpowers/
+docs/superpowers/
 .worktrees/

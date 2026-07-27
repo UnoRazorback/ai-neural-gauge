@@ -34,6 +34,12 @@ assert_equal \
     "$(resolve_release_developer_dir)" \
     "XCODE_BETA_PATH app bundle must resolve to Contents/Developer"
 
+export XCODE_BETA_PATH="/Applications/Xcode-beta.app/"
+assert_equal \
+    "/Applications/Xcode-beta.app/Contents/Developer" \
+    "$(resolve_release_developer_dir)" \
+    "XCODE_BETA_PATH app bundle must ignore a trailing slash"
+
 export XCODE_BETA_PATH="/opt/Beta.app/Contents/Developer"
 assert_equal \
     "/opt/Beta.app/Contents/Developer" \

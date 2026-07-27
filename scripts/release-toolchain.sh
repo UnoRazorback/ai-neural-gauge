@@ -7,15 +7,20 @@ resolve_release_developer_dir() {
     fi
 
     if [[ -n "${XCODE_BETA_PATH:-}" ]]; then
-        case "${XCODE_BETA_PATH}" in
+        local xcode_beta_path="${XCODE_BETA_PATH}"
+        while [[ "${xcode_beta_path}" == */ && "${xcode_beta_path}" != "/" ]]; do
+            xcode_beta_path="${xcode_beta_path%/}"
+        done
+
+        case "${xcode_beta_path}" in
             */Contents/Developer)
-                printf '%s\n' "${XCODE_BETA_PATH}"
+                printf '%s\n' "${xcode_beta_path}"
                 ;;
             *.app)
-                printf '%s/Contents/Developer\n' "${XCODE_BETA_PATH%/}"
+                printf '%s/Contents/Developer\n' "${xcode_beta_path}"
                 ;;
             *)
-                printf '%s\n' "${XCODE_BETA_PATH}"
+                printf '%s\n' "${xcode_beta_path}"
                 ;;
         esac
         return
