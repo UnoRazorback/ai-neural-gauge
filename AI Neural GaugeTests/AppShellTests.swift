@@ -40,6 +40,69 @@ final class AppShellTests: XCTestCase {
 
         XCTAssertEqual(service.sentAlerts.map(\.kind), [.aiCPU])
     }
+
+    func testStaleProcessSampleRestartsSustainedAlertTiming() {
+        assertInvalidProcessSampleRestartsSustainedAlertTiming(
+            .stale(message: "ps timed out")
+        )
+    }
+
+    func testUnavailableProcessSampleRestartsSustainedAlertTiming() {
+        assertInvalidProcessSampleRestartsSustainedAlertTiming(
+            .unavailable(message: "ps exited 1")
+        )
+    }
+
+    private func assertInvalidProcessSampleRestartsSustainedAlertTiming(
+        _ processMetricAvailability: ProcessMetricAvailability
+    ) {
+        let settings = AppSettings(store: AppModelTestDefaults([
+            "notificationsEnabled": true,
+            "cpuSustainedSeconds": 60
+        ]))
+        let notificationController = NotificationController(
+            service: AppModelNotificationService(status: .authorized)
+        )
+        let model = AppModel(
+            monitoringService: MonitoringService(automaticallyStarts: false),
+            settings: settings,
+            notificationController: notificationController
+        )
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
+
+        model.evaluateAlert(after: .appModelFixture(aiCPUPercent: 90, timestamp: start))
+        model.evaluateAlert(
+            after: .appModelFixture(
+                aiCPUPercent: 90,
+                timestamp: start.addingTimeInterval(59),
+                processMetricAvailability: processMetricAvailability
+            )
+        )
+        model.evaluateAlert(
+            after: .appModelFixture(
+                aiCPUPercent: 90,
+                timestamp: start.addingTimeInterval(61)
+            )
+        )
+
+        XCTAssertNil(model.lastAlert)
+
+        model.evaluateAlert(
+            after: .appModelFixture(
+                aiCPUPercent: 90,
+                timestamp: start.addingTimeInterval(120)
+            )
+        )
+        XCTAssertNil(model.lastAlert)
+
+        model.evaluateAlert(
+            after: .appModelFixture(
+                aiCPUPercent: 90,
+                timestamp: start.addingTimeInterval(121)
+            )
+        )
+        XCTAssertEqual(model.lastAlert?.kind, .aiCPU)
+    }
 }
 
 private final class AppModelTestDefaults: AppSettingsStore {
@@ -68,7 +131,11 @@ private final class AppModelNotificationService: NotificationServicing {
 }
 
 private extension DashboardSnapshot {
-    static func appModelFixture(aiCPUPercent: Double, timestamp: Date) -> DashboardSnapshot {
+    static func appModelFixture(
+        aiCPUPercent: Double,
+        timestamp: Date,
+        processMetricAvailability: ProcessMetricAvailability = .available
+    ) -> DashboardSnapshot {
         DashboardSnapshot(
             timestamp: timestamp,
             isAvailable: true,
@@ -87,7 +154,8 @@ private extension DashboardSnapshot {
             aiCPUPercent: aiCPUPercent,
             aiMemoryBytes: 0,
             leadingAIApplicationName: nil,
-            hasActiveLocalModel: false
+            hasActiveLocalModel: false,
+            processMetricAvailability: processMetricAvailability
         )
     }
 }
