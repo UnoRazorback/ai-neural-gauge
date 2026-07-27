@@ -71,12 +71,16 @@ public final class BrowserActivityScanner: @unchecked Sendable {
         lastScan = now
         do {
             let output = try commandRunner(["/usr/bin/osascript", "-l", "JavaScript", "-e", Self.browserScript])
-            guard let data = output.data(using: .utf8), let objects = try JSONSerialization.jsonObject(with: data) as? [[String: String]] else {
+            guard let decoded = Self.decode(output) else {
                 cached = BrowserActivitySample(activities: [], availability: .failed(message: "Browser activity could not be read."))
                 return cached
             }
+            guard !decoded.automationDenied else {
+                cached = BrowserActivitySample(activities: [], availability: .permissionDenied(message: "Browser activity requires Automation access."))
+                return cached
+            }
             var seen = Set<String>()
-            let activities = objects.compactMap { object -> WorkloadActivity? in
+            let activities = decoded.tabs.compactMap { object -> WorkloadActivity? in
                 guard let browser = object["browser"], let title = object["title"], let url = object["url"], let activity = AIWebActivityClassifier.activity(for: BrowserTab(browser: browser, title: title, url: url), observedAt: now) else { return nil }
                 return seen.insert("\(activity.kind.rawValue)|\(activity.title)").inserted ? activity : nil
             }
@@ -85,6 +89,20 @@ public final class BrowserActivityScanner: @unchecked Sendable {
             cached = BrowserActivitySample(activities: [], availability: Self.availability(for: error))
         }
         return cached
+    }
+
+    private static func decode(_ output: String) -> (tabs: [[String: String]], automationDenied: Bool)? {
+        guard let data = output.data(using: .utf8), let object = try? JSONSerialization.jsonObject(with: data) else {
+            return nil
+        }
+        // Accept the old array shape so callers with a custom runner remain compatible.
+        if let tabs = object as? [[String: String]] {
+            return (tabs, false)
+        }
+        guard let response = object as? [String: Any], let tabs = response["tabs"] as? [[String: String]] else {
+            return nil
+        }
+        return (tabs, response["automationDenied"] as? Bool == true)
     }
 
     private static func availability(for error: Error) -> SourceAvailability {
@@ -118,11 +136,17 @@ public final class BrowserActivityScanner: @unchecked Sendable {
 
     private static let browserScript = #"""
     const results = [];
+    var automationDenied = false;
+    function denied(error) {
+      const message = String(error || "").toLowerCase();
+      return message.includes("not authorized") || message.includes("not permitted") || message.includes("apple events") || message.includes("automation");
+    }
+    function record(error) { if (denied(error)) automationDenied = true; }
     function add(browser, title, url) { if (url) results.push({browser: browser, title: String(title || ""), url: String(url)}); }
-    function chromium(name) { try { const app = Application(name); if (!app.running()) return; app.windows().forEach(function (window) { try { const tab = window.activeTab(); add(name, tab.title(), tab.url()); } catch (_) {} }); } catch (_) {} }
-    try { const safari = Application("Safari"); if (safari.running()) safari.windows().forEach(function (window) { try { const tab = window.currentTab(); add("Safari", tab.name(), tab.url()); } catch (_) {} }); } catch (_) {}
+    function chromium(name) { try { const app = Application(name); if (!app.running()) return; app.windows().forEach(function (window) { try { const tab = window.activeTab(); add(name, tab.title(), tab.url()); } catch (error) { record(error); } }); } catch (error) { record(error); } }
+    try { const safari = Application("Safari"); if (safari.running()) safari.windows().forEach(function (window) { try { const tab = window.currentTab(); add("Safari", tab.name(), tab.url()); } catch (error) { record(error); } }); } catch (error) { record(error); }
     ["Google Chrome", "Microsoft Edge", "Brave Browser", "Arc", "Vivaldi"].forEach(chromium);
-    JSON.stringify(results);
+    JSON.stringify({tabs: results, automationDenied: automationDenied});
     """#
 }
 

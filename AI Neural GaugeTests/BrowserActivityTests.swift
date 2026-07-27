@@ -28,6 +28,20 @@ final class BrowserActivityTests: XCTestCase {
         )
     }
 
+    func testStructuredJXAAutomationDenialIsNotReportedAsAvailable() async {
+        let scanner = BrowserActivityScanner(commandRunner: { _ in
+            #"{"tabs":[],"automationDenied":true}"#
+        })
+
+        let sample = await scanner.scan(now: .fixture)
+
+        XCTAssertTrue(sample.activities.isEmpty)
+        XCTAssertEqual(
+            sample.availability,
+            .permissionDenied(message: "Browser activity requires Automation access.")
+        )
+    }
+
     func testScannerCachesSuccessfulSourceForAtLeastFiveSeconds() async {
         let scanner = BrowserActivityScanner(commandRunner: { _ in
             #"[{"browser":"Safari","title":"Private","url":"https://chatgpt.com/"}]"#
