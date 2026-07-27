@@ -36,6 +36,9 @@ final class AppModel: ObservableObject {
         self.launchAtLoginStatus = launchAtLoginController.status
         monitoringService.updateSettings(settings.refreshSettings)
         monitoringService.updateThresholds(settings.alertThresholds)
+        Task { [notificationController] in
+            await notificationController.refreshAuthorizationStatus()
+        }
 
         monitoringService.$assessment
             .combineLatest(monitoringService.$isPaused)
@@ -91,15 +94,15 @@ final class AppModel: ObservableObject {
         settings.notificationsEnabled = await notificationController.requestAuthorizationAfterUserOptIn()
     }
 
-    private func evaluateAlert(after snapshot: DashboardSnapshot) {
-        guard snapshot.isAvailable else { return }
+    func evaluateAlert(after snapshot: DashboardSnapshot) {
+        guard snapshot.isAvailable, settings.notificationsEnabled else { return }
         let alert = AlertEvaluator.evaluate(
             snapshot: snapshot,
             now: snapshot.timestamp,
             thresholds: settings.alertThresholds,
             state: &alertState
         )
-        guard settings.notificationsEnabled, let alert else { return }
+        guard let alert else { return }
         lastAlert = alert
         Task { [notificationController] in
             await notificationController.send(alert)

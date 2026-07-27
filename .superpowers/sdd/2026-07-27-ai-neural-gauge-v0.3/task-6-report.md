@@ -23,3 +23,10 @@
 ## Notes
 
 - Xcode emits existing test-host and XCTest deployment-target warnings while the command still exits successfully; no Task 6 compiler warnings or test failures were reported.
+
+## Review fix round 1/5
+
+- Added a non-prompting notification authorization refresh at application-model initialization and immediately before notification delivery. Existing authorization is now recognized after relaunch without requesting permission again.
+- Notification transport is protocol-backed for deterministic authorization and delivery tests.
+- Alert evaluation now returns before mutating sustained/cooldown state while notifications are disabled. Enabling notifications during a continuing condition starts a fresh sustained interval and delivers its first eligible alert.
+- Regression-focused XCTest cases pass. A fresh Xcode 27 beta 4 arm64 `build-for-testing` also passed using `/tmp/task6-r1-build.Mwy2ZL`.
