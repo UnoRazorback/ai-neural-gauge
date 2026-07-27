@@ -21,6 +21,13 @@
 		B20000000000000000000003 /* AIProcessClassifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000026 /* AIProcessClassifier.swift */; };
 		B20000000000000000000004 /* ProcessGrouping.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000027 /* ProcessGrouping.swift */; };
 		B20000000000000000000005 /* ResourceSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000028 /* ResourceSummary.swift */; };
+		C30000000000000000000001 /* RefreshPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C30000000000000000000011 /* RefreshPolicyTests.swift */; };
+		C30000000000000000000002 /* HealthEvaluatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C30000000000000000000012 /* HealthEvaluatorTests.swift */; };
+		C30000000000000000000003 /* SystemHealthParsingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C30000000000000000000013 /* SystemHealthParsingTests.swift */; };
+		C30000000000000000000004 /* SystemHealthSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = C30000000000000000000014 /* SystemHealthSnapshot.swift */; };
+		C30000000000000000000005 /* SystemHealthSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = C30000000000000000000015 /* SystemHealthSampler.swift */; };
+		C30000000000000000000006 /* RefreshPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C30000000000000000000016 /* RefreshPolicy.swift */; };
+		C30000000000000000000007 /* HealthEvaluator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C30000000000000000000017 /* HealthEvaluator.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -42,6 +49,13 @@
 		A10000000000000000000026 /* AIProcessClassifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIProcessClassifier.swift; sourceTree = "<group>"; };
 		A10000000000000000000027 /* ProcessGrouping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessGrouping.swift; sourceTree = "<group>"; };
 		A10000000000000000000028 /* ResourceSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourceSummary.swift; sourceTree = "<group>"; };
+		C30000000000000000000011 /* RefreshPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshPolicyTests.swift; sourceTree = "<group>"; };
+		C30000000000000000000012 /* HealthEvaluatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthEvaluatorTests.swift; sourceTree = "<group>"; };
+		C30000000000000000000013 /* SystemHealthParsingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemHealthParsingTests.swift; sourceTree = "<group>"; };
+		C30000000000000000000014 /* SystemHealthSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemHealthSnapshot.swift; sourceTree = "<group>"; };
+		C30000000000000000000015 /* SystemHealthSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemHealthSampler.swift; sourceTree = "<group>"; };
+		C30000000000000000000016 /* RefreshPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshPolicy.swift; sourceTree = "<group>"; };
+		C30000000000000000000017 /* HealthEvaluator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthEvaluator.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -51,16 +65,18 @@
 
 /* Begin PBXGroup section */
 		A10000000000000000000041 = {isa = PBXGroup; children = (A10000000000000000000042 /* AI Neural Gauge */, A10000000000000000000045 /* AI Neural GaugeTests */, A10000000000000000000046 /* Products */); sourceTree = "<group>"; };
-		A10000000000000000000042 /* AI Neural Gauge */ = {isa = PBXGroup; children = (A10000000000000000000043 /* App */, A10000000000000000000047 /* MenuBar */, A10000000000000000000048 /* Dashboard */, A10000000000000000000049 /* Settings */, A10000000000000000000053 /* Monitoring */, A10000000000000000000054 /* Classification */, A10000000000000000000044 /* Resources */); path = "AI Neural Gauge"; sourceTree = "<group>"; };
+		A10000000000000000000042 /* AI Neural Gauge */ = {isa = PBXGroup; children = (A10000000000000000000043 /* App */, A10000000000000000000047 /* MenuBar */, A10000000000000000000048 /* Dashboard */, A10000000000000000000049 /* Settings */, A10000000000000000000053 /* Monitoring */, A10000000000000000000054 /* Classification */, C30000000000000000000021 /* SystemHealth */, C30000000000000000000022 /* Policy */, A10000000000000000000044 /* Resources */); path = "AI Neural Gauge"; sourceTree = "<group>"; };
 		A10000000000000000000043 /* App */ = {isa = PBXGroup; children = (A10000000000000000000011 /* AINeuralGaugeApp.swift */, A10000000000000000000016 /* AppModel.swift */); path = App; sourceTree = "<group>"; };
 		A10000000000000000000044 /* Resources */ = {isa = PBXGroup; children = (A10000000000000000000013 /* Info.plist */); path = Resources; sourceTree = "<group>"; };
-		A10000000000000000000045 /* AI Neural GaugeTests */ = {isa = PBXGroup; children = (A10000000000000000000012 /* AppShellTests.swift */, A10000000000000000000020 /* ProcessParserTests.swift */, A10000000000000000000021 /* AIProcessClassifierTests.swift */, A10000000000000000000022 /* ProcessGroupingTests.swift */, A10000000000000000000023 /* ResourceSummaryTests.swift */); path = "AI Neural GaugeTests"; sourceTree = "<group>"; };
+		A10000000000000000000045 /* AI Neural GaugeTests */ = {isa = PBXGroup; children = (A10000000000000000000012 /* AppShellTests.swift */, A10000000000000000000020 /* ProcessParserTests.swift */, A10000000000000000000021 /* AIProcessClassifierTests.swift */, A10000000000000000000022 /* ProcessGroupingTests.swift */, A10000000000000000000023 /* ResourceSummaryTests.swift */, C30000000000000000000011 /* RefreshPolicyTests.swift */, C30000000000000000000012 /* HealthEvaluatorTests.swift */, C30000000000000000000013 /* SystemHealthParsingTests.swift */); path = "AI Neural GaugeTests"; sourceTree = "<group>"; };
 		A10000000000000000000046 /* Products */ = {isa = PBXGroup; children = (A10000000000000000000014 /* AI Neural Gauge.app */, A10000000000000000000015 /* AI Neural GaugeTests.xctest */); name = Products; sourceTree = "<group>"; };
 		A10000000000000000000047 /* MenuBar */ = {isa = PBXGroup; children = (A10000000000000000000017 /* MenuBarContentView.swift */); path = MenuBar; sourceTree = "<group>"; };
 		A10000000000000000000048 /* Dashboard */ = {isa = PBXGroup; children = (A10000000000000000000018 /* DashboardView.swift */); path = Dashboard; sourceTree = "<group>"; };
 		A10000000000000000000049 /* Settings */ = {isa = PBXGroup; children = (A10000000000000000000019 /* SettingsView.swift */); path = Settings; sourceTree = "<group>"; };
 		A10000000000000000000053 /* Monitoring */ = {isa = PBXGroup; children = (A10000000000000000000024 /* Models.swift */, A10000000000000000000025 /* ProcessParser.swift */, A10000000000000000000028 /* ResourceSummary.swift */); path = Monitoring; sourceTree = "<group>"; };
 		A10000000000000000000054 /* Classification */ = {isa = PBXGroup; children = (A10000000000000000000026 /* AIProcessClassifier.swift */, A10000000000000000000027 /* ProcessGrouping.swift */); path = Classification; sourceTree = "<group>"; };
+		C30000000000000000000021 /* SystemHealth */ = {isa = PBXGroup; children = (C30000000000000000000014 /* SystemHealthSnapshot.swift */, C30000000000000000000015 /* SystemHealthSampler.swift */); path = SystemHealth; sourceTree = "<group>"; };
+		C30000000000000000000022 /* Policy */ = {isa = PBXGroup; children = (C30000000000000000000016 /* RefreshPolicy.swift */, C30000000000000000000017 /* HealthEvaluator.swift */); path = Policy; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -73,8 +89,8 @@
 /* End PBXProject section */
 
 /* Begin PBXSourcesBuildPhase section */
-		A10000000000000000000071 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001 /* AINeuralGaugeApp.swift in Sources */, A10000000000000000000003 /* AppModel.swift in Sources */, A10000000000000000000004 /* MenuBarContentView.swift in Sources */, A10000000000000000000005 /* DashboardView.swift in Sources */, A10000000000000000000006 /* SettingsView.swift in Sources */, B20000000000000000000001 /* Models.swift in Sources */, B20000000000000000000002 /* ProcessParser.swift in Sources */, B20000000000000000000003 /* AIProcessClassifier.swift in Sources */, B20000000000000000000004 /* ProcessGrouping.swift in Sources */, B20000000000000000000005 /* ResourceSummary.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
-		A10000000000000000000072 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000002 /* AppShellTests.swift in Sources */, A10000000000000000000007 /* ProcessParserTests.swift in Sources */, A10000000000000000000008 /* AIProcessClassifierTests.swift in Sources */, A10000000000000000000009 /* ProcessGroupingTests.swift in Sources */, A10000000000000000000010 /* ResourceSummaryTests.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000071 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001 /* AINeuralGaugeApp.swift in Sources */, A10000000000000000000003 /* AppModel.swift in Sources */, A10000000000000000000004 /* MenuBarContentView.swift in Sources */, A10000000000000000000005 /* DashboardView.swift in Sources */, A10000000000000000000006 /* SettingsView.swift in Sources */, B20000000000000000000001 /* Models.swift in Sources */, B20000000000000000000002 /* ProcessParser.swift in Sources */, B20000000000000000000003 /* AIProcessClassifier.swift in Sources */, B20000000000000000000004 /* ProcessGrouping.swift in Sources */, B20000000000000000000005 /* ResourceSummary.swift in Sources */, C30000000000000000000004 /* SystemHealthSnapshot.swift in Sources */, C30000000000000000000005 /* SystemHealthSampler.swift in Sources */, C30000000000000000000006 /* RefreshPolicy.swift in Sources */, C30000000000000000000007 /* HealthEvaluator.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000072 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000002 /* AppShellTests.swift in Sources */, A10000000000000000000007 /* ProcessParserTests.swift in Sources */, A10000000000000000000008 /* AIProcessClassifierTests.swift in Sources */, A10000000000000000000009 /* ProcessGroupingTests.swift in Sources */, A10000000000000000000010 /* ResourceSummaryTests.swift in Sources */, C30000000000000000000001 /* RefreshPolicyTests.swift in Sources */, C30000000000000000000002 /* HealthEvaluatorTests.swift in Sources */, C30000000000000000000003 /* SystemHealthParsingTests.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
