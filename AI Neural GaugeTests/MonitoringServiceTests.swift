@@ -30,11 +30,10 @@ final class MonitoringServiceTests: XCTestCase {
         )
 
         service.start()
-        await Task.yield()
-        await Task.yield()
+        await clock.waitForSleepRequests(count: 1)
         service.updatePowerState(.fixture(powerSource: .battery))
-        await Task.yield()
-        await Task.yield()
+        await clock.waitForSleepRequests(count: 2)
+        await clock.waitForCancelledSleepCount(1)
 
         let intervals = await clock.requestedIntervals()
         let cancellationCount = await clock.cancelledSleepCount()
@@ -51,9 +50,9 @@ final class MonitoringServiceTests: XCTestCase {
         )
 
         service.start()
-        await Task.yield()
+        await clock.waitForSleepRequests(count: 1)
         service.pause()
-        await Task.yield()
+        await clock.waitForCancelledSleepCount(1)
 
         XCTAssertTrue(service.isPaused)
         let cancellationCount = await clock.cancelledSleepCount()
@@ -82,17 +81,35 @@ private actor FixtureCollector: SnapshotCollecting {
 private actor TestMonitoringClock: MonitoringClock {
     private var intervals: [Duration] = []
     private var cancellationCount = 0
+    private var sleepRequestWaiters: [CheckedContinuation<Void, Never>] = []
+    private var cancellationWaiters: [CheckedContinuation<Void, Never>] = []
 
     func now() -> Date { Date(timeIntervalSince1970: 2_000) }
 
     func sleep(for duration: Duration) async throws {
         intervals.append(duration)
+        let requestWaiters = sleepRequestWaiters
+        sleepRequestWaiters.removeAll()
+        requestWaiters.forEach { $0.resume() }
         do {
             try await Task.sleep(for: .seconds(3_600))
         } catch {
             cancellationCount += 1
+            let waiters = cancellationWaiters
+            cancellationWaiters.removeAll()
+            waiters.forEach { $0.resume() }
             throw error
         }
+    }
+
+    func waitForSleepRequests(count: Int) async {
+        guard intervals.count < count else { return }
+        await withCheckedContinuation { sleepRequestWaiters.append($0) }
+    }
+
+    func waitForCancelledSleepCount(_ count: Int) async {
+        guard cancellationCount < count else { return }
+        await withCheckedContinuation { cancellationWaiters.append($0) }
     }
 
     func requestedIntervals() -> [Duration] { intervals }
