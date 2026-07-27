@@ -38,4 +38,11 @@ final class SystemHealthParsingTests: XCTestCase {
             .serious
         )
     }
+
+    func testMissingPowerSourceAPIsReturnUnknownPower() {
+        XCTAssertEqual(
+            SystemHealthSampler.powerSample(powerSourceInfo: nil, sourceList: nil).source,
+            .unknown
+        )
+    }
 }

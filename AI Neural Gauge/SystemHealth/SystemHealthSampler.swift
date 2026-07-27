@@ -92,11 +92,28 @@ public actor SystemHealthSampler {
     }
 
     private static func powerSample() -> (source: PowerSource, chargePercent: Int?) {
-        let info = IOPSCopyPowerSourcesInfo().takeRetainedValue()
-        let sourceList = IOPSCopyPowerSourcesList(info).takeRetainedValue() as [CFTypeRef]
+        guard let powerSourceInfo = IOPSCopyPowerSourcesInfo() else {
+            return (.unknown, nil)
+        }
+        let info = powerSourceInfo.takeRetainedValue()
+        guard let powerSourceList = IOPSCopyPowerSourcesList(info) else {
+            return (.unknown, nil)
+        }
+        let sourceList = powerSourceList.takeRetainedValue() as [CFTypeRef]
+
+        return powerSample(powerSourceInfo: info, sourceList: sourceList)
+    }
+
+    static func powerSample(
+        powerSourceInfo: CFTypeRef?,
+        sourceList: [CFTypeRef]?
+    ) -> (source: PowerSource, chargePercent: Int?) {
+        guard let powerSourceInfo, let sourceList else {
+            return (.unknown, nil)
+        }
 
         for source in sourceList {
-            guard let description = IOPSGetPowerSourceDescription(info, source).takeUnretainedValue() as? [String: Any],
+            guard let description = IOPSGetPowerSourceDescription(powerSourceInfo, source).takeUnretainedValue() as? [String: Any],
                   let state = description[kIOPSPowerSourceStateKey] as? String else {
                 continue
             }

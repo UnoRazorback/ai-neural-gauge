@@ -74,6 +74,24 @@ final class RefreshPolicyTests: XCTestCase {
         )
     }
 
+    func testUnknownPowerSourceKeepsACInterval() {
+        let settings = RefreshSettings(
+            acInterval: .seconds(5),
+            batteryInterval: .seconds(15),
+            adaptOnBattery: true,
+            adaptForLowPowerMode: true
+        )
+
+        XCTAssertEqual(
+            RefreshPolicy.interval(
+                settings: settings,
+                health: .fixture(powerSource: .unknown),
+                paused: false
+            ),
+            .seconds(5)
+        )
+    }
+
     func testPausedReturnsNoInterval() {
         XCTAssertNil(RefreshPolicy.interval(
             settings: .defaults,

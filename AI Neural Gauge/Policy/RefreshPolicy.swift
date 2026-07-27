@@ -36,7 +36,7 @@ public enum RefreshPolicy {
         if settings.adaptForLowPowerMode && health.isLowPowerModeEnabled {
             return settings.batteryInterval
         }
-        if settings.adaptOnBattery && health.powerSource != .ac {
+        if settings.adaptOnBattery && health.powerSource == .battery {
             return settings.batteryInterval
         }
         return settings.acInterval
