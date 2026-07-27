@@ -5,5 +5,7 @@ build/
 dist/
 *.xcuserstate
 xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcuserdatad/
 .superpowers/
 .worktrees/

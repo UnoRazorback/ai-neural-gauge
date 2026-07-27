@@ -1,0 +1,84 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000000000000000000001 /* AINeuralGaugeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000011 /* AINeuralGaugeApp.swift */; };
+		A10000000000000000000002 /* AppShellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000012 /* AppShellTests.swift */; };
+		A10000000000000000000003 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000016 /* AppModel.swift */; };
+		A10000000000000000000004 /* MenuBarContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000017 /* MenuBarContentView.swift */; };
+		A10000000000000000000005 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000018 /* DashboardView.swift */; };
+		A10000000000000000000006 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000019 /* SettingsView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A10000000000000000000011 /* AINeuralGaugeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AINeuralGaugeApp.swift; sourceTree = "<group>"; };
+		A10000000000000000000012 /* AppShellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppShellTests.swift; sourceTree = "<group>"; };
+		A10000000000000000000013 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A10000000000000000000014 /* AI Neural Gauge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "AI Neural Gauge.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000015 /* AI Neural GaugeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "AI Neural GaugeTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000016 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		A10000000000000000000017 /* MenuBarContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarContentView.swift; sourceTree = "<group>"; };
+		A10000000000000000000018 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
+		A10000000000000000000019 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A10000000000000000000031 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000032 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A10000000000000000000041 = {isa = PBXGroup; children = (A10000000000000000000042 /* AI Neural Gauge */, A10000000000000000000045 /* AI Neural GaugeTests */, A10000000000000000000046 /* Products */); sourceTree = "<group>"; };
+		A10000000000000000000042 /* AI Neural Gauge */ = {isa = PBXGroup; children = (A10000000000000000000043 /* App */, A10000000000000000000047 /* MenuBar */, A10000000000000000000048 /* Dashboard */, A10000000000000000000049 /* Settings */, A10000000000000000000044 /* Resources */); path = "AI Neural Gauge"; sourceTree = "<group>"; };
+		A10000000000000000000043 /* App */ = {isa = PBXGroup; children = (A10000000000000000000011 /* AINeuralGaugeApp.swift */, A10000000000000000000016 /* AppModel.swift */); path = App; sourceTree = "<group>"; };
+		A10000000000000000000044 /* Resources */ = {isa = PBXGroup; children = (A10000000000000000000013 /* Info.plist */); path = Resources; sourceTree = "<group>"; };
+		A10000000000000000000045 /* AI Neural GaugeTests */ = {isa = PBXGroup; children = (A10000000000000000000012 /* AppShellTests.swift */); path = "AI Neural GaugeTests"; sourceTree = "<group>"; };
+		A10000000000000000000046 /* Products */ = {isa = PBXGroup; children = (A10000000000000000000014 /* AI Neural Gauge.app */, A10000000000000000000015 /* AI Neural GaugeTests.xctest */); name = Products; sourceTree = "<group>"; };
+		A10000000000000000000047 /* MenuBar */ = {isa = PBXGroup; children = (A10000000000000000000017 /* MenuBarContentView.swift */); path = MenuBar; sourceTree = "<group>"; };
+		A10000000000000000000048 /* Dashboard */ = {isa = PBXGroup; children = (A10000000000000000000018 /* DashboardView.swift */); path = Dashboard; sourceTree = "<group>"; };
+		A10000000000000000000049 /* Settings */ = {isa = PBXGroup; children = (A10000000000000000000019 /* SettingsView.swift */); path = Settings; sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A10000000000000000000051 /* AI Neural Gauge */ = {isa = PBXNativeTarget; buildConfigurationList = A10000000000000000000061 /* Build configuration list for PBXNativeTarget \"AI Neural Gauge\" */; buildPhases = (A10000000000000000000071 /* Sources */, A10000000000000000000031 /* Frameworks */); buildRules = (); dependencies = (); name = "AI Neural Gauge"; productName = "AI Neural Gauge"; productReference = A10000000000000000000014 /* AI Neural Gauge.app */; productType = "com.apple.product-type.application"; };
+		A10000000000000000000052 /* AI Neural GaugeTests */ = {isa = PBXNativeTarget; buildConfigurationList = A10000000000000000000062 /* Build configuration list for PBXNativeTarget \"AI Neural GaugeTests\" */; buildPhases = (A10000000000000000000072 /* Sources */, A10000000000000000000032 /* Frameworks */); buildRules = (); dependencies = (A10000000000000000000081 /* PBXTargetDependency */); name = "AI Neural GaugeTests"; productName = "AI Neural GaugeTests"; productReference = A10000000000000000000015 /* AI Neural GaugeTests.xctest */; productType = "com.apple.product-type.bundle.unit-test"; };
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A10000000000000000000091 /* Project object */ = {isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2700; LastUpgradeCheck = 2700; TargetAttributes = { A10000000000000000000051 = { CreatedOnToolsVersion = 27.0; }; A10000000000000000000052 = { CreatedOnToolsVersion = 27.0; TestTargetID = A10000000000000000000051; }; }; }; buildConfigurationList = A10000000000000000000063 /* Build configuration list for PBXProject \"AI Neural Gauge\" */; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = A10000000000000000000041; productRefGroup = A10000000000000000000046 /* Products */; projectDirPath = ""; projectRoot = ""; targets = (A10000000000000000000051 /* AI Neural Gauge */, A10000000000000000000052 /* AI Neural GaugeTests */); };
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A10000000000000000000071 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001 /* AINeuralGaugeApp.swift in Sources */, A10000000000000000000003 /* AppModel.swift in Sources */, A10000000000000000000004 /* MenuBarContentView.swift in Sources */, A10000000000000000000005 /* DashboardView.swift in Sources */, A10000000000000000000006 /* SettingsView.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000072 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000002 /* AppShellTests.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A10000000000000000000081 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = A10000000000000000000051 /* AI Neural Gauge */; targetProxy = A10000000000000000000082 /* PBXContainerItemProxy */; };
+/* End PBXTargetDependency section */
+
+/* Begin PBXContainerItemProxy section */
+		A10000000000000000000082 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = A10000000000000000000091 /* Project object */; proxyType = 1; remoteGlobalIDString = A10000000000000000000051; remoteInfo = "AI Neural Gauge"; };
+/* End PBXContainerItemProxy section */
+
+/* Begin XCBuildConfiguration section */
+		A10000000000000000000101 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = { ARCHS = arm64; CLANG_ENABLE_MODULES = YES; CURRENT_PROJECT_VERSION = 3; ENABLE_TESTABILITY = YES; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = "AI Neural Gauge/Resources/Info.plist"; MACOSX_DEPLOYMENT_TARGET = 13.0; MARKETING_VERSION = 0.3.0; PRODUCT_BUNDLE_IDENTIFIER = com.scottray.ai-neural-gauge; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = macosx; SWIFT_STRICT_CONCURRENCY = complete; SWIFT_VERSION = 6.0; }; name = Debug; };
+		A10000000000000000000102 /* Release */ = {isa = XCBuildConfiguration; buildSettings = { ARCHS = arm64; CLANG_ENABLE_MODULES = YES; CURRENT_PROJECT_VERSION = 3; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = "AI Neural Gauge/Resources/Info.plist"; MACOSX_DEPLOYMENT_TARGET = 13.0; MARKETING_VERSION = 0.3.0; PRODUCT_BUNDLE_IDENTIFIER = com.scottray.ai-neural-gauge; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = macosx; SWIFT_STRICT_CONCURRENCY = complete; SWIFT_VERSION = 6.0; }; name = Release; };
+		A10000000000000000000103 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = { ARCHS = arm64; BUNDLE_LOADER = "$(TEST_HOST)"; CODE_SIGNING_ALLOWED = NO; MACOSX_DEPLOYMENT_TARGET = 13.0; PRODUCT_BUNDLE_IDENTIFIER = com.scottray.ai-neural-gauge.tests; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = macosx; SWIFT_VERSION = 6.0; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AI Neural Gauge.app/Contents/MacOS/AI Neural Gauge"; }; name = Debug; };
+		A10000000000000000000104 /* Release */ = {isa = XCBuildConfiguration; buildSettings = { ARCHS = arm64; BUNDLE_LOADER = "$(TEST_HOST)"; CODE_SIGNING_ALLOWED = NO; MACOSX_DEPLOYMENT_TARGET = 13.0; PRODUCT_BUNDLE_IDENTIFIER = com.scottray.ai-neural-gauge.tests; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = macosx; SWIFT_VERSION = 6.0; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AI Neural Gauge.app/Contents/MacOS/AI Neural Gauge"; }; name = Release; };
+		A10000000000000000000105 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = { ARCHS = arm64; CLANG_ENABLE_MODULES = YES; MACOSX_DEPLOYMENT_TARGET = 13.0; SDKROOT = macosx; SWIFT_VERSION = 6.0; }; name = Debug; };
+		A10000000000000000000106 /* Release */ = {isa = XCBuildConfiguration; buildSettings = { ARCHS = arm64; CLANG_ENABLE_MODULES = YES; MACOSX_DEPLOYMENT_TARGET = 13.0; SDKROOT = macosx; SWIFT_VERSION = 6.0; }; name = Release; };
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A10000000000000000000061 /* Build configuration list for PBXNativeTarget \"AI Neural Gauge\" */ = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000101 /* Debug */, A10000000000000000000102 /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A10000000000000000000062 /* Build configuration list for PBXNativeTarget \"AI Neural GaugeTests\" */ = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000103 /* Debug */, A10000000000000000000104 /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A10000000000000000000063 /* Build configuration list for PBXProject \"AI Neural Gauge\" */ = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000105 /* Debug */, A10000000000000000000106 /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+	};
+	rootObject = A10000000000000000000091 /* Project object */;
+}
