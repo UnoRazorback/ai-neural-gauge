@@ -19,6 +19,18 @@ The app may read the following local sources while monitoring is active:
 
 The app does not connect to non-loopback AI service endpoints. Normal macOS framework behavior, such as notification delivery by the operating system, remains controlled by macOS.
 
+## Polling schedule
+
+| Source | Endpoint or API | Default interval | Minimum interval |
+|---|---|---:|---:|
+| System metrics | Local macOS APIs | 5s AC / 15s battery | 5s |
+| Ollama | `127.0.0.1:11434/api/ps` | 15s | 15s |
+| LM Studio | `127.0.0.1:1234/api/v0/models` | 15s | 15s |
+
+A manual refresh samples immediately. If refresh requests overlap, concurrent
+workload refreshes are coalesced so they share one in-flight local-endpoint
+request instead of starting duplicate requests.
+
 ## Transient sensitive values
 
 Process command lines, browser titles/URLs, and local JSONL contents are transient classification inputs. Browser classification retains only the browser name, a recognized service category, and observation time. Session scanners retain only derived activity metadata. AI Neural Gauge does not persist or transmit prompts, completions, browser titles, browser URLs, process arguments, or raw session-log records.
@@ -39,6 +51,9 @@ Pausing monitoring stops scheduled samples. Quitting the app clears all in-memor
 ## Network behavior
 
 The only application-initiated HTTP requests are short-timeout status requests to the loopback addresses listed above. AI Neural Gauge has no updater, public-IP lookup, analytics endpoint, or internet telemetry endpoint.
+
+The current App Sandbox compatibility evidence is documented in
+[docs/app-store-sandbox-compatibility.md](docs/app-store-sandbox-compatibility.md).
 
 ## Questions
 

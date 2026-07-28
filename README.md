@@ -65,6 +65,14 @@ The app reads:
 
 Prompts, completions, browser titles, URLs, process arguments, and local session-log contents are not persisted or transmitted by the app. See [PRIVACY.md](PRIVACY.md) for the complete data and retention contract.
 
+System metrics default to a 5-second interval on AC power and 15 seconds on
+battery. Ollama and LM Studio are sampled no more often than every 15 seconds;
+manual refresh remains immediate, and overlapping workload refreshes are
+coalesced. See the dated
+[App Store sandbox compatibility matrix](docs/app-store-sandbox-compatibility.md)
+for the current capability evidence and limitations of a possible sandboxed
+edition.
+
 ## Permissions
 
 ### Browser Automation

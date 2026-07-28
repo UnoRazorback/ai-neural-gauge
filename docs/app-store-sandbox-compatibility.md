@@ -1,0 +1,51 @@
+# App Store Sandbox Compatibility
+
+This is a point-in-time compatibility probe for a possible Mac App Store
+edition of AI Neural Gauge. It is not a promise that every collector will be
+available on every Mac or macOS release, and the probe target is not a shipping
+product.
+
+## Evidence
+
+- Run date: 2026-07-28
+- Toolchain: Xcode 27.0 beta 4 (build 27A5228h)
+- Runtime: Apple-silicon Mac, macOS, App Sandbox enabled
+- Probe permissions: no optional permissions granted; Full Disk Access was not
+  granted
+
+| Collector | Status | Privacy-safe diagnostic |
+|---|---|---|
+| `process-list` | `restricted` | Collector could not obtain fresh process metrics in App Sandbox. |
+| `system-cpu` | `supported` | Metric is available. |
+| `per-core-cpu` | `supported` | Metric is available. |
+| `memory-pressure` | `supported` | Metric is available. |
+| `swap` | `supported` | Metric is available. |
+| `gpu` | `supported` | Collector completed without exporting device details. |
+| `power` | `supported` | Metric is available. |
+| `thermal` | `supported` | Metric is available. |
+| `ollama` | `supported` | Loopback collector completed without exporting model details. |
+| `lm-studio` | `restricted` | Collector failed while running in App Sandbox. |
+| `claude-code-sessions` | `restricted` | App Sandbox does not grant access to session directories. |
+| `codex-sessions` | `restricted` | App Sandbox does not grant access to session directories. |
+| `browser-automation` | `supported` | Collector completed without exporting browser content. |
+| `notifications` | `permissionRequired` | User authorization is required. |
+| `launch-at-login` | `unavailable` | Launch-at-login service is unavailable for the probe. |
+
+The generated report contained exactly one result for each of the 15 required
+collectors. It contained statuses and generic diagnostics only; no process
+arguments, model names, session data, browser content, usernames, or filesystem
+paths were copied into this document.
+
+## Product implications
+
+The required sandbox baseline passed in this run: system CPU, memory pressure,
+power, thermal state, and Ollama loopback status were supported. Restricted or
+permission-gated collectors reported explicit states instead of fabricated zero
+values.
+
+A production Mac App Store target must be capability-aware. Process-level
+attribution, local session metadata, LM Studio status, and launch at login
+cannot be assumed from this probe. Direct distribution can retain the broader
+collector set while the App Store edition exposes only collectors demonstrated
+to work under App Sandbox, with truthful unavailable and permission-required
+states for the rest.
