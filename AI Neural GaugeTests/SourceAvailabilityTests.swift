@@ -2,6 +2,46 @@ import XCTest
 @testable import AI_Neural_Gauge
 
 final class SourceAvailabilityTests: XCTestCase {
+    func testLocalModelSourcesPollAtMostOncePerFifteenSeconds() async {
+        let counter = InvocationCounter()
+        let sampler = WorkloadSourceSampler(
+            browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
+            ollamaSample: {
+                counter.incrementSynchronously()
+                return []
+            },
+            lmStudioSample: { [] },
+            localModelInterval: 15
+        )
+
+        _ = await sampler.sample(now: Date(timeIntervalSince1970: 0))
+        _ = await sampler.sample(now: Date(timeIntervalSince1970: 5))
+        _ = await sampler.sample(now: Date(timeIntervalSince1970: 10))
+        _ = await sampler.sample(now: Date(timeIntervalSince1970: 15))
+
+        XCTAssertEqual(counter.valueSynchronously(), 2)
+    }
+
+    func testForcedLocalModelRefreshBypassesElapsedInterval() async {
+        let counter = InvocationCounter()
+        let sampler = WorkloadSourceSampler(
+            browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
+            ollamaSample: {
+                counter.incrementSynchronously()
+                return []
+            },
+            lmStudioSample: { [] }
+        )
+
+        _ = await sampler.sample(now: Date(timeIntervalSince1970: 0))
+        _ = await sampler.sample(
+            now: Date(timeIntervalSince1970: 5),
+            forceLocalModels: true
+        )
+
+        XCTAssertEqual(counter.valueSynchronously(), 2)
+    }
+
     func testUnavailableBrowserSourceIsRepresentedOnceBySourceAvailability() async {
         let timestamp = Date(timeIntervalSince1970: 1_000)
         let collector = SnapshotCollector(
@@ -23,6 +63,23 @@ final class SourceAvailabilityTests: XCTestCase {
         XCTAssertEqual(snapshot.activities, [])
         XCTAssertEqual(snapshot.sourceAvailability["browser"], .permissionDenied(message: "Browser activity requires Automation access."))
         XCTAssertFalse(snapshot.diagnostics.contains(.init(source: .workloads, message: "Browser activity requires Automation access.")))
+    }
+}
+
+private final class InvocationCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    func incrementSynchronously() {
+        lock.lock()
+        count += 1
+        lock.unlock()
+    }
+
+    func valueSynchronously() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
     }
 }
 

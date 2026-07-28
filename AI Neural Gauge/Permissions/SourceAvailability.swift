@@ -26,36 +26,58 @@ public struct WorkloadSample: Equatable, Sendable {
     public static let unavailable = WorkloadSample(activities: [], sources: [:])
 }
 
-/// Coordinates local workload sources and caches the combined result for at least
-/// five seconds, so a refresh never repeatedly opens files or loopback sockets.
+public protocol LocalModelSampling: Sendable {
+    func sample() -> [WorkloadActivity]
+}
+
+/// Coordinates local workload sources while limiting loopback model polling to at
+/// least fifteen-second intervals.
 public actor WorkloadSourceSampler {
     private let claude = ClaudeCodeSessionScanner()
     private let codex = CodexSessionScanner()
-    private let ollama = OllamaStatusClient()
-    private let lmStudio = LMStudioStatusClient()
     private let browser: BrowserActivityScanner
-    private var lastSampleAt = Date.distantPast
-    private var cached = WorkloadSample.unavailable
+    private var lastLocalModelSampleAt = Date.distantPast
+    private var cachedLocalModels: [WorkloadActivity] = []
+    private let localModelInterval: TimeInterval
+    private let ollamaSample: @Sendable () -> [WorkloadActivity]
+    private let lmStudioSample: @Sendable () -> [WorkloadActivity]
 
-    public init(browser: BrowserActivityScanner = BrowserActivityScanner()) {
+    public init(
+        browser: BrowserActivityScanner = BrowserActivityScanner(),
+        ollamaSample: @escaping @Sendable () -> [WorkloadActivity] = { OllamaStatusClient().sample() },
+        lmStudioSample: @escaping @Sendable () -> [WorkloadActivity] = { LMStudioStatusClient().sample() },
+        localModelInterval: TimeInterval = 15
+    ) {
         self.browser = browser
+        self.ollamaSample = ollamaSample
+        self.lmStudioSample = lmStudioSample
+        self.localModelInterval = max(15, localModelInterval)
     }
 
-    public func sample(now: Date = .now) async -> WorkloadSample {
-        guard now.timeIntervalSince(lastSampleAt) >= 5 else { return cached }
+    public func sample(now: Date = .now, forceLocalModels: Bool = false) async -> WorkloadSample {
         let browser = self.browser
         let claude = self.claude
         let codex = self.codex
-        let ollama = self.ollama
-        let lmStudio = self.lmStudio
         async let browserSample = browser.scan(now: now)
         async let sessionActivities: [WorkloadActivity] = Self.offMain { claude.scan(now: now) + codex.scan(now: now) }
-        async let modelActivities: [WorkloadActivity] = Self.offMain { ollama.sample() + lmStudio.sample() }
+
+        let shouldPollLocalModels =
+            forceLocalModels ||
+            now.timeIntervalSince(lastLocalModelSampleAt) >= localModelInterval
+
+        if shouldPollLocalModels {
+            let ollamaSample = self.ollamaSample
+            let lmStudioSample = self.lmStudioSample
+            cachedLocalModels = await Self.offMain {
+                ollamaSample() + lmStudioSample()
+            }
+            lastLocalModelSampleAt = now
+        }
+
         let browserResult = await browserSample
         let sessions = await sessionActivities
-        let models = await modelActivities
-        let activities = sessions + models + browserResult.activities
-        cached = WorkloadSample(
+        let activities = sessions + cachedLocalModels + browserResult.activities
+        return WorkloadSample(
             activities: activities.sorted { ($0.lastActivity ?? .distantPast) > ($1.lastActivity ?? .distantPast) },
             sources: [
                 "claudeCode": .available,
@@ -65,8 +87,6 @@ public actor WorkloadSourceSampler {
                 "browser": browserResult.availability
             ]
         )
-        lastSampleAt = now
-        return cached
     }
 
     private static func offMain<Value: Sendable>(_ operation: @escaping @Sendable () -> Value) async -> Value {
