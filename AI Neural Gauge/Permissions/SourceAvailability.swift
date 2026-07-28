@@ -30,6 +30,11 @@ public protocol LocalModelSampling: Sendable {
     func sample() -> [WorkloadActivity]
 }
 
+private struct LocalModelSample: Sendable {
+    let activities: [WorkloadActivity]
+    let sampledAt: Date
+}
+
 /// Coordinates local workload sources while limiting loopback model polling to at
 /// least fifteen-second intervals.
 public actor WorkloadSourceSampler {
@@ -38,6 +43,7 @@ public actor WorkloadSourceSampler {
     private let browser: BrowserActivityScanner
     private var lastLocalModelSampleAt = Date.distantPast
     private var cachedLocalModels: [WorkloadActivity] = []
+    private var inFlightLocalModelSample: (id: UUID, task: Task<LocalModelSample, Never>)?
     private let localModelInterval: TimeInterval
     private let ollamaSample: @Sendable () -> [WorkloadActivity]
     private let lmStudioSample: @Sendable () -> [WorkloadActivity]
@@ -61,18 +67,7 @@ public actor WorkloadSourceSampler {
         async let browserSample = browser.scan(now: now)
         async let sessionActivities: [WorkloadActivity] = Self.offMain { claude.scan(now: now) + codex.scan(now: now) }
 
-        let shouldPollLocalModels =
-            forceLocalModels ||
-            now.timeIntervalSince(lastLocalModelSampleAt) >= localModelInterval
-
-        if shouldPollLocalModels {
-            let ollamaSample = self.ollamaSample
-            let lmStudioSample = self.lmStudioSample
-            cachedLocalModels = await Self.offMain {
-                ollamaSample() + lmStudioSample()
-            }
-            lastLocalModelSampleAt = now
-        }
+        await refreshLocalModels(now: now, forceLocalModels: forceLocalModels)
 
         let browserResult = await browserSample
         let sessions = await sessionActivities
@@ -91,5 +86,35 @@ public actor WorkloadSourceSampler {
 
     private static func offMain<Value: Sendable>(_ operation: @escaping @Sendable () -> Value) async -> Value {
         await Task.detached(operation: operation).value
+    }
+
+    private func refreshLocalModels(now: Date, forceLocalModels: Bool) async {
+        let sample: (id: UUID, task: Task<LocalModelSample, Never>)
+        if let inFlightLocalModelSample {
+            sample = inFlightLocalModelSample
+        } else {
+            let shouldPollLocalModels =
+                forceLocalModels ||
+                now.timeIntervalSince(lastLocalModelSampleAt) >= localModelInterval
+            guard shouldPollLocalModels else { return }
+
+            let ollamaSample = self.ollamaSample
+            let lmStudioSample = self.lmStudioSample
+            let id = UUID()
+            let task = Task<LocalModelSample, Never> {
+                let activities = await Self.offMain {
+                    ollamaSample() + lmStudioSample()
+                }
+                return LocalModelSample(activities: activities, sampledAt: now)
+            }
+            sample = (id, task)
+            inFlightLocalModelSample = sample
+        }
+
+        let result = await sample.task.value
+        guard inFlightLocalModelSample?.id == sample.id else { return }
+        cachedLocalModels = result.activities
+        lastLocalModelSampleAt = result.sampledAt
+        inFlightLocalModelSample = nil
     }
 }

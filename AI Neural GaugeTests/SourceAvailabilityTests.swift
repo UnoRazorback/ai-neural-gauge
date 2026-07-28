@@ -42,6 +42,40 @@ final class SourceAvailabilityTests: XCTestCase {
         XCTAssertEqual(counter.valueSynchronously(), 2)
     }
 
+    func testConcurrentLocalModelSamplesCoalesceInFlightRequests() async {
+        let counter = BlockingInvocationCounter()
+        let sampler = WorkloadSourceSampler(
+            browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
+            ollamaSample: {
+                counter.incrementAndBlock()
+                return []
+            },
+            lmStudioSample: { [] }
+        )
+        let timestamp = Date(timeIntervalSince1970: 0)
+
+        let first = Task.detached { await sampler.sample(now: timestamp) }
+        let didStart = await counter.waitForFirstInvocation()
+        XCTAssertTrue(didStart)
+
+        let concurrentSamples = (0..<3).map { _ in
+            Task.detached {
+                await sampler.sample(now: timestamp, forceLocalModels: true)
+            }
+        }
+        for _ in 0..<100 {
+            await Task.yield()
+        }
+        counter.release()
+
+        _ = await first.value
+        for sample in concurrentSamples {
+            _ = await sample.value
+        }
+
+        XCTAssertEqual(counter.valueSynchronously(), 1)
+    }
+
     func testUnavailableBrowserSourceIsRepresentedOnceBySourceAvailability() async {
         let timestamp = Date(timeIntervalSince1970: 1_000)
         let collector = SnapshotCollector(
@@ -63,6 +97,54 @@ final class SourceAvailabilityTests: XCTestCase {
         XCTAssertEqual(snapshot.activities, [])
         XCTAssertEqual(snapshot.sourceAvailability["browser"], .permissionDenied(message: "Browser activity requires Automation access."))
         XCTAssertFalse(snapshot.diagnostics.contains(.init(source: .workloads, message: "Browser activity requires Automation access.")))
+    }
+}
+
+private final class BlockingInvocationCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private let condition = NSCondition()
+    private let firstInvocation: AsyncStream<Void>
+    private let firstInvocationContinuation: AsyncStream<Void>.Continuation
+    private var count = 0
+    private var isReleased = false
+
+    init() {
+        let stream = AsyncStream.makeStream(of: Void.self)
+        firstInvocation = stream.stream
+        firstInvocationContinuation = stream.continuation
+    }
+
+    func incrementAndBlock() {
+        lock.lock()
+        count += 1
+        lock.unlock()
+        firstInvocationContinuation.yield()
+
+        condition.lock()
+        while !isReleased {
+            condition.wait()
+        }
+        condition.unlock()
+    }
+
+    func waitForFirstInvocation() async -> Bool {
+        for await _ in firstInvocation {
+            return true
+        }
+        return false
+    }
+
+    func release() {
+        condition.lock()
+        isReleased = true
+        condition.broadcast()
+        condition.unlock()
+    }
+
+    func valueSynchronously() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
     }
 }
 
