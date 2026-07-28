@@ -1,7 +1,7 @@
 import Foundation
 
 public protocol SnapshotCollecting: Sendable {
-    func collect() async -> DashboardSnapshot
+    func collect(forceWorkloads: Bool) async -> DashboardSnapshot
 }
 
 public actor SnapshotCollector: SnapshotCollecting {
@@ -9,7 +9,7 @@ public actor SnapshotCollector: SnapshotCollecting {
     private let coreSample: @Sendable () async -> SampleResult<[CoreUsage]>
     private let gpuSample: @Sendable () async -> SampleResult<GpuTelemetry>
     private let healthSample: @Sendable () async -> SystemHealthSnapshot
-    private let workloadSample: @Sendable () async -> WorkloadSample
+    private let workloadSample: @Sendable (Bool) async -> WorkloadSample
     private let now: @Sendable () -> Date
     private let classifier: AIProcessClassifier
     private let logicalCoreCount: Int
@@ -25,7 +25,9 @@ public actor SnapshotCollector: SnapshotCollecting {
         coreSample = { await cores.sampleResult() }
         gpuSample = { await Self.offMain { gpu.sampleResult() } }
         healthSample = { await health.sample() }
-        workloadSample = { await workloads.sample() }
+        workloadSample = { forceWorkloads in
+            await workloads.sample(forceLocalModels: forceWorkloads)
+        }
         now = Date.init
         classifier = AIProcessClassifier()
         logicalCoreCount = max(1, ProcessInfo.processInfo.activeProcessorCount)
@@ -36,7 +38,7 @@ public actor SnapshotCollector: SnapshotCollecting {
         coreSample: @escaping @Sendable () async -> SampleResult<[CoreUsage]>,
         gpuSample: @escaping @Sendable () async -> SampleResult<GpuTelemetry>,
         healthSample: @escaping @Sendable () async -> SystemHealthSnapshot,
-        workloadSample: @escaping @Sendable () async -> WorkloadSample = { .unavailable },
+        workloadSample: @escaping @Sendable (Bool) async -> WorkloadSample = { _ in .unavailable },
         now: @escaping @Sendable () -> Date = Date.init,
         classifier: AIProcessClassifier = AIProcessClassifier(),
         logicalCoreCount: Int = ProcessInfo.processInfo.activeProcessorCount
@@ -51,12 +53,12 @@ public actor SnapshotCollector: SnapshotCollecting {
         self.logicalCoreCount = max(1, logicalCoreCount)
     }
 
-    public func collect() async -> DashboardSnapshot {
+    public func collect(forceWorkloads: Bool) async -> DashboardSnapshot {
         async let processResult = processSample()
         async let coreResult = coreSample()
         async let gpuResult = gpuSample()
         async let health = healthSample()
-        async let workloads = workloadSample()
+        async let workloads = workloadSample(forceWorkloads)
         let (processesResult, coresResult, gpuResultValue, healthValue, workloadValue) = await (processResult, coreResult, gpuResult, health, workloads)
         let (records, processMetricAvailability) = processRecords(from: processesResult)
         let processes = classifier.classify(records)

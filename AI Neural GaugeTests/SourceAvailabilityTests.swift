@@ -83,7 +83,7 @@ final class SourceAvailabilityTests: XCTestCase {
             coreSample: { .success([]) },
             gpuSample: { .success(.unavailable("test")) },
             healthSample: { .fixture(timestamp: timestamp) },
-            workloadSample: {
+            workloadSample: { _ in
                 WorkloadSample(
                     activities: [],
                     sources: ["browser": .permissionDenied(message: "Browser activity requires Automation access.")]
@@ -92,7 +92,7 @@ final class SourceAvailabilityTests: XCTestCase {
             now: { timestamp }
         )
 
-        let snapshot = await collector.collect()
+        let snapshot = await collector.collect(forceWorkloads: false)
 
         XCTAssertEqual(snapshot.activities, [])
         XCTAssertEqual(snapshot.sourceAvailability["browser"], .permissionDenied(message: "Browser activity requires Automation access."))

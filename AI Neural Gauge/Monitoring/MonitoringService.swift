@@ -47,7 +47,7 @@ public final class MonitoringService: ObservableObject {
     public func start() {
         guard !isPaused, scheduledTask == nil, startupTask == nil else { return }
         startupTask = Task { [weak self] in
-            await self?.refresh(rescheduleAfterward: true)
+            await self?.refresh(rescheduleAfterward: true, forceWorkloads: false)
             self?.startupTask = nil
         }
     }
@@ -65,7 +65,7 @@ public final class MonitoringService: ObservableObject {
     }
 
     public func refreshNow() async {
-        await refresh(rescheduleAfterward: !isPaused)
+        await refresh(rescheduleAfterward: !isPaused, forceWorkloads: true)
     }
 
     public func updateSettings(_ settings: RefreshSettings) {
@@ -108,16 +108,18 @@ public final class MonitoringService: ObservableObject {
 
     private func runScheduledRefresh() async {
         scheduledTask = nil
-        await refresh(rescheduleAfterward: !isPaused)
+        await refresh(rescheduleAfterward: !isPaused, forceWorkloads: false)
     }
 
-    private func refresh(rescheduleAfterward: Bool) async {
+    private func refresh(rescheduleAfterward: Bool, forceWorkloads: Bool) async {
         if let refreshTask {
             _ = await refreshTask.value
             return
         }
         let collector = collector
-        let task = Task<DashboardSnapshot, Never> { await collector.collect() }
+        let task = Task<DashboardSnapshot, Never> {
+            await collector.collect(forceWorkloads: forceWorkloads)
+        }
         refreshTask = task
         let snapshot = await task.value
         refreshTask = nil

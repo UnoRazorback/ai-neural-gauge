@@ -26,7 +26,7 @@ final class SnapshotCollectorTests: XCTestCase {
             logicalCoreCount: 4
         )
 
-        let snapshot = await collector.collect()
+        let snapshot = await collector.collect(forceWorkloads: false)
 
         XCTAssertEqual(snapshot.timestamp, timestamp)
         XCTAssertEqual(snapshot.processMetricAvailability, .available)
@@ -50,7 +50,7 @@ final class SnapshotCollectorTests: XCTestCase {
             healthSample: { .fixture(timestamp: Date(timeIntervalSince1970: 1_000)) }
         )
 
-        let snapshot = await collector.collect()
+        let snapshot = await collector.collect(forceWorkloads: false)
 
         XCTAssertEqual(snapshot.processMetricAvailability, .unavailable(message: "ps exited 1"))
         XCTAssertNil(snapshot.leadingAIApplicationName)
@@ -71,8 +71,8 @@ final class SnapshotCollectorTests: XCTestCase {
             logicalCoreCount: 8
         )
 
-        _ = await collector.collect()
-        let stale = await collector.collect()
+        _ = await collector.collect(forceWorkloads: false)
+        let stale = await collector.collect(forceWorkloads: false)
 
         XCTAssertEqual(stale.processMetricAvailability, .stale(message: "ps timed out"))
         XCTAssertEqual(stale.aiSummedCPUPercent, 160, accuracy: 0.001)
@@ -93,7 +93,7 @@ final class SnapshotCollectorTests: XCTestCase {
             logicalCoreCount: 8
         )
 
-        let snapshot = await collector.collect()
+        let snapshot = await collector.collect(forceWorkloads: false)
 
         XCTAssertEqual(snapshot.aiSummedCPUPercent, 900, accuracy: 0.001)
         XCTAssertEqual(snapshot.aiCPUPercent, 100, accuracy: 0.001)
@@ -106,7 +106,7 @@ final class SnapshotCollectorTests: XCTestCase {
             coreSample: { .success([]) },
             gpuSample: { .success(.unavailable("GPU unavailable in test")) },
             healthSample: { .fixture(timestamp: Date(timeIntervalSince1970: 1_000)) },
-            workloadSample: {
+            workloadSample: { _ in
                 WorkloadSample(
                     activities: [],
                     sources: ["browser": .permissionDenied(message: message)]
@@ -114,10 +114,29 @@ final class SnapshotCollectorTests: XCTestCase {
             }
         )
 
-        let snapshot = await collector.collect()
+        let snapshot = await collector.collect(forceWorkloads: false)
 
         XCTAssertEqual(snapshot.sourceAvailability["browser"], .permissionDenied(message: message))
         XCTAssertFalse(snapshot.diagnostics.contains { $0.source == .workloads && $0.message == message })
+    }
+
+    func testForcedCollectionForwardsForceWorkloadsToWorkloadSampler() async {
+        let recorder = ForceWorkloadRecorder()
+        let collector = SnapshotCollector(
+            processSample: { .success([]) },
+            coreSample: { .success([]) },
+            gpuSample: { .success(.unavailable("GPU unavailable in test")) },
+            healthSample: { .fixture(timestamp: Date(timeIntervalSince1970: 1_000)) },
+            workloadSample: { forceWorkloads in
+                await recorder.record(forceWorkloads)
+                return .unavailable
+            }
+        )
+
+        _ = await collector.collect(forceWorkloads: true)
+
+        let arguments = await recorder.arguments()
+        XCTAssertEqual(arguments, [true])
     }
 }
 
@@ -131,6 +150,16 @@ private actor ProcessSampleSequence {
     func next() -> SampleResult<[ProcessRecord]> {
         samples.removeFirst()
     }
+}
+
+private actor ForceWorkloadRecorder {
+    private var values: [Bool] = []
+
+    func record(_ value: Bool) {
+        values.append(value)
+    }
+
+    func arguments() -> [Bool] { values }
 }
 
 private extension ProcessRecord {

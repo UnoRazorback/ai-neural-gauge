@@ -21,6 +21,20 @@ final class MonitoringServiceTests: XCTestCase {
         XCTAssertNotNil(service.lastRefresh)
     }
 
+    func testManualRefreshForcesWorkloadCollection() async {
+        let collector = FixtureCollector(snapshot: .fixture())
+        let service = MonitoringService(
+            collector: collector,
+            clock: TestMonitoringClock(),
+            automaticallyStarts: false
+        )
+
+        await service.refreshNow()
+
+        let forceWorkloadArguments = await collector.forceWorkloadArguments()
+        XCTAssertEqual(forceWorkloadArguments, [true])
+    }
+
     func testPowerStateChangeReplacesScheduledInterval() async {
         let clock = TestMonitoringClock()
         let service = MonitoringService(
@@ -54,7 +68,9 @@ final class MonitoringServiceTests: XCTestCase {
 
         let intervals = await clock.requestedIntervals()
         let collectionCount = await collector.collectionCount()
+        let forceWorkloadArguments = await collector.forceWorkloadArguments()
         XCTAssertEqual(collectionCount, 1)
+        XCTAssertEqual(forceWorkloadArguments, [false])
         XCTAssertEqual(intervals, [.seconds(15)])
         service.pause()
     }
@@ -105,17 +121,20 @@ final class MonitoringServiceTests: XCTestCase {
 private actor FixtureCollector: SnapshotCollecting {
     private let snapshot: DashboardSnapshot
     private var count = 0
+    private var recordedForceWorkloadArguments: [Bool] = []
 
     init(snapshot: DashboardSnapshot) {
         self.snapshot = snapshot
     }
 
-    func collect() async -> DashboardSnapshot {
+    func collect(forceWorkloads: Bool) async -> DashboardSnapshot {
         count += 1
+        recordedForceWorkloadArguments.append(forceWorkloads)
         return snapshot
     }
 
     func collectionCount() -> Int { count }
+    func forceWorkloadArguments() -> [Bool] { recordedForceWorkloadArguments }
 }
 
 private actor SequenceCollector: SnapshotCollecting {
@@ -125,7 +144,7 @@ private actor SequenceCollector: SnapshotCollecting {
         self.snapshots = snapshots
     }
 
-    func collect() -> DashboardSnapshot {
+    func collect(forceWorkloads: Bool) -> DashboardSnapshot {
         snapshots.removeFirst()
     }
 }
