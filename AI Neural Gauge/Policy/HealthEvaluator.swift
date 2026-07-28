@@ -96,7 +96,7 @@ public enum HealthEvaluator {
         }
 
         if snapshot.health.thermalState == .fair {
-            return assessment(.elevated, .thermalFair, "This Mac is warmer than usual.")
+            return assessment(.elevated, .thermalFair, "macOS reports slightly elevated thermal pressure.")
         }
         if snapshot.hasActiveLocalModel && snapshot.health.powerSource == .battery {
             let name = snapshot.leadingAIApplicationName ?? "A local model"

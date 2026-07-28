@@ -95,6 +95,20 @@ final class HealthEvaluatorTests: XCTestCase {
         XCTAssertEqual(assessment.severity, .heavy)
         XCTAssertEqual(assessment.primaryExplanationCategory, .thermalSeriousOrCritical)
     }
+
+    func testFairThermalStateExplainsElevatedThermalPressure() {
+        let assessment = HealthEvaluator.evaluate(
+            snapshot: .fixture(health: .fixture(thermalState: .fair)),
+            thresholds: .defaults
+        )
+
+        XCTAssertEqual(assessment.severity, .elevated)
+        XCTAssertEqual(assessment.primaryExplanationCategory, .thermalFair)
+        XCTAssertEqual(
+            assessment.primaryExplanation,
+            "macOS reports slightly elevated thermal pressure."
+        )
+    }
 }
 
 private extension DashboardSnapshot {
