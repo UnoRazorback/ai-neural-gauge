@@ -12,6 +12,12 @@ public struct SystemMonitoringClock: MonitoringClock {
     public func sleep(for duration: Duration) async throws { try await Task.sleep(for: duration) }
 }
 
+private struct InFlightRefresh {
+    let id: UInt
+    let forceWorkloads: Bool
+    let task: Task<DashboardSnapshot, Never>
+}
+
 @MainActor
 public final class MonitoringService: ObservableObject {
     @Published public private(set) var latestSnapshot: DashboardSnapshot = .unavailable
@@ -27,7 +33,10 @@ public final class MonitoringService: ObservableObject {
     private var cadenceHealth = DashboardSnapshot.unavailable.health
     private var scheduledTask: Task<Void, Never>?
     private var startupTask: Task<Void, Never>?
-    private var refreshTask: Task<DashboardSnapshot, Never>?
+    private var refreshTask: InFlightRefresh?
+    private var nextRefreshID: UInt = 0
+    private var forcedRefreshPending = false
+    private var refreshNeedsReschedule = false
 
     public init(
         collector: any SnapshotCollecting = SnapshotCollector(),
@@ -112,19 +121,48 @@ public final class MonitoringService: ObservableObject {
     }
 
     private func refresh(rescheduleAfterward: Bool, forceWorkloads: Bool) async {
-        if let refreshTask {
-            _ = await refreshTask.value
+        while true {
+            let operation: InFlightRefresh
+            if let current = refreshTask {
+                if forceWorkloads && !current.forceWorkloads {
+                    forcedRefreshPending = true
+                }
+                refreshNeedsReschedule = refreshNeedsReschedule || rescheduleAfterward
+                operation = current
+            } else {
+                let shouldForceWorkloads = forceWorkloads || forcedRefreshPending
+                forcedRefreshPending = false
+                let collector = collector
+                let task = Task<DashboardSnapshot, Never> {
+                    await collector.collect(forceWorkloads: shouldForceWorkloads)
+                }
+                nextRefreshID &+= 1
+                operation = InFlightRefresh(
+                    id: nextRefreshID,
+                    forceWorkloads: shouldForceWorkloads,
+                    task: task
+                )
+                refreshTask = operation
+                refreshNeedsReschedule = rescheduleAfterward
+            }
+
+            let snapshot = await operation.task.value
+            finish(operation, with: snapshot)
+
+            if forceWorkloads && !operation.forceWorkloads {
+                continue
+            }
             return
         }
-        let collector = collector
-        let task = Task<DashboardSnapshot, Never> {
-            await collector.collect(forceWorkloads: forceWorkloads)
-        }
-        refreshTask = task
-        let snapshot = await task.value
+    }
+
+    private func finish(_ operation: InFlightRefresh, with snapshot: DashboardSnapshot) {
+        guard refreshTask?.id == operation.id else { return }
+        let shouldReschedule = refreshNeedsReschedule
         refreshTask = nil
+        refreshNeedsReschedule = false
         publish(snapshot)
-        if rescheduleAfterward { replaceScheduledInterval() }
+        if shouldReschedule { replaceScheduledInterval() }
     }
 
     private func publish(_ snapshot: DashboardSnapshot) {

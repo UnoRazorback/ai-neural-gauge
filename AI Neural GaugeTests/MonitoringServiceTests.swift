@@ -35,6 +35,96 @@ final class MonitoringServiceTests: XCTestCase {
         XCTAssertEqual(forceWorkloadArguments, [true])
     }
 
+    func testManualRefreshDuringNonForcedCollectionRunsOneForcedFollowUpForAllManualCallers() async {
+        let collector = BlockingCollector()
+        let service = MonitoringService(
+            collector: collector,
+            clock: TestMonitoringClock(),
+            automaticallyStarts: false
+        )
+
+        service.start()
+        let startedInitialCollection = await collector.waitForCollectionCount(1)
+        let initialForceArguments = await collector.forceWorkloadArguments()
+        XCTAssertTrue(startedInitialCollection)
+        XCTAssertEqual(initialForceArguments, [false])
+
+        let firstManual = Task { await service.refreshNow() }
+        await Task.yield()
+        let secondManual = Task { await service.refreshNow() }
+        await Task.yield()
+
+        await collector.releaseCollection(at: 0)
+        guard await collector.waitForCollectionCount(2) else {
+            XCTFail("Manual callers returned without starting the required forced follow-up")
+            _ = await firstManual.value
+            _ = await secondManual.value
+            return
+        }
+
+        let overlappingForceArguments = await collector.forceWorkloadArguments()
+        XCTAssertEqual(overlappingForceArguments, [false, true])
+        XCTAssertEqual(service.latestSnapshot.timestamp, Date(timeIntervalSince1970: 1_000))
+
+        await collector.releaseCollection(at: 1)
+        _ = await firstManual.value
+        _ = await secondManual.value
+
+        let finalForceArguments = await collector.forceWorkloadArguments()
+        XCTAssertEqual(finalForceArguments, [false, true])
+        XCTAssertEqual(service.latestSnapshot.timestamp, Date(timeIntervalSince1970: 1_001))
+        service.pause()
+    }
+
+    func testScheduledStartDuringForcedManualRefreshSharesForcedCollection() async {
+        let collector = BlockingCollector()
+        let service = MonitoringService(
+            collector: collector,
+            clock: TestMonitoringClock(),
+            automaticallyStarts: false
+        )
+
+        let manual = Task { await service.refreshNow() }
+        let startedManualCollection = await collector.waitForCollectionCount(1)
+        let initialForceArguments = await collector.forceWorkloadArguments()
+        XCTAssertTrue(startedManualCollection)
+        XCTAssertEqual(initialForceArguments, [true])
+
+        service.start()
+        await Task.yield()
+        await collector.releaseCollection(at: 0)
+        _ = await manual.value
+        await Task.yield()
+
+        let finalForceArguments = await collector.forceWorkloadArguments()
+        XCTAssertEqual(finalForceArguments, [true])
+        XCTAssertEqual(service.latestSnapshot.timestamp, Date(timeIntervalSince1970: 1_000))
+        service.pause()
+    }
+
+    func testConcurrentManualRefreshesPublishBeforeEveryCallerReturns() async {
+        let collector = BlockingCollector()
+        let service = MonitoringService(
+            collector: collector,
+            clock: TestMonitoringClock(),
+            automaticallyStarts: false
+        )
+
+        let firstManual = Task { await service.refreshNow() }
+        let startedManualCollection = await collector.waitForCollectionCount(1)
+        XCTAssertTrue(startedManualCollection)
+        let secondManual = Task { await service.refreshNow() }
+        await Task.yield()
+
+        await collector.releaseCollection(at: 0)
+        _ = await secondManual.value
+
+        let forceArguments = await collector.forceWorkloadArguments()
+        XCTAssertEqual(forceArguments, [true])
+        XCTAssertEqual(service.latestSnapshot.timestamp, Date(timeIntervalSince1970: 1_000))
+        _ = await firstManual.value
+    }
+
     func testPowerStateChangeReplacesScheduledInterval() async {
         let clock = TestMonitoringClock()
         let service = MonitoringService(
@@ -146,6 +236,43 @@ private actor SequenceCollector: SnapshotCollecting {
 
     func collect(forceWorkloads: Bool) -> DashboardSnapshot {
         snapshots.removeFirst()
+    }
+}
+
+private actor BlockingCollector: SnapshotCollecting {
+    private var forceArguments: [Bool] = []
+    private var releaseContinuations: [Int: CheckedContinuation<Void, Never>] = [:]
+    private var releasedCollections: Set<Int> = []
+
+    func collect(forceWorkloads: Bool) async -> DashboardSnapshot {
+        let index = forceArguments.count
+        forceArguments.append(forceWorkloads)
+        if releasedCollections.remove(index) == nil {
+            await withCheckedContinuation { continuation in
+                releaseContinuations[index] = continuation
+            }
+        }
+        return .fixture(timestamp: Date(timeIntervalSince1970: 1_000 + Double(index)))
+    }
+
+    func waitForCollectionCount(_ expectedCount: Int) async -> Bool {
+        for _ in 0..<100 {
+            if forceArguments.count >= expectedCount { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return forceArguments.count >= expectedCount
+    }
+
+    func releaseCollection(at index: Int) {
+        if let continuation = releaseContinuations.removeValue(forKey: index) {
+            continuation.resume()
+        } else {
+            releasedCollections.insert(index)
+        }
+    }
+
+    func forceWorkloadArguments() -> [Bool] {
+        forceArguments
     }
 }
 
