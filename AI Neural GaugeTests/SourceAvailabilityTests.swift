@@ -44,27 +44,31 @@ final class SourceAvailabilityTests: XCTestCase {
 
     func testConcurrentLocalModelSamplesCoalesceInFlightRequests() async {
         let counter = BlockingInvocationCounter()
+        let browserScans = BrowserScanObserver()
         let sampler = WorkloadSourceSampler(
-            browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
+            browser: BrowserActivityScanner(pollInterval: 5, commandRunner: { _ in
+                Task { await browserScans.record() }
+                return "[]"
+            }),
             ollamaSample: {
                 counter.incrementAndBlock()
                 return []
             },
             lmStudioSample: { [] }
         )
-        let timestamp = Date(timeIntervalSince1970: 0)
+        let timestamps = [0, 5, 10, 15].map(Date.init(timeIntervalSince1970:))
 
-        let first = Task.detached { await sampler.sample(now: timestamp) }
+        let first = Task.detached { await sampler.sample(now: timestamps[0]) }
+        await browserScans.waitForScan(count: 1)
         let didStart = await counter.waitForFirstInvocation()
         XCTAssertTrue(didStart)
 
-        let concurrentSamples = (0..<3).map { _ in
-            Task.detached {
+        var concurrentSamples = [Task<WorkloadSample, Never>]()
+        for (index, timestamp) in timestamps.dropFirst().enumerated() {
+            concurrentSamples.append(Task.detached {
                 await sampler.sample(now: timestamp, forceLocalModels: true)
-            }
-        }
-        for _ in 0..<100 {
-            await Task.yield()
+            })
+            await browserScans.waitForScan(count: index + 2)
         }
         counter.release()
 
@@ -97,6 +101,25 @@ final class SourceAvailabilityTests: XCTestCase {
         XCTAssertEqual(snapshot.activities, [])
         XCTAssertEqual(snapshot.sourceAvailability["browser"], .permissionDenied(message: "Browser activity requires Automation access."))
         XCTAssertFalse(snapshot.diagnostics.contains(.init(source: .workloads, message: "Browser activity requires Automation access.")))
+    }
+}
+
+private actor BrowserScanObserver {
+    private var count = 0
+    private var waiters = [(count: Int, continuation: CheckedContinuation<Void, Never>)]()
+
+    func record() {
+        count += 1
+        let readyWaiters = waiters.filter { $0.count <= count }
+        waiters.removeAll { $0.count <= count }
+        readyWaiters.forEach { $0.continuation.resume() }
+    }
+
+    func waitForScan(count target: Int) async {
+        guard count < target else { return }
+        await withCheckedContinuation { continuation in
+            waiters.append((target, continuation))
+        }
     }
 }
 
