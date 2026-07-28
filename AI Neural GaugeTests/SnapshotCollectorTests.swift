@@ -138,6 +138,53 @@ final class SnapshotCollectorTests: XCTestCase {
         let arguments = await recorder.arguments()
         XCTAssertEqual(arguments, [true])
     }
+
+    func testSystemCPUWarmupSamplesOnlyHealthBeforeFullCollection() async {
+        let calls = SnapshotSampleRecorder()
+        let healthSamples = HealthSampleSequence([
+            .fixture(
+                timestamp: Date(timeIntervalSince1970: 999),
+                systemCPUPercent: nil
+            ),
+            .fixture(
+                timestamp: Date(timeIntervalSince1970: 1_000),
+                systemCPUPercent: 42
+            )
+        ])
+        let collector = SnapshotCollector(
+            processSample: {
+                await calls.record(.process)
+                return .success([])
+            },
+            coreSample: {
+                await calls.record(.core)
+                return .success([])
+            },
+            gpuSample: {
+                await calls.record(.gpu)
+                return .success(.unavailable("GPU unavailable in test"))
+            },
+            healthSample: {
+                await calls.record(.health)
+                return await healthSamples.next()
+            },
+            workloadSample: { _ in
+                await calls.record(.workloads)
+                return .unavailable
+            }
+        )
+
+        await collector.warmSystemCPU()
+        let snapshot = await collector.collect(forceWorkloads: true)
+
+        XCTAssertEqual(snapshot.health.systemCPUPercent, 42)
+        let counts = await calls.counts()
+        XCTAssertEqual(counts[.health], 2)
+        XCTAssertEqual(counts[.process], 1)
+        XCTAssertEqual(counts[.core], 1)
+        XCTAssertEqual(counts[.gpu], 1)
+        XCTAssertEqual(counts[.workloads], 1)
+    }
 }
 
 private actor ProcessSampleSequence {
@@ -162,6 +209,38 @@ private actor ForceWorkloadRecorder {
     func arguments() -> [Bool] { values }
 }
 
+private actor HealthSampleSequence {
+    private var samples: [SystemHealthSnapshot]
+
+    init(_ samples: [SystemHealthSnapshot]) {
+        self.samples = samples
+    }
+
+    func next() -> SystemHealthSnapshot {
+        samples.removeFirst()
+    }
+}
+
+private actor SnapshotSampleRecorder {
+    enum Source: Hashable {
+        case process
+        case core
+        case gpu
+        case health
+        case workloads
+    }
+
+    private var values: [Source: Int] = [:]
+
+    func record(_ source: Source) {
+        values[source, default: 0] += 1
+    }
+
+    func counts() -> [Source: Int] {
+        values
+    }
+}
+
 private extension ProcessRecord {
     static func claude(cpuPercent: Double) -> ProcessRecord {
         ProcessRecord(
@@ -177,11 +256,14 @@ private extension ProcessRecord {
 }
 
 private extension SystemHealthSnapshot {
-    static func fixture(timestamp: Date) -> SystemHealthSnapshot {
+    static func fixture(
+        timestamp: Date,
+        systemCPUPercent: Double? = 15
+    ) -> SystemHealthSnapshot {
         SystemHealthSnapshot(
             timestamp: timestamp,
-            systemCPUPercent: 15,
-            perCoreCPUPercent: [15],
+            systemCPUPercent: systemCPUPercent,
+            perCoreCPUPercent: systemCPUPercent.map { [$0] },
             availableMemoryBytes: 8_000_000_000,
             memoryPressure: .normal,
             swapUsedBytes: 0,

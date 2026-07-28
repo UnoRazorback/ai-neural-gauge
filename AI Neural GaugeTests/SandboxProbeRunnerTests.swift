@@ -1,6 +1,4 @@
 import Foundation
-import ServiceManagement
-import UserNotifications
 import XCTest
 @testable import AI_Neural_Gauge
 
@@ -40,32 +38,21 @@ final class SandboxProbeRunnerTests: XCTestCase {
         XCTAssertLessThan(generatedAt.lowerBound, results.lowerBound)
     }
 
-    func testProbeWarmsOnlySystemCPUBeforeCollectingSnapshot() async {
-        let collector = WarmingSnapshotCollector()
-        let runner = SandboxProbeRunner(collector: collector)
-
-        let snapshot = await runner.collectSnapshot()
-
-        XCTAssertEqual(snapshot.health.systemCPUPercent, 42)
-        let events = await collector.recordedEvents()
-        XCTAssertEqual(events, [.warmSystemCPU, .collect])
-    }
-
     func testSystemCPUResultIsSupportedWhenWarmSnapshotContainsUsage() {
-        let results = SandboxProbeRunner.results(
+        let results = SandboxProbeResultBuilder.results(
             from: .probe(systemCPUPercent: 42),
-            notificationStatus: .denied,
-            launchAtLoginStatus: .notFound
+            notificationResult: .notificationFixture,
+            launchAtLoginResult: .launchAtLoginFixture
         )
 
         XCTAssertEqual(results.first { $0.collector == "system-cpu" }?.status, .supported)
     }
 
     func testProbeResultsUseRequiredCollectorOrder() {
-        let results = SandboxProbeRunner.results(
+        let results = SandboxProbeResultBuilder.results(
             from: .probe(systemCPUPercent: 42),
-            notificationStatus: .denied,
-            launchAtLoginStatus: .notFound
+            notificationResult: .notificationFixture,
+            launchAtLoginResult: .launchAtLoginFixture
         )
 
         XCTAssertEqual(
@@ -89,34 +76,36 @@ final class SandboxProbeRunnerTests: XCTestCase {
             ]
         )
     }
-}
 
-private actor WarmingSnapshotCollector: SnapshotCollecting {
-    enum Event: Equatable {
-        case warmSystemCPU
-        case collect
-    }
+    func testWorkloadAvailabilityDrivesProbeStatuses() {
+        let results = SandboxProbeResultBuilder.results(
+            from: .probe(
+                systemCPUPercent: 42,
+                sourceAvailability: [
+                    "ollama": .failed(message: "Endpoint refused."),
+                    "lmStudio": .available,
+                    "browser": .permissionDenied(message: "Automation denied.")
+                ]
+            ),
+            notificationResult: .notificationFixture,
+            launchAtLoginResult: .launchAtLoginFixture
+        )
 
-    private var isWarm = false
-    private var events: [Event] = []
-
-    func warmSystemCPU() {
-        isWarm = true
-        events.append(.warmSystemCPU)
-    }
-
-    func collect(forceWorkloads: Bool) -> DashboardSnapshot {
-        events.append(.collect)
-        return .probe(systemCPUPercent: isWarm ? 42 : nil)
-    }
-
-    func recordedEvents() -> [Event] {
-        events
+        XCTAssertEqual(results.first { $0.collector == "ollama" }?.status, .restricted)
+        XCTAssertEqual(results.first { $0.collector == "lm-studio" }?.status, .supported)
+        XCTAssertEqual(results.first { $0.collector == "browser-automation" }?.status, .permissionRequired)
     }
 }
 
 private extension DashboardSnapshot {
-    static func probe(systemCPUPercent: Double?) -> DashboardSnapshot {
+    static func probe(
+        systemCPUPercent: Double?,
+        sourceAvailability: [String: SourceAvailability] = [
+            "ollama": .available,
+            "lmStudio": .available,
+            "browser": .available
+        ]
+    ) -> DashboardSnapshot {
         DashboardSnapshot(
             timestamp: Date(timeIntervalSince1970: 1_000),
             isAvailable: true,
@@ -138,11 +127,21 @@ private extension DashboardSnapshot {
             hasActiveLocalModel: false,
             coreUsage: [],
             gpuTelemetry: .unavailable("Unavailable in test."),
-            sourceAvailability: [
-                "ollama": .available,
-                "lmStudio": .available,
-                "browser": .available
-            ]
+            sourceAvailability: sourceAvailability
         )
     }
+}
+
+private extension CollectorProbeResult {
+    static let notificationFixture = CollectorProbeResult(
+        collector: "notifications",
+        status: .permissionRequired,
+        detail: "User authorization is required."
+    )
+
+    static let launchAtLoginFixture = CollectorProbeResult(
+        collector: "launch-at-login",
+        status: .unavailable,
+        detail: "Launch-at-login service is unavailable for the probe."
+    )
 }
