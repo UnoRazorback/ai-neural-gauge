@@ -64,7 +64,11 @@ final class AppSettings: ObservableObject {
     init(store: any AppSettingsStore = UserDefaults.standard) {
         self.store = store
         menuBarMetric = Self.menuBarMetric(from: store.object(forKey: Keys.menuBarMetric))
-        acRefreshSeconds = Self.interval(from: store.object(forKey: Keys.acRefreshSeconds), allowed: [2, 5, 15], defaultValue: 5)
+        acRefreshSeconds = Self.interval(
+            from: store.object(forKey: Keys.acRefreshSeconds),
+            allowed: [5, 15, 30],
+            defaultValue: 5
+        )
         batteryRefreshSeconds = Self.interval(from: store.object(forKey: Keys.batteryRefreshSeconds), allowed: [5, 15, 30], defaultValue: 15)
         adaptOnBattery = Self.bool(from: store.object(forKey: Keys.adaptOnBattery), defaultValue: true)
         adaptForLowPowerMode = Self.bool(from: store.object(forKey: Keys.adaptForLowPowerMode), defaultValue: true)

@@ -23,6 +23,14 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.batteryRefreshSeconds, 15)
     }
 
+    @MainActor
+    func testLegacyTwoSecondACIntervalMigratesToFiveSeconds() {
+        let store = MemorySettingsStore(values: ["acRefreshSeconds": 2])
+        let settings = AppSettings(store: store)
+
+        XCTAssertEqual(settings.acRefreshSeconds, 5)
+    }
+
     func testChangesArePersistedAndProduceMonitoringConfiguration() {
         let store = TestDefaults()
         let settings = AppSettings(store: store)
@@ -46,6 +54,22 @@ private final class TestDefaults: AppSettingsStore {
     private var values: [String: Any]
 
     init(_ values: [String: Any] = [:]) {
+        self.values = values
+    }
+
+    func object(forKey key: String) -> Any? {
+        values[key]
+    }
+
+    func set(_ value: Any?, forKey key: String) {
+        values[key] = value
+    }
+}
+
+private final class MemorySettingsStore: AppSettingsStore {
+    private var values: [String: Any]
+
+    init(values: [String: Any] = [:]) {
         self.values = values
     }
 

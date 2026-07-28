@@ -33,9 +33,9 @@ struct SettingsView: View {
 
             Section("Monitoring") {
                 Picker("AC refresh", selection: acRefreshSeconds) {
-                    Text("2 seconds").tag(2)
                     Text("5 seconds").tag(5)
                     Text("15 seconds").tag(15)
+                    Text("30 seconds").tag(30)
                 }
                 Picker("Battery refresh", selection: batteryRefreshSeconds) {
                     Text("5 seconds").tag(5)
