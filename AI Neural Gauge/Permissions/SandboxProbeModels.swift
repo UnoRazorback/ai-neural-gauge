@@ -96,12 +96,7 @@ enum SandboxProbeResultBuilder {
                 status: .restricted,
                 detail: "App Sandbox does not grant access to session directories."
             ),
-            workloadResult(
-                collector: "browser-automation",
-                key: "browser",
-                snapshot: snapshot,
-                supportedDetail: "Collector completed without exporting browser content."
-            ),
+            browserResult(from: snapshot),
             notificationResult,
             launchAtLoginResult
         ]
@@ -175,6 +170,42 @@ enum SandboxProbeResultBuilder {
             status: status,
             detail: detail(for: status, supportedDetail: supportedDetail)
         )
+    }
+
+    private static func browserResult(from snapshot: DashboardSnapshot) -> CollectorProbeResult {
+        guard let availability = snapshot.sourceAvailability["browser"] else {
+            return CollectorProbeResult(
+                collector: "browser-automation",
+                status: .unavailable,
+                detail: "Browser collector did not report an availability state."
+            )
+        }
+        switch availability {
+        case .available:
+            CollectorProbeResult(
+                collector: "browser-automation",
+                status: .supported,
+                detail: "Automation was exercised without exporting browser content."
+            )
+        case .permissionDenied:
+            CollectorProbeResult(
+                collector: "browser-automation",
+                status: .permissionRequired,
+                detail: "Browser automation requires user permission."
+            )
+        case .failed:
+            CollectorProbeResult(
+                collector: "browser-automation",
+                status: .restricted,
+                detail: "Browser automation failed while running in App Sandbox."
+            )
+        case .unsupported:
+            CollectorProbeResult(
+                collector: "browser-automation",
+                status: .unavailable,
+                detail: "No supported browser was running; browser automation was not exercised."
+            )
+        }
     }
 
     private static func availabilityResult(

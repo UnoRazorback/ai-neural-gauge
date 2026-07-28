@@ -30,7 +30,7 @@ final class BrowserActivityTests: XCTestCase {
 
     func testStructuredJXAAutomationDenialIsNotReportedAsAvailable() async {
         let scanner = BrowserActivityScanner(commandRunner: { _ in
-            #"{"tabs":[],"automationDenied":true}"#
+            #"{"tabs":[],"automationDenied":true,"automationFailed":false,"automationExercised":false}"#
         })
 
         let sample = await scanner.scan(now: .fixture)
@@ -39,6 +39,45 @@ final class BrowserActivityTests: XCTestCase {
         XCTAssertEqual(
             sample.availability,
             .permissionDenied(message: "Browser activity requires Automation access.")
+        )
+    }
+
+    func testNoRunningSupportedBrowserDoesNotReportAutomationAsAvailable() async {
+        let scanner = BrowserActivityScanner(commandRunner: { _ in
+            #"{"tabs":[],"automationDenied":false,"automationFailed":false,"automationExercised":false}"#
+        })
+
+        let sample = await scanner.scan(now: .fixture)
+
+        XCTAssertTrue(sample.activities.isEmpty)
+        XCTAssertEqual(
+            sample.availability,
+            .unsupported(message: "No supported browser is running; browser automation was not exercised.")
+        )
+    }
+
+    func testSuccessfullyExercisedAutomationCanReportAnEmptyAvailableResult() async {
+        let scanner = BrowserActivityScanner(commandRunner: { _ in
+            #"{"tabs":[],"automationDenied":false,"automationFailed":false,"automationExercised":true}"#
+        })
+
+        let sample = await scanner.scan(now: .fixture)
+
+        XCTAssertTrue(sample.activities.isEmpty)
+        XCTAssertEqual(sample.availability, .available)
+    }
+
+    func testStructuredJXAAutomationFailureIsReportedAsFailed() async {
+        let scanner = BrowserActivityScanner(commandRunner: { _ in
+            #"{"tabs":[],"automationDenied":false,"automationFailed":true,"automationExercised":false}"#
+        })
+
+        let sample = await scanner.scan(now: .fixture)
+
+        XCTAssertTrue(sample.activities.isEmpty)
+        XCTAssertEqual(
+            sample.availability,
+            .failed(message: "Browser activity could not be read.")
         )
     }
 

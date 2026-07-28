@@ -95,6 +95,52 @@ final class SandboxProbeRunnerTests: XCTestCase {
         XCTAssertEqual(results.first { $0.collector == "lm-studio" }?.status, .supported)
         XCTAssertEqual(results.first { $0.collector == "browser-automation" }?.status, .permissionRequired)
     }
+
+    func testBrowserProbeDistinguishesUnexercisedSuccessfulAndFailedAutomation() throws {
+        let cases: [(SourceAvailability, ProbeStatus, String)] = [
+            (
+                .unsupported(message: "No supported browser is running; browser automation was not exercised."),
+                .unavailable,
+                "No supported browser was running; browser automation was not exercised."
+            ),
+            (
+                .available,
+                .supported,
+                "Automation was exercised without exporting browser content."
+            ),
+            (
+                .permissionDenied(message: "Browser activity requires Automation access."),
+                .permissionRequired,
+                "Browser automation requires user permission."
+            ),
+            (
+                .failed(message: "Browser activity could not be read."),
+                .restricted,
+                "Browser automation failed while running in App Sandbox."
+            )
+        ]
+
+        for (availability, expectedStatus, expectedDetail) in cases {
+            let results = SandboxProbeResultBuilder.results(
+                from: .probe(
+                    systemCPUPercent: 42,
+                    sourceAvailability: [
+                        "ollama": .available,
+                        "lmStudio": .available,
+                        "browser": availability
+                    ]
+                ),
+                notificationResult: .notificationFixture,
+                launchAtLoginResult: .launchAtLoginFixture
+            )
+            let browser = try XCTUnwrap(
+                results.first { $0.collector == "browser-automation" }
+            )
+
+            XCTAssertEqual(browser.status, expectedStatus)
+            XCTAssertEqual(browser.detail, expectedDetail)
+        }
+    }
 }
 
 private extension DashboardSnapshot {
