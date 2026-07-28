@@ -27,12 +27,37 @@ public struct WorkloadSample: Equatable, Sendable {
 }
 
 public protocol LocalModelSampling: Sendable {
-    func sample() -> [WorkloadActivity]
+    func sample() -> LocalModelSourceSample
+}
+
+public struct LocalModelSourceSample: Equatable, Sendable {
+    public let activities: [WorkloadActivity]
+    public let availability: SourceAvailability
+
+    public init(
+        activities: [WorkloadActivity],
+        availability: SourceAvailability
+    ) {
+        self.activities = activities
+        self.availability = availability
+    }
+
+    public static func failed(message: String) -> LocalModelSourceSample {
+        LocalModelSourceSample(
+            activities: [],
+            availability: .failed(message: message)
+        )
+    }
 }
 
 private struct LocalModelSample: Sendable {
-    let activities: [WorkloadActivity]
+    let ollama: LocalModelSourceSample
+    let lmStudio: LocalModelSourceSample
     let sampledAt: Date
+
+    var activities: [WorkloadActivity] {
+        ollama.activities + lmStudio.activities
+    }
 }
 
 /// Coordinates local workload sources while limiting loopback model polling to at
@@ -42,17 +67,17 @@ public actor WorkloadSourceSampler {
     private let codex = CodexSessionScanner()
     private let browser: BrowserActivityScanner
     private var lastLocalModelSampleAt = Date.distantPast
-    private var cachedLocalModels: [WorkloadActivity] = []
+    private var cachedLocalModels: LocalModelSample?
     private var inFlightLocalModelSample: (id: UUID, task: Task<LocalModelSample, Never>)?
     private let localModelInterval: TimeInterval
-    private let ollamaSample: @Sendable () -> [WorkloadActivity]
-    private let lmStudioSample: @Sendable () -> [WorkloadActivity]
+    private let ollamaSample: @Sendable () -> LocalModelSourceSample
+    private let lmStudioSample: @Sendable () -> LocalModelSourceSample
     private let localModelSampleJoinObserver: @Sendable () async -> Void
 
     public init(
         browser: BrowserActivityScanner = BrowserActivityScanner(),
-        ollamaSample: @escaping @Sendable () -> [WorkloadActivity] = { OllamaStatusClient().sample() },
-        lmStudioSample: @escaping @Sendable () -> [WorkloadActivity] = { LMStudioStatusClient().sample() },
+        ollamaSample: @escaping @Sendable () -> LocalModelSourceSample = { OllamaStatusClient().sample() },
+        lmStudioSample: @escaping @Sendable () -> LocalModelSourceSample = { LMStudioStatusClient().sample() },
         localModelInterval: TimeInterval = 15
     ) {
         self.browser = browser
@@ -64,8 +89,8 @@ public actor WorkloadSourceSampler {
 
     init(
         browser: BrowserActivityScanner,
-        ollamaSample: @escaping @Sendable () -> [WorkloadActivity],
-        lmStudioSample: @escaping @Sendable () -> [WorkloadActivity],
+        ollamaSample: @escaping @Sendable () -> LocalModelSourceSample,
+        lmStudioSample: @escaping @Sendable () -> LocalModelSourceSample,
         localModelInterval: TimeInterval = 15,
         localModelSampleJoinObserver: @escaping @Sendable () async -> Void
     ) {
@@ -87,14 +112,17 @@ public actor WorkloadSourceSampler {
 
         let browserResult = await browserSample
         let sessions = await sessionActivities
-        let activities = sessions + cachedLocalModels + browserResult.activities
+        let localModels = cachedLocalModels
+        let activities = sessions + (localModels?.activities ?? []) + browserResult.activities
         return WorkloadSample(
             activities: activities.sorted { ($0.lastActivity ?? .distantPast) > ($1.lastActivity ?? .distantPast) },
             sources: [
                 "claudeCode": .available,
                 "codex": .available,
-                "ollama": .available,
-                "lmStudio": .available,
+                "ollama": localModels?.ollama.availability
+                    ?? .failed(message: "Local endpoint has not been sampled."),
+                "lmStudio": localModels?.lmStudio.availability
+                    ?? .failed(message: "Local endpoint has not been sampled."),
                 "browser": browserResult.availability
             ]
         )
@@ -119,10 +147,13 @@ public actor WorkloadSourceSampler {
             let lmStudioSample = self.lmStudioSample
             let id = UUID()
             let task = Task<LocalModelSample, Never> {
-                let activities = await Self.offMain {
-                    ollamaSample() + lmStudioSample()
+                await Self.offMain {
+                    LocalModelSample(
+                        ollama: ollamaSample(),
+                        lmStudio: lmStudioSample(),
+                        sampledAt: now
+                    )
                 }
-                return LocalModelSample(activities: activities, sampledAt: now)
             }
             sample = (id, task)
             inFlightLocalModelSample = sample
@@ -130,7 +161,7 @@ public actor WorkloadSourceSampler {
 
         let result = await sample.task.value
         guard inFlightLocalModelSample?.id == sample.id else { return }
-        cachedLocalModels = result.activities
+        cachedLocalModels = result
         lastLocalModelSampleAt = result.sampledAt
         inFlightLocalModelSample = nil
     }

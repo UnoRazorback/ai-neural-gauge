@@ -46,6 +46,60 @@ final class WorkloadActivityTests: XCTestCase {
         XCTAssertEqual(studio.map(\.model), ["qwen2.5-14b"])
         XCTAssertEqual(studio.first?.route, .local)
     }
+
+    func testOllamaValidEmptyResponseIsAvailable() {
+        let client = OllamaStatusClient(responseLoader: { _ in
+            .response(statusCode: 200, data: Data(#"{"models":[]}"#.utf8))
+        })
+
+        let sample = client.sample()
+
+        XCTAssertEqual(sample.activities, [])
+        XCTAssertEqual(sample.availability, .available)
+    }
+
+    func testLMStudioValidEmptyResponseIsAvailable() {
+        let client = LMStudioStatusClient(responseLoader: { _ in
+            .response(statusCode: 200, data: Data(#"{"data":[]}"#.utf8))
+        })
+
+        let sample = client.sample()
+
+        XCTAssertEqual(sample.activities, [])
+        XCTAssertEqual(sample.availability, .available)
+    }
+
+    func testOllamaFailuresAreNotAvailable() {
+        let failures: [LoopbackResponse] = [
+            .noResponse,
+            .transportFailure,
+            .timedOut,
+            .response(statusCode: 503, data: Data(#"{"models":[]}"#.utf8)),
+            .response(statusCode: 200, data: Data(#"{"unexpected":[]}"#.utf8))
+        ]
+
+        for failure in failures {
+            let sample = OllamaStatusClient(responseLoader: { _ in failure }).sample()
+            XCTAssertNotEqual(sample.availability, .available)
+            XCTAssertEqual(sample.activities, [])
+        }
+    }
+
+    func testLMStudioFailuresAreNotAvailable() {
+        let failures: [LoopbackResponse] = [
+            .noResponse,
+            .transportFailure,
+            .timedOut,
+            .response(statusCode: 503, data: Data(#"{"data":[]}"#.utf8)),
+            .response(statusCode: 200, data: Data(#"{"unexpected":[]}"#.utf8))
+        ]
+
+        for failure in failures {
+            let sample = LMStudioStatusClient(responseLoader: { _ in failure }).sample()
+            XCTAssertNotEqual(sample.availability, .available)
+            XCTAssertEqual(sample.activities, [])
+        }
+    }
 }
 
 private extension Date {

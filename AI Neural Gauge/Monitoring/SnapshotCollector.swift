@@ -1,7 +1,12 @@
 import Foundation
 
 public protocol SnapshotCollecting: Sendable {
+    func warmSystemCPU() async
     func collect(forceWorkloads: Bool) async -> DashboardSnapshot
+}
+
+public extension SnapshotCollecting {
+    func warmSystemCPU() async {}
 }
 
 public actor SnapshotCollector: SnapshotCollecting {
@@ -98,6 +103,10 @@ public actor SnapshotCollector: SnapshotCollecting {
             sourceAvailability: sourceAvailability,
             processMetricAvailability: processMetricAvailability
         )
+    }
+
+    public func warmSystemCPU() async {
+        _ = await healthSample()
     }
 
     private func processRecords(

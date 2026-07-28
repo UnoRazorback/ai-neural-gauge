@@ -15,7 +15,7 @@ struct SandboxProbeRunner: Sendable {
     }
 
     func run() async throws -> SandboxProbeRun {
-        let snapshot = await collector.collect(forceWorkloads: true)
+        let snapshot = await collectSnapshot()
         let notificationSettings = await UNUserNotificationCenter.current().notificationSettings()
         let launchAtLoginStatus = SMAppService.mainApp.status
         let report = SandboxProbeReport(
@@ -40,7 +40,12 @@ struct SandboxProbeRunner: Sendable {
         return SandboxProbeRun(report: report, outputURL: output)
     }
 
-    private static func results(
+    func collectSnapshot() async -> DashboardSnapshot {
+        await collector.warmSystemCPU()
+        return await collector.collect(forceWorkloads: true)
+    }
+
+    static func results(
         from snapshot: DashboardSnapshot,
         notificationStatus: UNAuthorizationStatus,
         launchAtLoginStatus: SMAppService.Status

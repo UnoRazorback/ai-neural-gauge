@@ -8,9 +8,11 @@ final class SourceAvailabilityTests: XCTestCase {
             browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
             ollamaSample: {
                 counter.incrementSynchronously()
-                return []
+                return LocalModelSourceSample(activities: [], availability: .available)
             },
-            lmStudioSample: { [] },
+            lmStudioSample: {
+                LocalModelSourceSample(activities: [], availability: .available)
+            },
             localModelInterval: 15
         )
 
@@ -28,9 +30,11 @@ final class SourceAvailabilityTests: XCTestCase {
             browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
             ollamaSample: {
                 counter.incrementSynchronously()
-                return []
+                return LocalModelSourceSample(activities: [], availability: .available)
             },
-            lmStudioSample: { [] }
+            lmStudioSample: {
+                LocalModelSourceSample(activities: [], availability: .available)
+            }
         )
 
         _ = await sampler.sample(now: Date(timeIntervalSince1970: 0))
@@ -49,9 +53,11 @@ final class SourceAvailabilityTests: XCTestCase {
             browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
             ollamaSample: {
                 counter.incrementAndBlock()
-                return []
+                return LocalModelSourceSample(activities: [], availability: .available)
             },
-            lmStudioSample: { [] },
+            lmStudioSample: {
+                LocalModelSourceSample(activities: [], availability: .available)
+            },
             localModelInterval: 15,
             localModelSampleJoinObserver: { await joinGate.waitUntilReleased() }
         )
@@ -77,6 +83,32 @@ final class SourceAvailabilityTests: XCTestCase {
         }
 
         XCTAssertEqual(counter.valueSynchronously(), 1)
+    }
+
+    func testLocalModelSourceAvailabilityComesFromEndpointResults() async {
+        let sampler = WorkloadSourceSampler(
+            browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
+            ollamaSample: {
+                LocalModelSourceSample(
+                    activities: [],
+                    availability: .failed(message: "Endpoint did not respond.")
+                )
+            },
+            lmStudioSample: {
+                LocalModelSourceSample(
+                    activities: [],
+                    availability: .available
+                )
+            }
+        )
+
+        let sample = await sampler.sample(
+            now: Date(timeIntervalSince1970: 0),
+            forceLocalModels: true
+        )
+
+        XCTAssertNotEqual(sample.sources["ollama"], .available)
+        XCTAssertEqual(sample.sources["lmStudio"], .available)
     }
 
     func testUnavailableBrowserSourceIsRepresentedOnceBySourceAvailability() async {
