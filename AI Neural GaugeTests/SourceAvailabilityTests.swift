@@ -44,32 +44,31 @@ final class SourceAvailabilityTests: XCTestCase {
 
     func testConcurrentLocalModelSamplesCoalesceInFlightRequests() async {
         let counter = BlockingInvocationCounter()
-        let browserScans = BrowserScanObserver()
+        let joinGate = LocalModelJoinGate()
         let sampler = WorkloadSourceSampler(
-            browser: BrowserActivityScanner(pollInterval: 5, commandRunner: { _ in
-                Task { await browserScans.record() }
-                return "[]"
-            }),
+            browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
             ollamaSample: {
                 counter.incrementAndBlock()
                 return []
             },
-            lmStudioSample: { [] }
+            lmStudioSample: { [] },
+            localModelInterval: 15,
+            localModelSampleJoinObserver: { await joinGate.waitUntilReleased() }
         )
-        let timestamps = [0, 5, 10, 15].map(Date.init(timeIntervalSince1970:))
+        let timestamp = Date(timeIntervalSince1970: 0)
 
-        let first = Task.detached { await sampler.sample(now: timestamps[0]) }
-        await browserScans.waitForScan(count: 1)
+        let first = Task.detached { await sampler.sample(now: timestamp) }
         let didStart = await counter.waitForFirstInvocation()
         XCTAssertTrue(didStart)
 
-        var concurrentSamples = [Task<WorkloadSample, Never>]()
-        for (index, timestamp) in timestamps.dropFirst().enumerated() {
-            concurrentSamples.append(Task.detached {
+        let concurrentSamples = (0 ..< 3).map { _ in
+            Task.detached {
                 await sampler.sample(now: timestamp, forceLocalModels: true)
-            })
-            await browserScans.waitForScan(count: index + 2)
+            }
         }
+
+        await joinGate.waitForJoinCount(3)
+        await joinGate.release()
         counter.release()
 
         _ = await first.value
@@ -104,22 +103,36 @@ final class SourceAvailabilityTests: XCTestCase {
     }
 }
 
-private actor BrowserScanObserver {
-    private var count = 0
-    private var waiters = [(count: Int, continuation: CheckedContinuation<Void, Never>)]()
+private actor LocalModelJoinGate {
+    private var joinedCount = 0
+    private var joinWaiters = [(count: Int, continuation: CheckedContinuation<Void, Never>)]()
+    private var releaseWaiters = [CheckedContinuation<Void, Never>]()
+    private var isReleased = false
 
-    func record() {
-        count += 1
-        let readyWaiters = waiters.filter { $0.count <= count }
-        waiters.removeAll { $0.count <= count }
+    func waitUntilReleased() async {
+        joinedCount += 1
+        let readyWaiters = joinWaiters.filter { $0.count <= joinedCount }
+        joinWaiters.removeAll { $0.count <= joinedCount }
         readyWaiters.forEach { $0.continuation.resume() }
+
+        guard !isReleased else { return }
+        await withCheckedContinuation { continuation in
+            releaseWaiters.append(continuation)
+        }
     }
 
-    func waitForScan(count target: Int) async {
-        guard count < target else { return }
+    func waitForJoinCount(_ target: Int) async {
+        guard joinedCount < target else { return }
         await withCheckedContinuation { continuation in
-            waiters.append((target, continuation))
+            joinWaiters.append((target, continuation))
         }
+    }
+
+    func release() {
+        isReleased = true
+        let waiters = releaseWaiters
+        releaseWaiters.removeAll()
+        waiters.forEach { $0.resume() }
     }
 }
 

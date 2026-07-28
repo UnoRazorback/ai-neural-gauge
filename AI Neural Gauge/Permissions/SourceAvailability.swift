@@ -47,6 +47,7 @@ public actor WorkloadSourceSampler {
     private let localModelInterval: TimeInterval
     private let ollamaSample: @Sendable () -> [WorkloadActivity]
     private let lmStudioSample: @Sendable () -> [WorkloadActivity]
+    private let localModelSampleJoinObserver: @Sendable () async -> Void
 
     public init(
         browser: BrowserActivityScanner = BrowserActivityScanner(),
@@ -58,6 +59,21 @@ public actor WorkloadSourceSampler {
         self.ollamaSample = ollamaSample
         self.lmStudioSample = lmStudioSample
         self.localModelInterval = max(15, localModelInterval)
+        localModelSampleJoinObserver = {}
+    }
+
+    init(
+        browser: BrowserActivityScanner,
+        ollamaSample: @escaping @Sendable () -> [WorkloadActivity],
+        lmStudioSample: @escaping @Sendable () -> [WorkloadActivity],
+        localModelInterval: TimeInterval = 15,
+        localModelSampleJoinObserver: @escaping @Sendable () async -> Void
+    ) {
+        self.browser = browser
+        self.ollamaSample = ollamaSample
+        self.lmStudioSample = lmStudioSample
+        self.localModelInterval = max(15, localModelInterval)
+        self.localModelSampleJoinObserver = localModelSampleJoinObserver
     }
 
     public func sample(now: Date = .now, forceLocalModels: Bool = false) async -> WorkloadSample {
@@ -92,6 +108,7 @@ public actor WorkloadSourceSampler {
         let sample: (id: UUID, task: Task<LocalModelSample, Never>)
         if let inFlightLocalModelSample {
             sample = inFlightLocalModelSample
+            await localModelSampleJoinObserver()
         } else {
             let shouldPollLocalModels =
                 forceLocalModels ||
