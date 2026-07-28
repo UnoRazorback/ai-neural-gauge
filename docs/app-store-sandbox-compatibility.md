@@ -43,9 +43,16 @@ power, thermal state, and Ollama loopback status were supported. Restricted or
 permission-gated collectors reported explicit states instead of fabricated zero
 values.
 
+The LM Studio endpoint was not independently confirmed to be running or
+reachable during the probe. Its captured `restricted` result is therefore
+inconclusive: an absent service, refused connection, timeout, or malformed
+response can produce the same generic state. This run did not demonstrate
+either LM Studio compatibility or incompatibility with App Sandbox.
+
 A production Mac App Store target must be capability-aware. Process-level
-attribution, local session metadata, LM Studio status, and launch at login
-cannot be assumed from this probe. Direct distribution can retain the broader
-collector set while the App Store edition exposes only collectors demonstrated
-to work under App Sandbox, with truthful unavailable and permission-required
-states for the rest.
+attribution, local session metadata, and launch at login cannot be assumed from
+this probe, while LM Studio needs a controlled follow-up with its endpoint
+independently verified. Direct distribution can retain the broader collector
+set while the App Store edition exposes only collectors demonstrated to work
+under App Sandbox, with truthful unavailable and permission-required states for
+the rest.

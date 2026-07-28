@@ -27,9 +27,11 @@ The app does not connect to non-loopback AI service endpoints. Normal macOS fram
 | Ollama | `127.0.0.1:11434/api/ps` | 15s | 15s |
 | LM Studio | `127.0.0.1:1234/api/v0/models` | 15s | 15s |
 
-A manual refresh samples immediately. If refresh requests overlap, concurrent
-workload refreshes are coalesced so they share one in-flight local-endpoint
-request instead of starting duplicate requests.
+The minimum interval column describes scheduled/configured polling. A manual
+refresh intentionally bypasses that scheduled floor and samples immediately.
+If manual refresh requests overlap, concurrent workload refreshes are coalesced
+so they share one in-flight local-endpoint request instead of starting
+duplicate requests.
 
 ## Transient sensitive values
 
