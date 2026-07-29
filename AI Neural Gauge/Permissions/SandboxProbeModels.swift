@@ -180,7 +180,7 @@ enum SandboxProbeResultBuilder {
                 detail: "Browser collector did not report an availability state."
             )
         }
-        switch availability {
+        return switch availability {
         case .available:
             CollectorProbeResult(
                 collector: "browser-automation",
