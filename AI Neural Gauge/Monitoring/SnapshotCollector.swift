@@ -1,0 +1,133 @@
+import Foundation
+
+public protocol SnapshotCollecting: Sendable {
+    func warmSystemCPU() async
+    func collect(forceWorkloads: Bool) async -> DashboardSnapshot
+}
+
+public extension SnapshotCollecting {
+    func warmSystemCPU() async {}
+}
+
+public actor SnapshotCollector: SnapshotCollecting {
+    private let processSample: @Sendable () async -> SampleResult<[ProcessRecord]>
+    private let coreSample: @Sendable () async -> SampleResult<[CoreUsage]>
+    private let gpuSample: @Sendable () async -> SampleResult<GpuTelemetry>
+    private let healthSample: @Sendable () async -> SystemHealthSnapshot
+    private let workloadSample: @Sendable (Bool) async -> WorkloadSample
+    private let now: @Sendable () -> Date
+    private let classifier: AIProcessClassifier
+    private let logicalCoreCount: Int
+    private var lastSuccessfulProcessRecords: [ProcessRecord]?
+
+    public init() {
+        let processes = ProcessListSampler()
+        let cores = CoreUsageSampler()
+        let gpu = GpuSampler()
+        let health = SystemHealthSampler()
+        let workloads = WorkloadSourceSampler()
+        processSample = { await Self.offMain { processes.sampleResult() } }
+        coreSample = { await cores.sampleResult() }
+        gpuSample = { await Self.offMain { gpu.sampleResult() } }
+        healthSample = { await health.sample() }
+        workloadSample = { forceWorkloads in
+            await workloads.sample(forceLocalModels: forceWorkloads)
+        }
+        now = Date.init
+        classifier = AIProcessClassifier()
+        logicalCoreCount = max(1, ProcessInfo.processInfo.activeProcessorCount)
+    }
+
+    public init(
+        processSample: @escaping @Sendable () async -> SampleResult<[ProcessRecord]>,
+        coreSample: @escaping @Sendable () async -> SampleResult<[CoreUsage]>,
+        gpuSample: @escaping @Sendable () async -> SampleResult<GpuTelemetry>,
+        healthSample: @escaping @Sendable () async -> SystemHealthSnapshot,
+        workloadSample: @escaping @Sendable (Bool) async -> WorkloadSample = { _ in .unavailable },
+        now: @escaping @Sendable () -> Date = Date.init,
+        classifier: AIProcessClassifier = AIProcessClassifier(),
+        logicalCoreCount: Int = ProcessInfo.processInfo.activeProcessorCount
+    ) {
+        self.processSample = processSample
+        self.coreSample = coreSample
+        self.gpuSample = gpuSample
+        self.healthSample = healthSample
+        self.workloadSample = workloadSample
+        self.now = now
+        self.classifier = classifier
+        self.logicalCoreCount = max(1, logicalCoreCount)
+    }
+
+    public func collect(forceWorkloads: Bool) async -> DashboardSnapshot {
+        async let processResult = processSample()
+        async let coreResult = coreSample()
+        async let gpuResult = gpuSample()
+        async let health = healthSample()
+        async let workloads = workloadSample(forceWorkloads)
+        let (processesResult, coresResult, gpuResultValue, healthValue, workloadValue) = await (processResult, coreResult, gpuResult, health, workloads)
+        let (records, processMetricAvailability) = processRecords(from: processesResult)
+        let processes = classifier.classify(records)
+        let groups = ProcessGrouper.group(processes)
+        let summary = ResourceSummary(processes: processes)
+        let diagnostics = [coresResult.diagnostic, gpuResultValue.diagnostic].compactMap { $0 }
+        let wholeMacCPUPercent = min(
+            max(summary.totalCPUPercent / Double(logicalCoreCount), 0),
+            100
+        )
+        var sourceAvailability = workloadValue.sources
+        sourceAvailability[SamplingSource.processList.rawValue] = switch processMetricAvailability {
+        case .available:
+            .available
+        case .stale(let message):
+            .failed(message: "Showing stale process metrics: \(message)")
+        case .unavailable(let message):
+            .failed(message: message)
+        }
+        let leadingName = groups.first?.name
+        let hasLocalModel = workloadValue.activities.contains { $0.route == .local } || processes.contains { process in
+            let text = "\(process.record.commandName) \(process.record.arguments)".lowercased()
+            return text.contains("ollama") || text.contains("lmstudio") || text.contains("lm studio") || text.contains("llama")
+        }
+        return DashboardSnapshot(
+            timestamp: now(), isAvailable: true, health: healthValue,
+            aiCPUPercent: wholeMacCPUPercent,
+            aiSummedCPUPercent: summary.totalCPUPercent,
+            aiMemoryBytes: summary.totalMemoryBytes,
+            leadingAIApplicationName: leadingName, hasActiveLocalModel: hasLocalModel,
+            processes: processes, groups: groups, summary: summary, coreUsage: coresResult.value,
+            gpuTelemetry: gpuResultValue.value,
+            history: [],
+            processNameByPID: Dictionary(records.map { ($0.pid, $0.commandName) }, uniquingKeysWith: { first, _ in first }),
+            diagnostics: diagnostics,
+            activities: workloadValue.activities,
+            sourceAvailability: sourceAvailability,
+            processMetricAvailability: processMetricAvailability
+        )
+    }
+
+    public func warmSystemCPU() async {
+        _ = await healthSample()
+    }
+
+    private func processRecords(
+        from result: SampleResult<[ProcessRecord]>
+    ) -> ([ProcessRecord], ProcessMetricAvailability) {
+        switch result {
+        case .success(let records):
+            lastSuccessfulProcessRecords = records
+            return (records, .available)
+        case .failure(_, let message, let fallback):
+            if let lastSuccessfulProcessRecords {
+                return (lastSuccessfulProcessRecords, .stale(message: message))
+            }
+            if !fallback.isEmpty {
+                return (fallback, .stale(message: message))
+            }
+            return ([], .unavailable(message: message))
+        }
+    }
+
+    private static func offMain<Value: Sendable>(_ operation: @escaping @Sendable () -> Value) async -> Value {
+        await Task.detached(operation: operation).value
+    }
+}
