@@ -179,3 +179,30 @@ after Day 1 has been published. Use the evidence to choose one documented next
 action: continue unchanged, improve installation trust, simplify the feedback
 CTA, change target discussions, or pause affected promotion for a material
 issue.
+
+## Contextual reply research and approval control
+
+The candidate-specific library and read-only screening record are in
+[reply-library.md](reply-library.md). As of 2026-08-06, it records **zero
+eligible pending targets**: the recent public Mac and local-AI threads examined
+were vendor support/bug reports, where a product invitation would distract from
+the reporter's problem. They remain rejected rather than being repurposed as
+campaign targets.
+
+For every future target:
+
+- Confirm the exact public permalink, date, active context, and visible
+  self-promotion rule immediately before requesting Scott's approval. If the
+  rule is not visible, label it **unknown** and require a rules preflight.
+- Use only a reply whose opening sentence responds to a specific statement in
+  that discussion and is useful without a product mention.
+- Disclose that Scott created AI Neural Gauge before any optional beta mention.
+  Do not claim that monitoring proves causation or fixes a vendor defect.
+- Apply the product-swap test. Reject a reply if it would still make sense with
+  an unrelated utility substituted for AI Neural Gauge.
+- Keep the candidate, final wording, and destination **pending Scott approval**
+  until he authorizes that exact external action. No automatic-post instruction
+  or account action is authorized here.
+
+This research does not alter the separate Task 4 evidence-review work, which
+remains under review.
