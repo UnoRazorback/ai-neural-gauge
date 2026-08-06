@@ -21,9 +21,14 @@ all external-action checkboxes remain unchecked.
 - A confirmed tester supplies a **Mac model**, **macOS version**, **AI tool**,
   and whether **detection and wording** appeared accurate.
 
-## Pre-campaign preparation snapshot — 2026-08-06
+## Superseded pre-campaign preparation snapshot — 2026-08-06 06:45:12 CDT (2026-08-06T11:45:12Z)
 
-Captured read-only from GitHub before any coordinated campaign publication:
+Captured read-only from GitHub before any coordinated campaign publication and
+recorded with the initial operations evidence commit. This historical raw
+snapshot is superseded for Day 1 approval purposes by the later 2026-08-06
+15:23:16 CDT (2026-08-06T20:23:16Z) verified snapshot below. It is retained to
+preserve the original observation, not to establish a second baseline or to be
+combined with later counts.
 
 | Evidence surface | Dated observation | Scope / handling |
 | --- | --- | --- |
@@ -44,7 +49,7 @@ When the first coordinated public post is published and verified, append the
 Day 1 row with that publication date and the then-current separately captured
 ZIP and checksum counts. Unsupported platform fields remain blank.
 
-## Day 1 approval packet — pending Scott approval — 2026-08-06
+## Day 1 approval packet — pending Scott approval — 2026-08-06 15:23:16 CDT (2026-08-06T20:23:16Z)
 
 **Decision requested:** approve, defer, or revise each action below. This is a
 pre-publication packet only: it records no approval, creates no external draft,
@@ -54,8 +59,8 @@ and authorizes no publication. Campaign Day 1 still has **not** begun.
 
 | Surface | Minimal status | Day 1 handling |
 | --- | --- | --- |
-| Threads | Logged-in session and identity were visible. New-thread and Insights controls were visible; no login or security prompt appeared. Attachment control was not inspected because opening a composer could create a saved draft. | Proposed only if Scott approves the exact post and accepts the attachment preflight at publish time. |
-| Instagram | Logged-in session and identity were visible. A New post control was visible; no login or security prompt appeared. Attachment and Insights controls were not inspected because opening a composer could create a saved draft. | Proposed only if Scott approves the exact post and accepts the attachment preflight at publish time. |
+| Threads | Logged-in session and identity were visible. New-thread and Insights controls were visible; an empty composer exposed an `Attach media` control. It was closed with Cancel without typing, selecting media, uploading, saving, or posting; no new draft was visible after return to the home view. No login or security prompt appeared. | Attachment readiness is verified. The post remains pending Scott approval. |
+| Instagram | Logged-in session and identity were visible. A New post control was visible; an empty composer exposed `Select from computer` and drag-photo/video controls. It was closed with Escape without typing, selecting media, uploading, saving, or posting; no new draft was visible after return to the home view. Insights were not visible and are left unsupported. No login or security prompt appeared. | Attachment readiness is verified for a **single-image** post. The post remains pending Scott approval. |
 | X | Logged-in session, posting control, image/video attachment control, Creator Studio, and existing-post analytics controls were visible. The available posting account is protected, so it is not presently a public-campaign destination. No login or security prompt appeared. | Do **not** publish from this account. The copy remains a pending draft only; Scott must select or make available a public destination before approving an X action. |
 | Public release | The release page and feedback issue each returned HTTP 200. The published ZIP `AI-Neural-Gauge-0.3.0-beta.1.zip` downloaded through the public release route, matched its published SHA-256 `6bfdf3e8eb6ecbcc8124e314dbd035972d7bb8fd46ee50ab4c6711c9a6e28c37`, and extracted with `ditto` without signature damage. | Ready as the shared external destination. |
 | Public app trust | Extracted app version is `0.3.0`; `codesign --verify --deep --strict`, stapler validation, and Gatekeeper assessment passed. Gatekeeper reported `Notarized Developer ID`. | The existing Developer ID/notarization wording remains supported for this exact asset. |
@@ -67,8 +72,10 @@ release-asset failure.
 
 ### Baseline at approval-packet assembly
 
-Read-only GitHub observations captured on 2026-08-06, before any coordinated
-campaign post:
+Read-only GitHub observations captured at 2026-08-06 15:23:16 CDT
+(2026-08-06T20:23:16Z), before any coordinated campaign post. These raw 6/5
+download counts explicitly supersede the 3/3 historical preparation snapshot
+above; they are not additive.
 
 | Metric | Baseline |
 | --- | ---: |
@@ -130,11 +137,11 @@ Beta: https://github.com/UnoRazorback/ai-neural-gauge/releases/tag/v0.3.0-beta.1
 Report Mac model, macOS version, AI tool tested, and whether detection and wording appeared accurate.
 ```
 
-#### 3. Instagram — pending Scott approval
+#### 3. Instagram single-image post — pending Scott approval
 
 - **Destination:** the currently logged-in Instagram account; identity is
   intentionally omitted from this public repository document.
-- **Carousel asset:** `docs/campaign/2026-08-tester-campaign/assets/native-mac-carousel-1080x1350.png`
+- **Single-image asset:** `docs/campaign/2026-08-tester-campaign/assets/native-mac-carousel-1080x1350.png`
 - **Alt text:** Bright native-Mac AI Neural Gauge explainer with the headline
   “One AI task. One Mac health check.”, a real dashboard screenshot in a
   macOS-style window, and cards describing glanceable workload and broader
