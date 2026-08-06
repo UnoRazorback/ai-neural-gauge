@@ -21,7 +21,7 @@ Immediately before the recording, run this public, read-only Codex CLI task
 and allow its local session to be sampled during capture:
 
 ```bash
-codex exec --ephemeral --ignore-rules --skip-git-repo-check \
+codex exec -m gpt-5.5 --ephemeral --ignore-rules --skip-git-repo-check \
   -s read-only -C /private/tmp \
   'Respond with exactly PULSE. Do not run commands, read files, access the network, or modify anything.'
 ```
@@ -50,10 +50,12 @@ browser UI, or any local session content.
    dashboard window, not the full desktop.
 2. Launch the verified beta with its dashboard test launch argument, then
    inspect the entire window for private content before capture.
-3. Run the harmless Codex request above, capture the app window for 30 seconds,
-   hold the health cards through the workload segment, then move directly to
-   hardware detail and expanded advanced diagnostics. Do not show application
-   groups during the diagnostic segment.
+3. Run the harmless Codex request above and verify its literal `PULSE` result.
+   Capture the dashboard's top section for the main 30-second window-only
+   recording. Then make a second live, window-only capture of the expanded
+   hardware and advanced-diagnostics view. The 18–21s portion is a direct cut
+   to that second literal window capture; it contains no application-group
+   rows.
 4. Burn in the copy above on a 1080 × 1350 canvas. Keep audio removed.
 5. Inspect frames from every timeline segment at full size and inspect the CTA
    and destination frames after a 360 × 450 rendition. Re-run metadata checks
