@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AI Neural Gauge tester campaign assets</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif;
+      }
+
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #060710; }
+      .frame { position: relative; overflow: hidden; isolation: isolate; }
+      .landscape { width: 1600px; height: 900px; }
+      .portrait { width: 1080px; height: 1350px; }
+      .story { width: 1080px; height: 1920px; }
+      .eyebrow { font-size: 22px; font-weight: 720; letter-spacing: .14em; text-transform: uppercase; }
+      .wordmark { display: flex; align-items: center; gap: 18px; font-size: 30px; font-weight: 760; letter-spacing: -.04em; }
+      .wordmark img { width: 52px; height: 52px; border-radius: 14px; }
+      .dot { display: inline-block; width: 10px; height: 10px; margin: 0 9px 1px 0; border-radius: 50%; background: currentColor; }
+      .dashboard { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+      .dashboard-shell { overflow: hidden; border: 1px solid rgba(255, 255, 255, .26); box-shadow: 0 32px 80px rgba(0, 0, 0, .38); }
+      .glow { position: absolute; border-radius: 50%; filter: blur(2px); pointer-events: none; z-index: -1; }
+
+      /* A. Live Evidence — real product evidence on the master dark field. */
+      .live-evidence { color: #f7f8ff; background: radial-gradient(circle at 75% 12%, #4d2aa8, #171a36 34%, #090b14 72%); padding: 70px 78px; }
+      .live-evidence::before { content: ""; position: absolute; inset: 0; opacity: .16; background-image: linear-gradient(rgba(161, 192, 255, .22) 1px, transparent 1px), linear-gradient(90deg, rgba(161, 192, 255, .22) 1px, transparent 1px); background-size: 58px 58px; mask-image: linear-gradient(to bottom, #000, transparent 85%); z-index: -1; }
+      .live-evidence .topline { display: flex; align-items: center; justify-content: space-between; }
+      .live-evidence .badge { padding: 12px 17px; border: 1px solid rgba(169, 222, 255, .45); border-radius: 999px; color: #a9deff; font-size: 17px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; background: rgba(17, 27, 71, .48); }
+      .live-evidence h1 { max-width: 690px; margin: 58px 0 20px; font-size: 70px; line-height: 1.02; letter-spacing: -.065em; }
+      .live-evidence h1 span { color: #87d9ff; }
+      .live-evidence .subhead { width: 590px; margin: 0; color: #c4c9e8; font-size: 27px; line-height: 1.36; }
+      .live-evidence .pills { display: flex; flex-wrap: wrap; gap: 12px; width: 620px; margin-top: 42px; }
+      .live-evidence .pills span { padding: 10px 14px; border: 1px solid rgba(163, 205, 255, .32); border-radius: 9px; color: #d9ecff; font-size: 17px; font-weight: 650; background: rgba(68, 93, 163, .18); }
+      .live-evidence .evidence-card { position: absolute; right: 66px; bottom: 0; width: 770px; height: 698px; padding: 15px 15px 0; border-radius: 26px 26px 0 0; background: linear-gradient(145deg, rgba(220, 232, 255, .22), rgba(60, 56, 133, .2)); backdrop-filter: blur(8px); }
+      .live-evidence .dashboard-shell { height: 690px; border-radius: 16px 16px 0 0; }
+      .live-evidence .evidence-label { position: absolute; top: -22px; right: 18px; display: flex; gap: 10px; align-items: center; padding: 13px 17px; border: 1px solid rgba(166, 222, 255, .54); border-radius: 11px; background: #15235b; color: #dbf5ff; font-size: 17px; font-weight: 750; box-shadow: 0 10px 30px rgba(0, 0, 0, .28); }
+
+      /* B. Native Mac — calm, accessible explainer presentation. */
+      .native-mac { color: #1d2542; background: linear-gradient(145deg, #f5f8ff, #e8ebf8); padding: 58px; }
+      .native-mac::before { content: ""; position: absolute; width: 720px; height: 720px; right: -310px; top: -310px; border-radius: 50%; background: radial-gradient(circle, #d9c8ff 0%, rgba(217, 200, 255, 0) 68%); opacity: .86; z-index: -1; }
+      .native-mac .wordmark { font-size: 28px; }
+      .native-mac .eyebrow { margin-top: 58px; color: #5964a1; font-size: 17px; }
+      .native-mac h1 { margin: 13px 0 20px; max-width: 790px; font-size: 69px; line-height: 1.02; letter-spacing: -.065em; }
+      .native-mac .lede { max-width: 795px; margin: 0; color: #606a84; font-size: 27px; line-height: 1.35; }
+      .native-mac .native-window { height: 522px; margin-top: 48px; padding: 16px 16px 0; border: 1px solid rgba(34, 44, 86, .15); border-radius: 25px 25px 0 0; background: rgba(255, 255, 255, .68); box-shadow: 0 24px 55px rgba(43, 55, 101, .16); }
+      .native-mac .windowbar { display: flex; align-items: center; gap: 8px; height: 27px; padding: 0 6px 12px; }
+      .native-mac .windowbar i { width: 12px; height: 12px; border-radius: 50%; background: #ff605c; }
+      .native-mac .windowbar i:nth-child(2) { background: #ffbd44; }
+      .native-mac .windowbar i:nth-child(3) { background: #00ca4e; }
+      .native-mac .dashboard-shell { height: 481px; border-radius: 13px 13px 0 0; }
+      .native-mac .mac-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 35px; }
+      .native-mac .mac-card { min-height: 167px; padding: 25px; border: 1px solid rgba(46, 56, 104, .12); border-radius: 22px; background: rgba(255, 255, 255, .72); box-shadow: 0 8px 20px rgba(56, 64, 112, .07); }
+      .native-mac .mac-card b { display: block; margin-bottom: 9px; font-size: 23px; letter-spacing: -.02em; }
+      .native-mac .mac-card p { margin: 0; color: #65708b; font-size: 20px; line-height: 1.3; }
+      .native-mac .privacy { display: flex; align-items: center; gap: 11px; margin-top: 30px; color: #4f5c86; font-size: 18px; font-weight: 700; }
+
+      /* C. Tool Challenge — terminal-inspired, but still visibly the product. */
+      .tool-challenge { color: #ebfff6; background: #090d0d; padding: 64px 78px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .tool-challenge::before { content: ""; position: absolute; inset: 0; opacity: .08; background-image: linear-gradient(rgba(91, 255, 178, .56) 1px, transparent 1px), linear-gradient(90deg, rgba(91, 255, 178, .56) 1px, transparent 1px); background-size: 45px 45px; z-index: -1; }
+      .tool-challenge .topline { display: flex; align-items: center; justify-content: space-between; }
+      .tool-challenge .wordmark { font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 28px; }
+      .tool-challenge .command { color: #7cffbf; font-size: 18px; font-weight: 700; }
+      .tool-challenge h1 { max-width: 800px; margin: 54px 0 18px; font-size: 62px; line-height: 1.08; letter-spacing: -.055em; }
+      .tool-challenge h1 em { color: #7cffbf; font-style: normal; }
+      .tool-challenge .tools { color: #96b5a6; font-size: 19px; letter-spacing: .04em; }
+      .tool-challenge .steps { display: grid; gap: 12px; width: 700px; margin-top: 34px; }
+      .tool-challenge .step { display: flex; gap: 17px; align-items: center; min-height: 62px; padding: 12px 18px; border: 1px solid rgba(124, 255, 191, .28); border-radius: 8px; background: rgba(13, 36, 29, .76); color: #d9f7e7; font-size: 19px; line-height: 1.25; }
+      .tool-challenge .step b { color: #7cffbf; }
+      .tool-challenge .disclaimer { width: 665px; margin-top: 22px; color: #88a79a; font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 16px; line-height: 1.3; }
+      .tool-challenge .terminal-window { position: absolute; top: 104px; right: 74px; width: 660px; height: 581px; padding: 13px 13px 0; border: 1px solid rgba(114, 255, 189, .34); border-radius: 14px 14px 0 0; background: #0d1513; box-shadow: 0 30px 65px rgba(0, 0, 0, .52); }
+      .tool-challenge .terminalbar { padding: 0 10px 12px; color: #78a391; font-size: 14px; }
+      .tool-challenge .dashboard-shell { height: 535px; border-radius: 9px 9px 0 0; border-color: rgba(222, 255, 239, .28); }
+      .tool-challenge .dashboard { object-fit: contain; object-position: top center; background: #0d1513; }
+
+      /* Supporting tester card: product identity and four evidence fields. */
+      .tester-card { color: #f7f8ff; background: radial-gradient(circle at 82% 6%, #6440ca, #202550 40%, #0a0d19 80%); padding: 60px; }
+      .tester-card::before { content: ""; position: absolute; inset: 0; opacity: .13; background-image: linear-gradient(rgba(188, 215, 255, .3) 1px, transparent 1px), linear-gradient(90deg, rgba(188, 215, 255, .3) 1px, transparent 1px); background-size: 48px 48px; z-index: -1; }
+      .tester-card .app-lockup { display: flex; align-items: center; gap: 23px; }
+      .tester-card .app-lockup img { width: 112px; height: 112px; border-radius: 26px; }
+      .tester-card .app-lockup span { color: #b7dcff; font-size: 18px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+      .tester-card .app-lockup b { display: block; margin-top: 7px; font-size: 32px; letter-spacing: -.04em; }
+      .tester-card h1 { margin: 58px 0 17px; font-size: 68px; line-height: 1.01; letter-spacing: -.065em; }
+      .tester-card .lede { width: 800px; margin: 0; color: #c2cae8; font-size: 27px; line-height: 1.35; }
+      .tester-card .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 50px; }
+      .tester-card .field { min-height: 184px; padding: 24px; border: 1px solid rgba(184, 220, 255, .36); border-radius: 20px; background: rgba(19, 29, 72, .68); box-shadow: 0 13px 25px rgba(0, 0, 0, .15); }
+      .tester-card .field .number { display: block; margin-bottom: 16px; color: #82d8ff; font-size: 18px; font-weight: 750; }
+      .tester-card .field b { display: block; margin-bottom: 8px; font-size: 26px; letter-spacing: -.035em; }
+      .tester-card .field p { margin: 0; color: #bec8e5; font-size: 18px; line-height: 1.24; }
+      .tester-card .instruction { margin-top: 38px; padding: 22px 25px; border-radius: 16px; background: #d8f3ff; color: #15204a; font-size: 22px; font-weight: 750; line-height: 1.32; }
+      .tester-card .instruction span { color: #485887; font-weight: 650; }
+
+      /* The evidence template intentionally looks incomplete and cannot be mistaken for a result. */
+      .progress { color: #f5f6ff; background: radial-gradient(circle at 80% 12%, #4d2aa8, #171a36 34%, #090b14 72%); padding: 56px; }
+      .progress::before { content: ""; position: absolute; inset: 0; opacity: .14; background-image: linear-gradient(rgba(171, 196, 255, .25) 1px, transparent 1px), linear-gradient(90deg, rgba(171, 196, 255, .25) 1px, transparent 1px); background-size: 48px 48px; z-index: -1; }
+      .progress .template-banner { display: flex; align-items: center; justify-content: center; min-height: 72px; border: 2px solid #ffc86b; border-radius: 12px; background: rgba(119, 67, 18, .48); color: #ffcf7b; font-size: 20px; font-weight: 850; letter-spacing: .105em; text-align: center; }
+      .progress .template-banner::before { content: "✦"; margin-right: 12px; font-size: 24px; }
+      .progress .eyebrow { margin-top: 48px; color: #9edbff; font-size: 17px; }
+      .progress h1 { margin: 14px 0 21px; max-width: 860px; font-size: 58px; line-height: 1.03; letter-spacing: -.06em; }
+      .progress .lede { margin: 0; color: #c4c8e8; font-size: 23px; line-height: 1.36; }
+      .progress .evidence-template { display: grid; gap: 15px; margin-top: 37px; }
+      .progress .placeholder { min-height: 106px; padding: 20px 22px; border: 1px dashed rgba(184, 220, 255, .62); border-radius: 14px; background: rgba(24, 31, 76, .65); }
+      .progress .placeholder b { display: block; margin-bottom: 7px; color: #a9dcff; font-size: 18px; letter-spacing: .08em; text-transform: uppercase; }
+      .progress .placeholder span { color: #f5f6ff; font-size: 22px; font-weight: 680; }
+      .progress .rules { margin-top: 30px; padding: 20px 22px; border-left: 4px solid #ffcc72; color: #ffe2b0; font-size: 18px; line-height: 1.38; background: rgba(98, 64, 39, .34); }
+
+      /* Vertical Story: three independently legible beats and a release-link placeholder. */
+      .story { color: #f9faff; background: radial-gradient(circle at 75% 10%, #5630b7, #1a1f4a 36%, #090b14 78%); padding: 66px 62px; }
+      .story::before { content: ""; position: absolute; inset: 0; opacity: .14; background-image: linear-gradient(rgba(193, 218, 255, .34) 1px, transparent 1px), linear-gradient(90deg, rgba(193, 218, 255, .34) 1px, transparent 1px); background-size: 54px 54px; z-index: -1; }
+      .story .story-top { display: flex; align-items: center; justify-content: space-between; }
+      .story .story-top .wordmark { font-size: 25px; }
+      .story .story-top .wordmark img { width: 45px; height: 45px; border-radius: 12px; }
+      .story .story-top span { color: #b8dbff; font-size: 16px; font-weight: 760; letter-spacing: .13em; }
+      .story .story-headline { margin: 72px 0 46px; font-size: 68px; line-height: 1.01; letter-spacing: -.065em; }
+      .story .story-headline em { color: #95e2ff; font-style: normal; }
+      .story .story-image { height: 510px; padding: 12px 12px 0; border: 1px solid rgba(203, 226, 255, .38); border-radius: 21px 21px 0 0; background: rgba(211, 225, 255, .16); box-shadow: 0 25px 48px rgba(0, 0, 0, .32); }
+      .story .story-image .dashboard-shell { height: 498px; border-radius: 11px 11px 0 0; }
+      .story .story-steps { display: grid; gap: 18px; margin-top: 48px; }
+      .story .story-step { display: grid; grid-template-columns: 58px 1fr; gap: 18px; align-items: center; min-height: 104px; padding: 18px; border: 1px solid rgba(181, 214, 255, .35); border-radius: 17px; background: rgba(20, 30, 76, .68); }
+      .story .story-step b { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: #91dbff; color: #182354; font-size: 25px; }
+      .story .story-step span { font-size: 24px; font-weight: 690; line-height: 1.2; letter-spacing: -.025em; }
+      .story .link-sticker { position: absolute; right: 62px; bottom: 72px; left: 62px; display: flex; align-items: center; justify-content: center; min-height: 83px; border-radius: 18px; background: #f4f7ff; color: #202b58; font-size: 21px; font-weight: 850; letter-spacing: .045em; }
+      .story .link-sticker::after { content: " ↗"; margin-left: 12px; color: #4d42b3; font-size: 28px; }
+    </style>
+  </head>
+  <body>
+    <section id="live-evidence" class="frame landscape live-evidence" aria-label="Live Evidence master graphic">
+      <div class="topline">
+        <div class="wordmark"><img src="../../../../AI%20Neural%20Gauge/Assets.xcassets/AppIcon.appiconset/AppIcon-128.png" alt="">AI Neural Gauge</div>
+        <div class="badge">Apple silicon beta</div>
+      </div>
+      <h1>Your AI tools are working.<br><span>What is your Mac actually doing?</span></h1>
+      <p class="subhead">AI workload classification beside the live Mac context that helps explain the reading.</p>
+      <div class="pills"><span>AI workload</span><span>CPU</span><span>Unified memory</span><span>Memory pressure</span><span>Thermals</span><span>Power</span></div>
+      <div class="evidence-card">
+        <div class="evidence-label"><span class="dot"></span>Live dashboard context</div>
+        <div class="dashboard-shell"><img class="dashboard" src="../../../images/dashboard.png" alt=""></div>
+      </div>
+    </section>
+
+    <section id="native-mac-carousel" class="frame portrait native-mac" aria-label="Native Mac educational carousel graphic">
+      <div class="wordmark"><img src="../../../../AI%20Neural%20Gauge/Assets.xcassets/AppIcon.appiconset/AppIcon-128.png" alt="">AI Neural Gauge</div>
+      <div class="eyebrow">A calm Mac health check</div>
+      <h1>One AI task.<br>One Mac health check.</h1>
+      <p class="lede">Start with the menu-bar gauge. Open the dashboard when you need the system context behind it.</p>
+      <div class="native-window">
+        <div class="windowbar"><i></i><i></i><i></i></div>
+        <div class="dashboard-shell"><img class="dashboard" src="../../../images/dashboard.png" alt=""></div>
+      </div>
+      <div class="mac-cards">
+        <div class="mac-card"><b>At a glance</b><p>Workload context plus CPU and unified memory.</p></div>
+        <div class="mac-card"><b>When it matters</b><p>Pressure, swap, thermals, and power in one place.</p></div>
+      </div>
+      <div class="privacy"><span>●</span> Local-first • no analytics • no remote telemetry</div>
+    </section>
+
+    <section id="tool-challenge" class="frame landscape tool-challenge" aria-label="Tool Challenge graphic">
+      <div class="topline">
+        <div class="wordmark"><img src="../../../../AI%20Neural%20Gauge/Assets.xcassets/AppIcon.appiconset/AppIcon-128.png" alt="">AI Neural Gauge</div>
+        <div class="command">$ run-one-representative-task</div>
+      </div>
+      <h1><em>Test</em> your Mac context.</h1>
+      <div class="tools">CODEX · CLAUDE CODE · OLLAMA · LM STUDIO</div>
+      <div class="steps">
+        <div class="step"><b>01</b><span>Run one representative AI task.</span></div>
+        <div class="step"><b>02</b><span>Open AI Neural Gauge.</span></div>
+        <div class="step"><b>03</b><span>Tell us whether detection and wording looked accurate.</span></div>
+      </div>
+      <p class="disclaimer">Workload attribution is classification and correlation, not proof of causation. Neural Engine utilization is not reported.</p>
+      <div class="terminal-window">
+        <div class="terminalbar">AI-NEURAL-GAUGE / LIVE DASHBOARD</div>
+        <div class="dashboard-shell"><img class="dashboard" src="../../../images/dashboard.png" alt=""></div>
+      </div>
+    </section>
+
+    <section id="tester-card" class="frame portrait tester-card" aria-label="Tester instruction card">
+      <div class="app-lockup"><img src="../../../../AI%20Neural%20Gauge/Assets.xcassets/AppIcon.appiconset/AppIcon-128.png" alt=""><div><span>AI Neural Gauge</span><b>Apple silicon beta</b></div></div>
+      <h1>Run one AI task.<br>Help improve the next release.</h1>
+      <p class="lede">A confirmed beta test gives the product team four useful pieces of evidence.</p>
+      <div class="fields">
+        <div class="field"><span class="number">01</span><b>Mac model</b><p>The Apple-silicon Mac you used.</p></div>
+        <div class="field"><span class="number">02</span><b>macOS version</b><p>The version running during the test.</p></div>
+        <div class="field"><span class="number">03</span><b>AI tool tested</b><p>For example, Codex, Claude Code, Ollama, or LM Studio.</p></div>
+        <div class="field"><span class="number">04</span><b>Accuracy check</b><p>Whether detection and wording appeared accurate.</p></div>
+      </div>
+      <div class="instruction">Run one representative task, then share all four fields.<br><span>A download alone is not a confirmed test.</span></div>
+    </section>
+
+    <section id="progress" class="frame portrait progress" aria-label="Unpublishable progress evidence template">
+      <div class="template-banner">UNPUBLISHABLE EVIDENCE TEMPLATE</div>
+      <div class="eyebrow">Dated review required before approval</div>
+      <h1>Help fill the remaining Mac and tool coverage.</h1>
+      <p class="lede">Populate every field only with a dated, verified campaign evidence review.</p>
+      <div class="evidence-template">
+        <div class="placeholder"><b>Verified date</b><span>[YYYY-MM-DD]</span></div>
+        <div class="placeholder"><b>Confirmed testers</b><span>[verified count]</span></div>
+        <div class="placeholder"><b>Represented coverage</b><span>[verified Mac models · macOS versions · AI tools]</span></div>
+        <div class="placeholder"><b>Coverage still needed</b><span>[verified gaps]</span></div>
+      </div>
+      <div class="rules">ZIP and checksum downloads remain separate. Neither is a confirmed test. Do not publish this template until every bracketed field is replaced with dated, verified data.</div>
+    </section>
+
+    <section id="story" class="frame story" aria-label="Three-step tester Story graphic">
+      <div class="story-top"><div class="wordmark"><img src="../../../../AI%20Neural%20Gauge/Assets.xcassets/AppIcon.appiconset/AppIcon-128.png" alt="">AI Neural Gauge</div><span>BETA TEST</span></div>
+      <h1 class="story-headline">Your AI tools are working.<br><em>What is your Mac doing?</em></h1>
+      <div class="story-image"><div class="dashboard-shell"><img class="dashboard" src="../../../images/dashboard.png" alt=""></div></div>
+      <div class="story-steps">
+        <div class="story-step"><b>1</b><span>Start one representative AI task.</span></div>
+        <div class="story-step"><b>2</b><span>Open the gauge, then the dashboard.</span></div>
+        <div class="story-step"><b>3</b><span>Share Mac model, macOS version, AI tool, and accuracy.</span></div>
+      </div>
+      <div class="link-sticker">DIRECT BETA RELEASE</div>
+    </section>
+  </body>
+</html>

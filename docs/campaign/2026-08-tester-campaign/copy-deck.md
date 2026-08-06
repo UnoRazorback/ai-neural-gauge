@@ -24,6 +24,21 @@ is authorized by this document.
   SHA-256, Developer ID signature, notarization staple, and Gatekeeper
   assessment before using the Developer ID/notarization wording.
 
+## Rendered asset accessibility text
+
+The following descriptions replace the provisional planned-asset drafts below.
+They describe the deterministic files in `assets/`; all remain subject to the
+same Scott approval gate as their associated post.
+
+| Asset | Reconciled alt text |
+| --- | --- |
+| `live-evidence-1600x900.png` | Dark blue-to-violet AI Neural Gauge graphic with the app icon, the headline “Your AI tools are working. What is your Mac actually doing?”, labeled workload and Mac-context categories, and a real dashboard screenshot. |
+| `native-mac-carousel-1080x1350.png` | Bright native-Mac AI Neural Gauge explainer with the headline “One AI task. One Mac health check.”, a real dashboard screenshot in a macOS-style window, and cards describing glanceable workload and broader system context. |
+| `tool-challenge-1600x900.png` | Dark terminal-inspired AI Neural Gauge graphic naming Codex, Claude Code, Ollama, and LM Studio, with a real dashboard screenshot and three steps: run one AI task, open the app, and report whether detection and wording appeared accurate. |
+| `tester-card-1080x1350.png` | Dark blue-to-violet tester card with the AI Neural Gauge icon and four requested evidence fields: Mac model, macOS version, AI tool tested, and whether detection and wording appeared accurate. |
+| `progress-1080x1350.png` | Dark blue-to-violet progress card prominently marked “Unpublishable Evidence Template”, with bracketed placeholders for a verified date, tester count, represented coverage, and coverage gaps; it states that dated verified data is required before publication. |
+| `story-1080x1920.png` | Vertical AI Neural Gauge Story graphic with the app icon, a real dashboard screenshot, and three testing steps: start one representative AI task, open the gauge and dashboard, then share Mac model, macOS version, AI tool, and accuracy feedback. |
+
 **Confirmed-tester contract:** Ask every tester for their **Mac model**,
 **macOS version**, **AI tool tested**, and whether **detection and wording
 appeared accurate**. A download alone is not a confirmed test.
@@ -85,10 +100,8 @@ Your AI tools are working. What is your Mac doing?
 
 ### Alt text
 
-**Provisional alt-text draft — planned Live Evidence graphic.** A dark
-blue-to-violet graphic would show the AI Neural Gauge app icon, dashboard
-screenshot, and labels for AI workload, CPU, unified memory, and memory
-pressure.
+Use the reconciled `live-evidence-1600x900.png` description in **Rendered asset
+accessibility text** above.
 
 ### CTA
 
@@ -143,9 +156,8 @@ One AI task. One Mac health check.
 
 ### Alt text
 
-**Provisional alt-text draft — planned live-demonstration asset.** The planned
-demonstration would show AI Neural Gauge in the macOS menu bar and dashboard,
-with workload, system-health, and source-diagnostics sections.
+Use the reconciled `native-mac-carousel-1080x1350.png` description in
+**Rendered asset accessibility text** above.
 
 ### CTA
 
@@ -201,9 +213,9 @@ Codex or Claude Code: test your Mac context
 
 ### Alt text
 
-**Provisional alt-text draft — planned Tool Challenge graphic.** A dark
-terminal-inspired graphic would show the names Codex and Claude Code beside an
-AI Neural Gauge dashboard screenshot and a three-step testing prompt.
+Use the reconciled `tool-challenge-1600x900.png` description in **Rendered
+asset accessibility text** above. Its supported-tool line includes Codex and
+Claude Code.
 
 ### CTA
 
@@ -259,9 +271,9 @@ Ollama or LM Studio: test local-model context
 
 ### Alt text
 
-**Provisional alt-text draft — planned Tool Challenge graphic.** A dark
-terminal-inspired graphic would show the names Ollama and LM Studio, a local
-model prompt, and an AI Neural Gauge dashboard screenshot.
+Use the reconciled `tool-challenge-1600x900.png` description in **Rendered
+asset accessibility text** above. Its supported-tool line includes Ollama and
+LM Studio.
 
 ### CTA
 
@@ -327,10 +339,9 @@ Help fill the remaining Mac and tool coverage
 
 ### Alt text
 
-**Provisional alt-text draft — planned progress graphic.** A dark
-blue-to-violet graphic would show fields for verified tester count, Mac-model
-coverage, macOS-version coverage, AI-tool coverage, and remaining coverage
-gaps.
+Use the reconciled `progress-1080x1350.png` description in **Rendered asset
+accessibility text** above. It remains unpublishable until every bracketed
+field has dated, verified evidence.
 
 ### CTA
 
@@ -387,10 +398,8 @@ Final tester call: help improve the next release
 
 ### Alt text
 
-**Provisional alt-text draft — planned thank-you graphic.** A dark
-blue-to-violet graphic would show the AI Neural Gauge app icon, dashboard
-screenshot, and fields for Mac model, macOS version, AI tool, and accuracy
-feedback.
+Use the reconciled `tester-card-1080x1350.png` description in **Rendered asset
+accessibility text** above.
 
 ### CTA
 

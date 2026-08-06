@@ -10,3 +10,4 @@ xcuserdata/
 .superpowers/
 docs/superpowers/
 .worktrees/
+node_modules/

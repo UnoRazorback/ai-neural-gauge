@@ -1,0 +1,11 @@
+{
+  "name": "ai-neural-gauge-campaign-assets",
+  "private": true,
+  "scripts": {
+    "render:campaign-assets": "node scripts/render-campaign-assets.mjs",
+    "verify:campaign-assets": "scripts/verify-campaign-assets.sh"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0-alpha-2026-08-05"
+  }
+}
