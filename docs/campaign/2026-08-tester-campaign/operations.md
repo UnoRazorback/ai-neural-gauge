@@ -44,6 +44,141 @@ When the first coordinated public post is published and verified, append the
 Day 1 row with that publication date and the then-current separately captured
 ZIP and checksum counts. Unsupported platform fields remain blank.
 
+## Day 1 approval packet — pending Scott approval — 2026-08-06
+
+**Decision requested:** approve, defer, or revise each action below. This is a
+pre-publication packet only: it records no approval, creates no external draft,
+and authorizes no publication. Campaign Day 1 still has **not** begun.
+
+### Read-only preflight
+
+| Surface | Minimal status | Day 1 handling |
+| --- | --- | --- |
+| Threads | Logged-in session and identity were visible. New-thread and Insights controls were visible; no login or security prompt appeared. Attachment control was not inspected because opening a composer could create a saved draft. | Proposed only if Scott approves the exact post and accepts the attachment preflight at publish time. |
+| Instagram | Logged-in session and identity were visible. A New post control was visible; no login or security prompt appeared. Attachment and Insights controls were not inspected because opening a composer could create a saved draft. | Proposed only if Scott approves the exact post and accepts the attachment preflight at publish time. |
+| X | Logged-in session, posting control, image/video attachment control, Creator Studio, and existing-post analytics controls were visible. The available posting account is protected, so it is not presently a public-campaign destination. No login or security prompt appeared. | Do **not** publish from this account. The copy remains a pending draft only; Scott must select or make available a public destination before approving an X action. |
+| Public release | The release page and feedback issue each returned HTTP 200. The published ZIP `AI-Neural-Gauge-0.3.0-beta.1.zip` downloaded through the public release route, matched its published SHA-256 `6bfdf3e8eb6ecbcc8124e314dbd035972d7bb8fd46ee50ab4c6711c9a6e28c37`, and extracted with `ditto` without signature damage. | Ready as the shared external destination. |
+| Public app trust | Extracted app version is `0.3.0`; `codesign --verify --deep --strict`, stapler validation, and Gatekeeper assessment passed. Gatekeeper reported `Notarized Developer ID`. | The existing Developer ID/notarization wording remains supported for this exact asset. |
+
+The ordinary `unzip` tool materializes AppleDouble sidecars for this archive and
+therefore fails sealed-resource verification; the macOS-native `ditto -x -k`
+extraction passed the same validation. This is an extraction-tool caveat, not a
+release-asset failure.
+
+### Baseline at approval-packet assembly
+
+Read-only GitHub observations captured on 2026-08-06, before any coordinated
+campaign post:
+
+| Metric | Baseline |
+| --- | ---: |
+| Application ZIP downloads | 6 |
+| Checksum downloads | 5 |
+| Confirmed testers | 0 (no four-field tester feedback recorded) |
+| New feedback items / feedback issue comments | 0 / 0 |
+| Public beta discussion comments | 2 |
+| Repository views / unique visitors | 15 / 3 (available 14-day window ending 2026-08-05 UTC) |
+| Repository clones / unique cloners | 7 / 7 (available 14-day window ending 2026-08-05 UTC) |
+| Referrers | `l.threads.com`: 4 / 2; `github.com`: 1 / 1 |
+| Threads, Instagram, and X post metrics | Unsupported before a campaign post; left blank |
+
+ZIP and checksum counts are intentionally separate and neither is a confirmed
+test. The existing report baseline is not changed by this packet.
+
+### Proposed external actions
+
+Every action below is **pending Scott approval**. The copy is the exact
+`copy-deck.md` Moment 01 revision used to assemble this packet; no alternative
+copy, hidden destination, or profile-link route is proposed.
+
+#### 1. Threads — pending Scott approval
+
+- **Destination:** the currently logged-in Threads account; identity is
+  intentionally omitted from this public repository document.
+- **Asset:** `docs/campaign/2026-08-tester-campaign/assets/live-evidence-1600x900.png`
+- **Alt text:** Dark blue-to-violet AI Neural Gauge graphic with the app icon,
+  the headline “Your AI tools are working. What is your Mac actually doing?”,
+  labeled workload and Mac-context categories, and a real dashboard screenshot.
+- **External link:** <https://github.com/UnoRazorback/ai-neural-gauge/releases/tag/v0.3.0-beta.1>
+- **Feedback route:** <https://github.com/UnoRazorback/ai-neural-gauge/issues/2>
+
+```text
+Your AI tools are working. What is your Mac actually doing?
+
+AI Neural Gauge is a free, open-source menu-bar monitor for Apple-silicon Macs: it connects AI workload classification with CPU, unified memory, pressure, swap, thermals, and power context. Try the beta: https://github.com/UnoRazorback/ai-neural-gauge/releases/tag/v0.3.0-beta.1
+
+Report Mac model, macOS version, AI tool tested, and whether detection and wording appeared accurate.
+```
+
+#### 2. X — pending Scott approval, destination blocked
+
+- **Destination:** no public X destination is currently approved or available
+  in this packet; the observed posting account is protected.
+- **Asset if a public destination is supplied:** `docs/campaign/2026-08-tester-campaign/assets/live-evidence-1600x900.png`
+- **Alt text if used:** Dark blue-to-violet AI Neural Gauge graphic with the
+  app icon, the headline “Your AI tools are working. What is your Mac actually
+  doing?”, labeled workload and Mac-context categories, and a real dashboard
+  screenshot.
+- **External link:** <https://github.com/UnoRazorback/ai-neural-gauge/releases/tag/v0.3.0-beta.1>
+- **Feedback route:** <https://github.com/UnoRazorback/ai-neural-gauge/issues/2>
+
+```text
+Free, open-source AI workload and Mac-health monitor for Apple-silicon Macs.
+
+Beta: https://github.com/UnoRazorback/ai-neural-gauge/releases/tag/v0.3.0-beta.1
+
+Report Mac model, macOS version, AI tool tested, and whether detection and wording appeared accurate.
+```
+
+#### 3. Instagram — pending Scott approval
+
+- **Destination:** the currently logged-in Instagram account; identity is
+  intentionally omitted from this public repository document.
+- **Carousel asset:** `docs/campaign/2026-08-tester-campaign/assets/native-mac-carousel-1080x1350.png`
+- **Alt text:** Bright native-Mac AI Neural Gauge explainer with the headline
+  “One AI task. One Mac health check.”, a real dashboard screenshot in a
+  macOS-style window, and cards describing glanceable workload and broader
+  system context.
+- **External link:** <https://github.com/UnoRazorback/ai-neural-gauge/releases/tag/v0.3.0-beta.1>
+- **Feedback route:** <https://github.com/UnoRazorback/ai-neural-gauge/issues/2>
+
+```text
+Your AI tools are working. What is your Mac actually doing?
+
+AI Neural Gauge is a free, open-source menu-bar monitor for Apple-silicon Macs. It puts AI workload classification beside the system context that matters: CPU, unified memory, memory pressure, swap, thermals, and power.
+
+This is a beta test, not a broad launch. Download directly from https://github.com/UnoRazorback/ai-neural-gauge/releases/tag/v0.3.0-beta.1, run one representative AI task, then share your Mac model, macOS version, AI tool tested, and whether detection and wording appeared accurate.
+
+Local-first; no analytics or remote telemetry.
+```
+
+#### 4. GitHub Discussion update — none proposed
+
+No discussion comment or other GitHub mutation is proposed for Day 1. The
+existing beta discussion remains a read-only reference with two comments.
+
+#### 5. Contextual replies — none proposed
+
+No contextual reply is proposed for Day 1. The sole r/codex candidate in
+`reply-library.md` remains excluded because its visible self-promotion rule has
+not been verified. It must not be promoted to reply-ready status or submitted
+for approval until that rule preflight succeeds; vendor support reports and the
+held LocalLLaMA venue remain excluded.
+
+#### 6. Explicit exclusions
+
+- Moment 05 (progress and coverage gaps) remains **unpublishable** pending
+  dated, verified evidence for every placeholder.
+- No Story, profile-link route, release change, issue update, discussion
+  update, reaction, follow, direct message, or contextual reply is proposed in
+  this Day 1 packet.
+- No post may be made from the protected X account.
+
+Scott must approve the specific platform, copy, asset, alt text, account
+destination, and release route before any proposed action can move from pending
+to approved. A later follow-up records the approval date and exact approved
+revision; it will not infer approval from this preparation packet.
+
 ## Fourteen-day execution schedule
 
 ### Day 1: Problem/product introduction
