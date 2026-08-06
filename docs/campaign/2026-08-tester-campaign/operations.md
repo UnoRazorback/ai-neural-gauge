@@ -188,16 +188,37 @@ destination, and release route before any proposed action can move from pending
 to approved. A later follow-up records the approval date and exact approved
 revision; it will not infer approval from this preparation packet.
 
+## Day 1 publication record
+
+Campaign Day 1 began on 2026-08-06 when the approved Threads post was
+published. Both approved actions were public and verified by 15:35:08 CDT:
+
+| Platform | Result | Canonical URL |
+| --- | --- | --- |
+| Threads | Published with the approved copy, `live-evidence-1600x900.png`, and approved alt text | <https://www.threads.com/@jscottray.htx/post/Dbtk-zMlA3d> |
+| Instagram | Published as a 4:5 single-image post with the approved caption, `native-mac-carousel-1080x1350.png`, and approved alt text | <https://www.instagram.com/jscottray.htx/p/DbtlUwFGTxDOCQARH-tyfxGJlmN3UjFcciN_Qs0/> |
+
+Instagram cross-posting to Threads and Facebook was disabled before
+publication. X, GitHub mutations, Stories, and contextual replies were not
+published. No substantive feedback was visible during the immediate
+verification pass.
+
+The official pre-publication Day 1 adoption baseline remains the 15:23:16 CDT
+snapshot: 6 application ZIP downloads, 5 checksum downloads, and 0 confirmed
+testers. Later asset counts must be compared with that snapshot; download
+counts are not confirmed tests and include known internal verification
+activity.
+
 ## Fourteen-day execution schedule
 
 ### Day 1: Problem/product introduction
 
-- [ ] Draft — prepare platform-specific introduction and tester request.
-- [ ] Scott approval — approve exact copy, asset, and destination.
-- [ ] Publish — make only the specifically approved external actions.
-- [ ] Verify — confirm public rendering, link destination, and canonical URL.
-- [ ] Log — record publication time, URL, and available first-party evidence.
-- [ ] Respond — draft any substantive response for Scott's approval.
+- [x] Draft — prepared platform-specific introduction and tester request.
+- [x] Scott approval — exact Threads and Instagram copy, assets, alt text, and destinations approved at 15:29:23 CDT.
+- [x] Publish — published only the approved Threads and Instagram actions.
+- [x] Verify — confirmed both public posts, assets, alt text, and canonical URLs.
+- [x] Log — recorded publication window, URLs, exclusions, and the pre-publication baseline.
+- [x] Respond — no substantive feedback was visible during immediate verification; no response was needed.
 
 ### Day 2: Relevant discussion replies
 
