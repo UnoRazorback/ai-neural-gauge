@@ -134,15 +134,53 @@ separate, explicit request.
 
 ## Read-only public target screening — 2026-08-06
 
-**Eligible pending targets: 0.** Research found several recent, technically
-relevant public discussions, but each was a vendor bug/support report. A
-creator/tester invitation there would distract from the reporter's request for
-a fix, so the exclusion rule applies. Recording fewer than 12 targets is
-intentional: none passed the eligibility gate or the non-generic swap test.
+**Reply-ready targets: 0. Conditional candidates: 1.** The broad pass located
+one current, user-led conversation that is genuinely about the product's
+specific Codex/Claude-on-Mac context. Its rule visibility is unavailable
+without Reddit login, so it cannot become reply-ready until a fresh public-rule
+preflight and Scott's approval. A second topical LocalLLaMA conversation is
+held because its visible self-promotion rule imposes contributor/history
+requirements that have not been demonstrated. This is deliberately not a
+permission to reply.
 
-No account was used to like, reply, follow, repost, message, or otherwise alter
-these discussions. Dates below are the public GitHub `created_at` / `updated_at`
-values observed during the 2026-08-06 read-only review.
+No account was used to like, reply, follow, repost, message, log in, or
+otherwise alter these discussions. Dates below are the public dates or relative
+timestamps visible during the 2026-08-06 read-only review.
+
+### Discovery coverage and limitations
+
+The window was **2026-07-23 through 2026-08-06 inclusive**. Searches were
+read-only public-web/API queries; result counts are approximate where a search
+surface returns ranked cards rather than a stable total.
+
+| Surface | Exact queries / method | Result and screen | Accessibility limitation |
+| --- | --- | --- | --- |
+| Reddit user discussions | `site:reddit.com/r/codex/comments "Mac" "memory" after:2026-07-22`; `site:reddit.com/r/ClaudeAI/comments "Mac" "memory" after:2026-07-22`; `site:reddit.com/r/ollama/comments "Mac" "unified memory" after:2026-07-22`; `site:reddit.com/r/LocalLLaMA/comments "Mac" "unified memory" after:2026-07-22`; then the parallel `monitor Mac resource OR memory` / `monitor Apple Silicon OR memory` queries. | About 20 ranked cards were returned across the two passes; 9 dated inside the window were read. One r/codex conversation is conditional; r/LocalLLaMA has a visible anti-promotion constraint; hardware-buying, model-choice, old, and support-only posts were not targets. | Public post bodies/comments were readable. The `/about/rules/` views for r/codex and r/ollama redirect to moderator pages and omit rules while logged out, so their promotion rule is **unknown**. |
+| Hacker News | Algolia `search_by_date`, `tags=story,comment`, `numericFilters=created_at_i>=1784810270` (2026-07-23) for `Ollama Mac`, `LM Studio Mac`, `Codex Mac`, `Claude Code Mac`, and `Apple silicon local AI`; also read public `newest`. | 0 hits for each of the five date-bounded terms; the current `newest` page had no relevant discussion in the reviewed page. | Public and searchable; no qualifying item required a rule preflight. |
+| GitHub Discussions (not Issues) | GraphQL public-search queries: `Ollama macOS created:>=2026-07-23` and `Claude Code macOS created:>=2026-07-23`, first 20 nodes; browser discussion searches for `Ollama macOS`, `"Claude Code" macOS`, and `"Apple silicon" "unified memory"`. | The API reported 30 and 118 broad text matches respectively; first-page manual review found announcements, unrelated discussions, and the campaign's own discussion, but no user-led target that passed the gate. Browser search received HTTP 429. | API results were public but lexical/noisy; browser GitHub Discussion search was rate-limited. No Issue is promoted to a Discussion target. |
+| Mac/community forums | `site:forums.macrumors.com "Ollama" OR "LM Studio" OR "Claude Code"`; public Apple Discussions search for `Ollama Mac`. | No relevant MacRumors discussion was returned; no eligible public Apple Discussions result was accessible. | Apple Discussions search could not be opened safely by the public fetcher. |
+| Public social search | Public Threads search `Ollama Mac`; X live search `Ollama Mac`. | No accessible, date-verifiable qualifying result. | Threads search was rejected by the public fetcher; X returned an empty public page. No logged-in search, API, or interaction was used. |
+
+### Conditional candidate — public user-led discussion
+
+| Platform | URL | Date / active evidence | Topic and why AI Neural Gauge is relevant | Visible self-promotion rule | Context-specific helpful draft | Approval status |
+| --- | --- | --- | --- | --- | --- | --- |
+| Reddit r/codex | [“ChatGPT app just used 86GB of memory and froze my whole Mac”](https://www.reddit.com/r/codex/comments/1vce8r0/chatgpt_app_just_used_86gb_of_memory_and_froze_my/) | Post dated 2026-08-01; public comments were visible on 2026-08-06, including replies minutes/hours old. | The author ran the **same prompt, same machine, same session** in ChatGPT/Codex and Claude, saw 86.66 GB versus 10.82 GB in Force Quit, and hit macOS memory pressure. The conversation asks whether others see it; it is community-led rather than a vendor support queue. AI Neural Gauge is specific to the missing comparison: current Codex/Claude workload context beside Mac memory pressure and swap, with attribution described as correlation rather than proof. | **Unknown.** Public `/r/codex/about/rules/` redirected to a moderator page and showed no rule text while logged out. A current public-rules preflight is mandatory. | “Because you ran the **same prompt on the same Mac** in Claude and Codex, I would capture one short before/during comparison in Activity Monitor: Memory Pressure, Swap Used, and the separate Codex/ChatGPT and Claude process footprints. That makes the Force Quit numbers more useful without treating compressed or swapped memory as literal RAM. I’m the creator of AI Neural Gauge, a local-first Apple-silicon monitor that can show recent Codex/Claude workload context beside unified-memory pressure and swap; it does not prove which process caused the failure. If r/codex permits creator disclosure and you want to test that wording on a repeat run, I can share the beta details.” | **Pending rule preflight and Scott approval. Do not reply, post, or message.** |
+
+### Held venue — not reply-ready
+
+| Platform | URL | Date / context | Promotion-rule finding | Disposition |
+| --- | --- | --- | --- | --- |
+| Reddit r/LocalLLaMA | [“macbook unified memory + big LLM's + heat”](https://www.reddit.com/r/LocalLLaMA/comments/1v7q6ds/macbook_unified_memory_big_llms_heat/) | Posted 2026-07-27. The author asks about 100 °C during local inference and wants a smallest always-on laptop model. That is topically strong for thermal and active-workload visibility. | The community's public rule-update/check-in discussion identifies Rule 4 self-promotion as a major enforcement area and describes human-writing and contributor-history expectations; visible moderator discussion says a 90% non-self-promotion activity guideline can apply. | **Held/rejected for this campaign pass.** Account eligibility and exact current rule applicability are not demonstrated; no candidate-specific reply is drafted. |
+
+### Rejected vendor support threads — not reply-ready
+
+The following records remain rejected. They are research evidence only, not a
+shortlist: inserting a creator/tester invitation would distract from a vendor
+bug report.
+
+Dates below are the public GitHub `created_at` / `updated_at` values observed
+during the 2026-08-06 read-only review.
 
 | Platform | URL | Date / active evidence | Topic and relevance | Visible self-promotion rule | Draft reply | Approval status |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -155,9 +193,10 @@ values observed during the 2026-08-06 read-only review.
 
 ### Next research pass
 
-Seek an active **discussion**, not a support queue: a public request for a
-private/local monitoring utility, a user-led Apple-silicon Ollama-versus-LM
-Studio comparison, or a Codex/Claude Code performance conversation whose author
-explicitly asks how to identify the active workload. Verify current rules on
-the destination before producing a candidate-specific draft. The library does
-not authorize posting or prescribe an automatic action.
+Seek additional user-led discussions: a public request for a private/local
+monitoring utility, an Apple-silicon Ollama-versus-LM Studio comparison, or a
+Codex/Claude Code conversation that asks how to identify the active workload.
+For the r/codex conditional candidate, re-open the public rules and the thread
+immediately before seeking Scott's approval; reject it if the visible rules
+prohibit the proposed creator disclosure. The library does not authorize
+posting or prescribe an automatic action.

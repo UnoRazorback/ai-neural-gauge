@@ -183,11 +183,12 @@ issue.
 ## Contextual reply research and approval control
 
 The candidate-specific library and read-only screening record are in
-[reply-library.md](reply-library.md). As of 2026-08-06, it records **zero
-eligible pending targets**: the recent public Mac and local-AI threads examined
-were vendor support/bug reports, where a product invitation would distract from
-the reporter's problem. They remain rejected rather than being repurposed as
-campaign targets.
+[reply-library.md](reply-library.md). Its broader 2026-08-06 public discovery
+pass records **one conditional r/codex candidate**, pending a visible-rule
+preflight and Scott's approval. It also retains the vendor support/bug reports
+as explicit rejections rather than repurposing them as campaign targets, and
+holds the LocalLLaMA thermal thread because that venue's visible anti-promotion
+requirements have not been demonstrated.
 
 For every future target:
 
