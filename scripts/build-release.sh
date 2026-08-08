@@ -13,6 +13,7 @@ readonly ARTIFACT_VERSION="0.3.1-beta.1"
 BUILD_ROOT="$(mktemp -d "/tmp/ai-neural-gauge-release.XXXXXX")"
 readonly BUILD_ROOT
 readonly ARCHIVE_PATH="${BUILD_ROOT}/AI Neural Gauge.xcarchive"
+readonly SIGNING_APP="${BUILD_ROOT}/AI Neural Gauge.app"
 readonly STAGE_DIR="${ROOT_DIR}/dist/AI-Neural-Gauge-${ARTIFACT_VERSION}"
 readonly STAGED_APP="${STAGE_DIR}/AI Neural Gauge.app"
 readonly ZIP_PATH="${ROOT_DIR}/dist/AI-Neural-Gauge-${ARTIFACT_VERSION}.zip"
@@ -84,18 +85,21 @@ echo "Building AI Neural Gauge ${MARKETING_VERSION} artifact ${ARTIFACT_VERSION}
 readonly ARCHIVED_APP="${ARCHIVE_PATH}/Products/Applications/AI Neural Gauge.app"
 [[ -d "${ARCHIVED_APP}" ]] || fail "archive did not contain AI Neural Gauge.app"
 
-/usr/bin/ditto "${ARCHIVED_APP}" "${STAGED_APP}"
+# Sign outside FileProvider-backed project directories so Finder metadata cannot
+# race codesign; only the finished app is copied to the public staging path.
+/usr/bin/ditto "${ARCHIVED_APP}" "${SIGNING_APP}"
 
 # Local packages use an ad-hoc signature so integrity can be verified. A public
 # download still requires Developer ID signing and Apple notarization.
-/usr/bin/xattr -cr "${STAGED_APP}"
+/usr/bin/xattr -cr "${SIGNING_APP}"
 if [[ -n "${AI_GAUGE_SIGNING_IDENTITY:-}" ]]; then
     /usr/bin/codesign --force --deep --options runtime --timestamp \
-        --sign "${AI_GAUGE_SIGNING_IDENTITY}" "${STAGED_APP}"
+        --sign "${AI_GAUGE_SIGNING_IDENTITY}" "${SIGNING_APP}"
 else
-    /usr/bin/codesign --force --deep --sign - "${STAGED_APP}"
+    /usr/bin/codesign --force --deep --options runtime --sign - "${SIGNING_APP}"
 fi
 
+/usr/bin/ditto "${SIGNING_APP}" "${STAGED_APP}"
 "${SCRIPT_DIR}/verify-release.sh" "${STAGED_APP}"
 
 (

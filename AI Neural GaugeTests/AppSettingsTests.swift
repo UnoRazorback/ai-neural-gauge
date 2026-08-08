@@ -61,6 +61,53 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.menuBarMetric, .aiMemory)
     }
 
+    func testExplicitUITestSuiteSelectsFreshDefaultsInsteadOfProductionPreferences() {
+        let productionStore = TestDefaults([
+            "menuBarDisplayMode": "minimal",
+            "menuBarMetric": "aiCPU"
+        ])
+        let isolatedStore = TestDefaults()
+        var requestedSuiteName: String?
+        let store = AppSettings.launchStore(
+            arguments: [
+                "/Applications/AI Neural Gauge.app/Contents/MacOS/AI Neural Gauge",
+                "--ui-test-settings-suite",
+                "com.scottray.ai-neural-gauge.uitests.1234"
+            ],
+            standardStore: productionStore,
+            suiteStore: { suiteName in
+                requestedSuiteName = suiteName
+                return isolatedStore
+            }
+        )
+
+        let settings = AppSettings(store: store)
+        XCTAssertEqual(requestedSuiteName, "com.scottray.ai-neural-gauge.uitests.1234")
+        XCTAssertEqual(settings.menuBarDisplayMode, .compact)
+        XCTAssertEqual(settings.menuBarMetric, .aiMemory)
+    }
+
+    func testProductionLaunchUsesStandardDefaultsWithoutExplicitUITestArgument() {
+        let productionStore = TestDefaults([
+            "menuBarDisplayMode": "minimal",
+            "menuBarMetric": "aiCPU"
+        ])
+        var requestedSuite = false
+        let store = AppSettings.launchStore(
+            arguments: ["/Applications/AI Neural Gauge.app/Contents/MacOS/AI Neural Gauge"],
+            standardStore: productionStore,
+            suiteStore: { _ in
+                requestedSuite = true
+                return TestDefaults()
+            }
+        )
+
+        let settings = AppSettings(store: store)
+        XCTAssertFalse(requestedSuite)
+        XCTAssertEqual(settings.menuBarDisplayMode, .minimal)
+        XCTAssertEqual(settings.menuBarMetric, .aiCPU)
+    }
+
     func testLegacyStateMetricMigratesToCompactMemoryWithoutResettingOtherSettings() {
         let settings = AppSettings(store: TestDefaults([
             "menuBarMetric": "state",

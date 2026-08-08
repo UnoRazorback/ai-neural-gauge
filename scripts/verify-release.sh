@@ -9,6 +9,8 @@ readonly ROOT_DIR
 readonly EXPECTED_BUNDLE_ID="com.scottray.ai-neural-gauge"
 readonly EXPECTED_DISPLAY_NAME="AI Neural Gauge"
 readonly EXPECTED_VERSION="0.3.1"
+readonly EXPECTED_BUILD="4"
+readonly EXPECTED_MINIMUM_SYSTEM_VERSION="13.0"
 
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/release-toolchain.sh"
@@ -54,6 +56,10 @@ verify_toolchain
     fail "unexpected display name"
 [[ "$(plist_value CFBundleShortVersionString)" == "${EXPECTED_VERSION}" ]] ||
     fail "unexpected marketing version"
+[[ "$(plist_value CFBundleVersion)" == "${EXPECTED_BUILD}" ]] ||
+    fail "unexpected build version"
+[[ "$(plist_value LSMinimumSystemVersion)" == "${EXPECTED_MINIMUM_SYSTEM_VERSION}" ]] ||
+    fail "unexpected minimum system version"
 [[ "$(plist_value LSUIElement)" == "true" ]] ||
     fail "LSUIElement must be true"
 
@@ -75,6 +81,10 @@ readonly ICON_NAME
 # its signature; do not traverse or mutate any broader directory.
 /usr/bin/xattr -cr "${APP_PATH}"
 /usr/bin/codesign --verify --deep --strict --verbose=2 "${APP_PATH}"
+CODESIGN_DETAILS="$(/usr/bin/codesign -d --verbose=4 "${APP_PATH}" 2>&1)"
+readonly CODESIGN_DETAILS
+grep -Eq '^CodeDirectory .*flags=.*\([^)]*runtime[^)]*\)' <<<"${CODESIGN_DETAILS}" ||
+    fail "hardened runtime flag is missing"
 
 INFO_XML="$(/usr/bin/plutil -convert xml1 -o - "${INFO_PLIST}")"
 readonly INFO_XML
@@ -95,7 +105,9 @@ done < <(/usr/bin/find "${RESOURCES}" -type f -print)
 echo "Verified AI Neural Gauge ${EXPECTED_VERSION}"
 echo "  bundle: ${EXPECTED_BUNDLE_ID}"
 echo "  architecture: ${ARCHITECTURES}"
+echo "  build: ${EXPECTED_BUILD}"
+echo "  minimum macOS: ${EXPECTED_MINIMUM_SYSTEM_VERSION}"
 echo "  icon: ${ICON_NAME%.icns}.icns"
 echo "  LSUIElement: true"
-echo "  signature: valid"
+echo "  signature: valid, hardened runtime"
 echo "  personal paths: none in plist/text resources"

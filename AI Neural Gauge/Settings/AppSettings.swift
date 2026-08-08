@@ -36,6 +36,9 @@ public enum MenuBarDisplayMode: String, CaseIterable, Equatable, Sendable {
 
 @MainActor
 final class AppSettings: ObservableObject {
+    static let uiTestSettingsSuiteArgument = "--ui-test-settings-suite"
+    static let uiTestSettingsSuitePrefix = "com.scottray.ai-neural-gauge.uitests."
+
     @Published var menuBarDisplayMode: MenuBarDisplayMode { didSet { persist(menuBarDisplayMode.rawValue, key: Keys.menuBarDisplayMode) } }
     @Published var menuBarMetric: MenuBarMetric { didSet { persist(menuBarMetric.rawValue, key: Keys.menuBarMetric) } }
     @Published var acRefreshSeconds: Int { didSet { persist(acRefreshSeconds, key: Keys.acRefreshSeconds) } }
@@ -75,7 +78,12 @@ final class AppSettings: ObservableObject {
 
     private let store: any AppSettingsStore
 
-    init(store: any AppSettingsStore = UserDefaults.standard) {
+    init(store: (any AppSettingsStore)? = nil) {
+        let store = store ?? Self.launchStore(
+            arguments: ProcessInfo.processInfo.arguments,
+            standardStore: UserDefaults.standard,
+            suiteStore: { UserDefaults(suiteName: $0) }
+        )
         self.store = store
         menuBarDisplayMode = Self.menuBarDisplayMode(from: store.object(forKey: Keys.menuBarDisplayMode))
         menuBarMetric = Self.menuBarMetric(from: store.object(forKey: Keys.menuBarMetric))
@@ -100,6 +108,26 @@ final class AppSettings: ObservableObject {
         if loadedSuppressions.discardedInvalidValue {
             persistAlertSuppressions()
         }
+    }
+
+    static func launchStore(
+        arguments: [String],
+        standardStore: any AppSettingsStore,
+        suiteStore: (String) -> (any AppSettingsStore)?
+    ) -> any AppSettingsStore {
+        guard let argumentIndex = arguments.firstIndex(of: uiTestSettingsSuiteArgument) else {
+            return standardStore
+        }
+        let suiteIndex = arguments.index(after: argumentIndex)
+        guard arguments.indices.contains(suiteIndex) else { return standardStore }
+        let suiteName = arguments[suiteIndex]
+        guard suiteName.hasPrefix(uiTestSettingsSuitePrefix),
+              suiteName.count > uiTestSettingsSuitePrefix.count,
+              let store = suiteStore(suiteName)
+        else {
+            return standardStore
+        }
+        return store
     }
 
     func muteAlert(_ kind: GaugeAlertKind, until expiration: Date) {
