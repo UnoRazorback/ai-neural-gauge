@@ -56,27 +56,52 @@ final class AppShellTests: XCTestCase {
         let start = Date(timeIntervalSinceReferenceDate: 1_000)
         model.muteAlert(.aiCPU, until: start.addingTimeInterval(3_600))
 
-        model.evaluateAlert(after: .appModelFixture(aiCPUPercent: 90, timestamp: start))
-        model.evaluateAlert(after: .appModelFixture(aiCPUPercent: 90, timestamp: start.addingTimeInterval(1)))
-        await Task.yield()
-
-        XCTAssertNil(model.lastAlert)
-        XCTAssertTrue(service.sentAlerts.isEmpty)
-
         model.evaluateAlert(after: .appModelFixture(
-            aiCPUPercent: 0,
+            aiCPUPercent: 90,
             aiMemoryBytes: 5_000_000_000,
-            timestamp: start.addingTimeInterval(2)
+            timestamp: start
         ))
         model.evaluateAlert(after: .appModelFixture(
-            aiCPUPercent: 0,
+            aiCPUPercent: 90,
             aiMemoryBytes: 5_000_000_000,
-            timestamp: start.addingTimeInterval(3)
+            timestamp: start.addingTimeInterval(1)
         ))
         await Task.yield()
 
         XCTAssertEqual(model.lastAlert?.kind, .aiMemory)
         XCTAssertEqual(service.sentAlerts.map(\.kind), [.aiMemory])
+    }
+
+    func testPersistentMutedKindDeliversAtExactExpiryWithoutSuppressedCooldownMutation() async {
+        let settings = AppSettings(store: AppModelTestDefaults([
+            "notificationsEnabled": true,
+            "cpuSustainedSeconds": 1,
+            "notificationCooldownSeconds": 15 * 60
+        ]))
+        let service = AppModelNotificationService(status: .authorized)
+        let model = AppModel(
+            monitoringService: MonitoringService(automaticallyStarts: false),
+            settings: settings,
+            notificationController: NotificationController(service: service)
+        )
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
+        let expiration = start.addingTimeInterval(3_600)
+        model.muteAlert(.aiCPU, until: expiration)
+
+        model.evaluateAlert(after: .appModelFixture(aiCPUPercent: 90, timestamp: start))
+        model.evaluateAlert(after: .appModelFixture(
+            aiCPUPercent: 90,
+            timestamp: expiration.addingTimeInterval(-1)
+        ))
+
+        XCTAssertNil(model.lastAlert)
+        XCTAssertTrue(service.sentAlerts.isEmpty)
+
+        model.evaluateAlert(after: .appModelFixture(aiCPUPercent: 90, timestamp: expiration))
+        await Task.yield()
+
+        XCTAssertEqual(model.lastAlert?.kind, .aiCPU)
+        XCTAssertEqual(service.sentAlerts.map(\.kind), [.aiCPU])
     }
 
     func testStaleProcessSampleRestartsSustainedAlertTiming() {

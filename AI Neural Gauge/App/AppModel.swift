@@ -104,14 +104,17 @@ final class AppModel: ObservableObject {
             return
         }
         guard settings.notificationsEnabled else { return }
+        let suppressedKinds = Set(
+            settings.activeAlertSuppressions(at: snapshot.timestamp).map(\.kind)
+        )
         let alert = AlertEvaluator.evaluate(
             snapshot: snapshot,
             now: snapshot.timestamp,
             thresholds: settings.alertThresholds,
+            suppressedKinds: suppressedKinds,
             state: &alertState
         )
         guard let alert else { return }
-        guard !settings.isAlertSuppressed(alert.kind, at: snapshot.timestamp) else { return }
         lastAlert = alert
         Task { [notificationController] in
             await notificationController.send(alert)

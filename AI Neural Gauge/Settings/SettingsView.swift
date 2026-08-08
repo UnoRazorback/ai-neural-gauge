@@ -107,6 +107,7 @@ struct SettingsView: View {
                             Button("Clear") {
                                 settings.clearAlertSuppression(suppression.kind)
                             }
+                            .accessibilityLabel("Clear \(suppression.kind.displayTitle) alert mute")
                         }
                     }
                 }

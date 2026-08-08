@@ -5,6 +5,7 @@ public enum AlertEvaluator {
         snapshot: DashboardSnapshot,
         now: Date,
         thresholds: AlertThresholds,
+        suppressedKinds: Set<GaugeAlertKind> = [],
         state: inout AlertState
     ) -> GaugeAlert? {
         guard snapshot.isAvailable else {
@@ -21,6 +22,8 @@ public enum AlertEvaluator {
                   let beganAt = state.beganAt[condition.kind],
                   now.timeIntervalSince(beganAt) >= condition.sustainedSeconds
             else { continue }
+
+            guard !suppressedKinds.contains(condition.kind) else { continue }
 
             if let lastNotificationAt = state.lastNotificationAt[condition.kind],
                now.timeIntervalSince(lastNotificationAt) < thresholds.cooldownSeconds {
