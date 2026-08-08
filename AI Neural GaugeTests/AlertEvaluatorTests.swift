@@ -85,7 +85,151 @@ final class AlertEvaluatorTests: XCTestCase {
 
         XCTAssertEqual(alert?.kind, .criticalMemoryPressure)
         XCTAssertEqual(alert?.severity, .critical)
-        XCTAssertTrue(alert?.correlationNote?.contains("correlated") == true)
+        XCTAssertNil(alert?.correlationNote)
+        XCTAssertFalse(alert?.notificationBody.contains("correlation") == true)
+    }
+
+    func testSystemAlertKeepsNonCausalCorrelationWhenFreshAIEvidenceExists() {
+        var state = AlertState()
+        let alert = AlertEvaluator.evaluate(
+            snapshot: .alertFixture(
+                aiCPUPercent: 12,
+                leadingAIApplicationName: "Ollama",
+                thermalState: .serious
+            ),
+            now: Date(timeIntervalSinceReferenceDate: 1_000),
+            thresholds: AlertThresholds(notifyCriticalMemoryPressure: false),
+            state: &state
+        )
+
+        XCTAssertEqual(alert?.kind, .seriousThermal)
+        XCTAssertEqual(
+            alert?.correlationNote,
+            "Ollama was the leading detected AI application during this condition. This correlation does not establish cause."
+        )
+    }
+
+    func testStaleBackendEvidenceDoesNotCreateCurrentCorrelation() {
+        var state = AlertState()
+        let sampledAt = Date(timeIntervalSinceReferenceDate: 900)
+        let alert = AlertEvaluator.evaluate(
+            snapshot: .alertFixture(
+                memoryPressure: .critical,
+                processMetricAvailability: .unavailable(message: "ps exited 1"),
+                hasActiveLocalModel: true,
+                localBackendStates: [
+                    LocalBackendState(
+                        backend: .ollama,
+                        status: .active,
+                        model: "qwen",
+                        provenance: .backendReported,
+                        sampledAt: sampledAt,
+                        isStale: true,
+                        failureMessage: "backend disconnected"
+                    )
+                ]
+            ),
+            now: Date(timeIntervalSinceReferenceDate: 1_000),
+            thresholds: .defaults,
+            state: &state
+        )
+
+        XCTAssertNil(alert?.correlationNote)
+    }
+
+    func testCriticalSystemConditionsRemainEligibleWhenProcessMetricsAreUnavailable() {
+        var state = AlertState()
+        let result = AlertEvaluator.evaluateSnapshot(
+            snapshot: .alertFixture(
+                memoryPressure: .critical,
+                processMetricAvailability: .unavailable(message: "ps exited 1")
+            ),
+            now: Date(timeIntervalSinceReferenceDate: 1_000),
+            thresholds: .defaults,
+            notificationsEnabled: true,
+            state: &state
+        )
+
+        XCTAssertEqual(result.inlineAlert?.kind, .criticalMemoryPressure)
+        XCTAssertEqual(result.notificationAlert?.kind, .criticalMemoryPressure)
+    }
+
+    func testStaleProcessMetricsResetOnlyAISustainedRules() {
+        let thresholds = AlertThresholds(
+            aiCPUPercent: 80,
+            aiCPUSustainedSeconds: 60,
+            notifySeriousThermal: true,
+            notifyCriticalMemoryPressure: false
+        )
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
+        var state = AlertState()
+
+        _ = AlertEvaluator.evaluateSnapshot(
+            snapshot: .alertFixture(aiCPUPercent: 90),
+            now: start,
+            thresholds: thresholds,
+            notificationsEnabled: false,
+            state: &state
+        )
+        let stale = AlertEvaluator.evaluateSnapshot(
+            snapshot: .alertFixture(
+                aiCPUPercent: 90,
+                thermalState: .serious,
+                processMetricAvailability: .stale(message: "ps timed out")
+            ),
+            now: start.addingTimeInterval(60),
+            thresholds: thresholds,
+            notificationsEnabled: false,
+            state: &state
+        )
+        let freshAgain = AlertEvaluator.evaluateSnapshot(
+            snapshot: .alertFixture(aiCPUPercent: 90),
+            now: start.addingTimeInterval(61),
+            thresholds: thresholds,
+            notificationsEnabled: false,
+            state: &state
+        )
+
+        XCTAssertEqual(stale.inlineAlert?.kind, .seriousThermal)
+        XCTAssertNil(freshAgain.inlineAlert, "Stale process data must restart only the AI sustained timer.")
+    }
+
+    func testInlineAlertRemainsCurrentWhileNotificationIsOnCooldown() {
+        let thresholds = AlertThresholds(
+            aiCPUPercent: 80,
+            aiCPUSustainedSeconds: 1,
+            notifySeriousThermal: false,
+            notifyCriticalMemoryPressure: false,
+            cooldownSeconds: 900
+        )
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
+        var state = AlertState()
+        _ = AlertEvaluator.evaluateSnapshot(
+            snapshot: .alertFixture(aiCPUPercent: 90),
+            now: start,
+            thresholds: thresholds,
+            notificationsEnabled: true,
+            state: &state
+        )
+        let first = AlertEvaluator.evaluateSnapshot(
+            snapshot: .alertFixture(aiCPUPercent: 90),
+            now: start.addingTimeInterval(1),
+            thresholds: thresholds,
+            notificationsEnabled: true,
+            state: &state
+        )
+        let cooldown = AlertEvaluator.evaluateSnapshot(
+            snapshot: .alertFixture(aiCPUPercent: 90),
+            now: start.addingTimeInterval(2),
+            thresholds: thresholds,
+            notificationsEnabled: true,
+            state: &state
+        )
+
+        XCTAssertEqual(first.inlineAlert?.kind, .aiCPU)
+        XCTAssertEqual(first.notificationAlert?.kind, .aiCPU)
+        XCTAssertEqual(cooldown.inlineAlert?.kind, .aiCPU)
+        XCTAssertNil(cooldown.notificationAlert)
     }
 }
 
@@ -95,7 +239,10 @@ private extension DashboardSnapshot {
         aiMemoryBytes: Int64 = 0,
         leadingAIApplicationName: String? = nil,
         memoryPressure: MemoryPressureLevel = .normal,
-        thermalState: ThermalState = .nominal
+        thermalState: ThermalState = .nominal,
+        processMetricAvailability: ProcessMetricAvailability = .available,
+        hasActiveLocalModel: Bool = false,
+        localBackendStates: [LocalBackendState] = []
     ) -> DashboardSnapshot {
         DashboardSnapshot(
             isAvailable: true,
@@ -114,7 +261,9 @@ private extension DashboardSnapshot {
             aiCPUPercent: aiCPUPercent,
             aiMemoryBytes: aiMemoryBytes,
             leadingAIApplicationName: leadingAIApplicationName,
-            hasActiveLocalModel: false
+            hasActiveLocalModel: hasActiveLocalModel,
+            localBackendStates: localBackendStates,
+            processMetricAvailability: processMetricAvailability
         )
     }
 }

@@ -88,3 +88,15 @@ public struct AlertState: Equatable, Sendable {
 
     public init() {}
 }
+
+public struct AlertEvaluation: Equatable, Sendable {
+    public let inlineAlert: GaugeAlert?
+    public let notificationAlert: GaugeAlert?
+
+    public init(inlineAlert: GaugeAlert?, notificationAlert: GaugeAlert?) {
+        self.inlineAlert = inlineAlert
+        self.notificationAlert = notificationAlert
+    }
+
+    public static let none = AlertEvaluation(inlineAlert: nil, notificationAlert: nil)
+}

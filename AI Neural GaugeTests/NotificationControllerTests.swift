@@ -20,6 +20,22 @@ final class NotificationControllerTests: XCTestCase {
         )
     }
 
+    func testNotificationBodyOmitsCorrelationSentenceWhenNoEvidenceExists() {
+        let alert = GaugeAlert(
+            kind: .criticalMemoryPressure,
+            severity: .critical,
+            title: "Critical memory pressure",
+            condition: "macOS reported critical memory pressure.",
+            correlationNote: nil,
+            suggestedAction: "Save work and reduce active workloads."
+        )
+
+        XCTAssertEqual(
+            alert.notificationBody,
+            "macOS reported critical memory pressure. Save work and reduce active workloads."
+        )
+    }
+
     func testRefreshReadsExistingAuthorizationWithoutRequestingPermission() async {
         let service = TestNotificationService(status: .authorized)
         let controller = NotificationController(service: service)

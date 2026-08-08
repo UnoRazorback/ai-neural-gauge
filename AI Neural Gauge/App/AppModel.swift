@@ -49,7 +49,6 @@ final class AppModel: ObservableObject {
             .store(in: &subscriptions)
 
         monitoringService.$latestSnapshot
-            .receive(on: RunLoop.main)
             .sink { [weak self] snapshot in
                 self?.evaluateAlert(after: snapshot)
             }
@@ -77,6 +76,9 @@ final class AppModel: ObservableObject {
 
     func muteAlert(_ kind: GaugeAlertKind, until expiration: Date) {
         settings.muteAlert(kind, until: expiration)
+        if lastAlert?.kind == kind {
+            lastAlert = nil
+        }
     }
 
     func setLaunchAtLogin(enabled: Bool) {
@@ -99,23 +101,19 @@ final class AppModel: ObservableObject {
     }
 
     func evaluateAlert(after snapshot: DashboardSnapshot) {
-        guard snapshot.isAvailable, snapshot.processMetricAvailability.isFresh else {
-            alertState = AlertState()
-            return
-        }
-        guard settings.notificationsEnabled else { return }
         let suppressedKinds = Set(
             settings.activeAlertSuppressions(at: snapshot.timestamp).map(\.kind)
         )
-        let alert = AlertEvaluator.evaluate(
+        let evaluation = AlertEvaluator.evaluateSnapshot(
             snapshot: snapshot,
             now: snapshot.timestamp,
             thresholds: settings.alertThresholds,
+            notificationsEnabled: settings.notificationsEnabled,
             suppressedKinds: suppressedKinds,
             state: &alertState
         )
-        guard let alert else { return }
-        lastAlert = alert
+        lastAlert = evaluation.inlineAlert
+        guard let alert = evaluation.notificationAlert else { return }
         Task { [notificationController] in
             await notificationController.send(alert)
         }
