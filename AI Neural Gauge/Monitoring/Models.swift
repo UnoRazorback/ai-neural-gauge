@@ -216,9 +216,11 @@ public struct DashboardSnapshot: Equatable, Sendable {
     public let aiMemoryBytes: Int64
     public let leadingAIApplicationName: String?
     public let hasActiveLocalModel: Bool
+    public let localBackendStates: [LocalBackendState]
     public let activities: [WorkloadActivity]
     public let sourceAvailability: [String: SourceAvailability]
     public let processMetricAvailability: ProcessMetricAvailability
+    public let processMetricsSampledAt: Date?
 
     public init(
         timestamp: Date = .now,
@@ -229,6 +231,7 @@ public struct DashboardSnapshot: Equatable, Sendable {
         aiMemoryBytes: Int64,
         leadingAIApplicationName: String?,
         hasActiveLocalModel: Bool,
+        localBackendStates: [LocalBackendState] = [],
         processes: [ClassifiedProcess] = [],
         groups: [AppGroup] = [],
         summary: ResourceSummary? = nil,
@@ -239,7 +242,8 @@ public struct DashboardSnapshot: Equatable, Sendable {
         diagnostics: [SamplingDiagnostic] = [],
         activities: [WorkloadActivity] = [],
         sourceAvailability: [String: SourceAvailability] = [:],
-        processMetricAvailability: ProcessMetricAvailability = .available
+        processMetricAvailability: ProcessMetricAvailability = .available,
+        processMetricsSampledAt: Date? = nil
     ) {
         self.timestamp = timestamp
         self.isAvailable = isAvailable
@@ -257,9 +261,11 @@ public struct DashboardSnapshot: Equatable, Sendable {
         self.aiMemoryBytes = aiMemoryBytes
         self.leadingAIApplicationName = leadingAIApplicationName
         self.hasActiveLocalModel = hasActiveLocalModel
+        self.localBackendStates = localBackendStates
         self.activities = activities
         self.sourceAvailability = sourceAvailability
         self.processMetricAvailability = processMetricAvailability
+        self.processMetricsSampledAt = processMetricsSampledAt
     }
 
     public static let unavailable = DashboardSnapshot(
@@ -294,6 +300,7 @@ public struct DashboardSnapshot: Equatable, Sendable {
             aiMemoryBytes: aiMemoryBytes,
             leadingAIApplicationName: leadingAIApplicationName,
             hasActiveLocalModel: hasActiveLocalModel,
+            localBackendStates: localBackendStates,
             processes: processes,
             groups: groups,
             summary: summary,
@@ -304,7 +311,8 @@ public struct DashboardSnapshot: Equatable, Sendable {
             diagnostics: diagnostics,
             activities: activities,
             sourceAvailability: sourceAvailability,
-            processMetricAvailability: processMetricAvailability
+            processMetricAvailability: processMetricAvailability,
+            processMetricsSampledAt: processMetricsSampledAt
         )
     }
 }

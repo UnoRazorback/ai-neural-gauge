@@ -65,6 +65,18 @@ public enum LMStudioResponseParser {
         }
         return activities
     }
+
+    static func hasModelsWithoutActivityState(fromJSON data: Data) -> Bool {
+        guard
+            let json = try? JSONSerialization.jsonObject(with: data),
+            let object = json as? [String: Any],
+            let models = object["data"] as? [[String: Any]],
+            !models.isEmpty
+        else {
+            return false
+        }
+        return models.allSatisfy { $0["id"] is String && $0["state"] == nil }
+    }
 }
 
 enum LoopbackResponse: Sendable {
@@ -85,9 +97,11 @@ public struct OllamaStatusClient: LocalModelSampling, Sendable {
         self.responseLoader = responseLoader
     }
 
-    public func sample() -> LocalModelSourceSample {
+    public func sample(now: Date) -> LocalModelSourceSample {
         LocalModelResponseClassifier.sample(
             response: responseLoader(URL(string: "http://127.0.0.1:11434/api/ps")!),
+            backend: .ollama,
+            sampledAt: now,
             parser: OllamaResponseParser.parsedActivities
         )
     }
@@ -104,10 +118,13 @@ public struct LMStudioStatusClient: LocalModelSampling, Sendable {
         self.responseLoader = responseLoader
     }
 
-    public func sample() -> LocalModelSourceSample {
+    public func sample(now: Date) -> LocalModelSourceSample {
         LocalModelResponseClassifier.sample(
             response: responseLoader(URL(string: "http://127.0.0.1:1234/api/v0/models")!),
-            parser: LMStudioResponseParser.parsedActivities
+            backend: .lmStudio,
+            sampledAt: now,
+            parser: LMStudioResponseParser.parsedActivities,
+            activityUnavailable: LMStudioResponseParser.hasModelsWithoutActivityState
         )
     }
 }
@@ -115,26 +132,76 @@ public struct LMStudioStatusClient: LocalModelSampling, Sendable {
 private enum LocalModelResponseClassifier {
     static func sample(
         response: LoopbackResponse,
-        parser: @Sendable (Data) -> [WorkloadActivity]?
+        backend: LocalBackendKind,
+        sampledAt: Date,
+        parser: @Sendable (Data) -> [WorkloadActivity]?,
+        activityUnavailable: @Sendable (Data) -> Bool = { _ in false }
     ) -> LocalModelSourceSample {
         switch response {
         case let .response(statusCode, data):
             guard (200 ..< 300).contains(statusCode) else {
-                return .failed(message: "Local endpoint returned an unsuccessful response.")
+                return .failed(
+                    backend: backend,
+                    message: "Local endpoint returned an unsuccessful response.",
+                    sampledAt: sampledAt
+                )
             }
             guard let activities = parser(data) else {
-                return .failed(message: "Local endpoint returned malformed data.")
+                if activityUnavailable(data) {
+                    return LocalModelSourceSample(
+                        activities: [],
+                        availability: .available,
+                        backendState: LocalBackendState(
+                            backend: backend,
+                            status: .activityUnavailable,
+                            model: nil,
+                            provenance: .backendReported,
+                            sampledAt: sampledAt,
+                            isStale: false,
+                            failureMessage: nil
+                        )
+                    )
+                }
+                return .failed(
+                    backend: backend,
+                    message: "Local endpoint returned malformed data.",
+                    sampledAt: sampledAt
+                )
+            }
+            guard let model = activities.first?.model else {
+                return .idle(backend: backend, sampledAt: sampledAt)
             }
             return LocalModelSourceSample(
                 activities: activities,
-                availability: .available
+                availability: .available,
+                backendState: LocalBackendState(
+                    backend: backend,
+                    status: .loaded,
+                    model: model,
+                    provenance: .backendReported,
+                    sampledAt: sampledAt,
+                    isStale: false,
+                    failureMessage: nil
+                )
             )
         case .noResponse:
-            return .failed(message: "Local endpoint did not provide a response.")
+            return .failed(
+                backend: backend,
+                message: "Local endpoint did not provide a response.",
+                sampledAt: sampledAt
+            )
         case .transportFailure:
-            return .failed(message: "Local endpoint could not be reached.")
+            return .failed(
+                backend: backend,
+                message: "Local endpoint could not be reached.",
+                sampledAt: sampledAt
+            )
         case .timedOut:
-            return .failed(message: "Local endpoint timed out.")
+            return .failed(
+                backend: backend,
+                message: "Local endpoint timed out.",
+                sampledAt: sampledAt
+            )
         }
     }
 }

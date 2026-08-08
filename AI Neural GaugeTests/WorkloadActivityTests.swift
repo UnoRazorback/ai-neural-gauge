@@ -100,6 +100,40 @@ final class WorkloadActivityTests: XCTestCase {
             XCTAssertEqual(sample.activities, [])
         }
     }
+
+    func testOllamaLoadedModelIsNotClaimedAsActive() {
+        let client = OllamaStatusClient(responseLoader: { _ in
+            .response(statusCode: 200, data: Data(#"{"models":[{"name":"qwen","size_vram":8}]}"#.utf8))
+        })
+
+        let sample = client.sample(now: Date(timeIntervalSince1970: 100))
+
+        XCTAssertEqual(sample.backendState.status, .loaded)
+        XCTAssertEqual(sample.backendState.model, "qwen")
+        XCTAssertEqual(sample.backendState.provenance, .backendReported)
+    }
+
+    func testHealthyEmptyBackendIsIdle() {
+        let client = LMStudioStatusClient(responseLoader: { _ in
+            .response(statusCode: 200, data: Data(#"{"data":[]}"#.utf8))
+        })
+
+        XCTAssertEqual(client.sample(now: .fixture).backendState.status, .idle)
+    }
+
+    func testTransportFailureIsDisconnectedNotIdle() {
+        let client = OllamaStatusClient(responseLoader: { _ in .transportFailure })
+
+        XCTAssertEqual(client.sample(now: .fixture).backendState.status, .disconnected)
+    }
+
+    func testRespondingBackendWithoutActivityCapabilityIsUnavailableNotActive() {
+        let client = LMStudioStatusClient(responseLoader: { _ in
+            .response(statusCode: 200, data: Data(#"{"data":[{"id":"qwen"}]}"#.utf8))
+        })
+
+        XCTAssertEqual(client.sample(now: .fixture).backendState.status, .activityUnavailable)
+    }
 }
 
 private extension Date {

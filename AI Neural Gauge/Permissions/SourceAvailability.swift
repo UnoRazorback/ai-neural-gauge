@@ -14,38 +14,130 @@ public enum SourceAvailability: Equatable, Sendable {
     }
 }
 
+public enum LocalBackendKind: String, Equatable, Sendable {
+    case ollama = "Ollama"
+    case lmStudio = "LM Studio"
+}
+
+public enum LocalBackendStatus: String, Equatable, Sendable {
+    case active
+    case loaded
+    case idle
+    case disconnected
+    case activityUnavailable
+}
+
+public struct LocalBackendState: Equatable, Sendable {
+    public let backend: LocalBackendKind
+    public let status: LocalBackendStatus
+    public let model: String?
+    public let provenance: MetricProvenance
+    public let sampledAt: Date
+    public let isStale: Bool
+    public let failureMessage: String?
+
+    public init(
+        backend: LocalBackendKind,
+        status: LocalBackendStatus,
+        model: String?,
+        provenance: MetricProvenance,
+        sampledAt: Date,
+        isStale: Bool,
+        failureMessage: String?
+    ) {
+        self.backend = backend
+        self.status = status
+        self.model = model
+        self.provenance = provenance
+        self.sampledAt = sampledAt
+        self.isStale = isStale
+        self.failureMessage = failureMessage
+    }
+}
+
 public struct WorkloadSample: Equatable, Sendable {
     public let activities: [WorkloadActivity]
     public let sources: [String: SourceAvailability]
+    public let backendStates: [LocalBackendState]
 
-    public init(activities: [WorkloadActivity], sources: [String: SourceAvailability]) {
+    public init(
+        activities: [WorkloadActivity],
+        sources: [String: SourceAvailability],
+        backendStates: [LocalBackendState] = []
+    ) {
         self.activities = activities
         self.sources = sources
+        self.backendStates = backendStates
     }
 
-    public static let unavailable = WorkloadSample(activities: [], sources: [:])
+    public static let unavailable = WorkloadSample(
+        activities: [],
+        sources: [:],
+        backendStates: []
+    )
 }
 
 public protocol LocalModelSampling: Sendable {
-    func sample() -> LocalModelSourceSample
+    func sample(now: Date) -> LocalModelSourceSample
+}
+
+public extension LocalModelSampling {
+    func sample() -> LocalModelSourceSample {
+        sample(now: .now)
+    }
 }
 
 public struct LocalModelSourceSample: Equatable, Sendable {
     public let activities: [WorkloadActivity]
     public let availability: SourceAvailability
+    public let backendState: LocalBackendState
 
     public init(
         activities: [WorkloadActivity],
-        availability: SourceAvailability
+        availability: SourceAvailability,
+        backendState: LocalBackendState
     ) {
         self.activities = activities
         self.availability = availability
+        self.backendState = backendState
     }
 
-    public static func failed(message: String) -> LocalModelSourceSample {
+    public static func failed(
+        backend: LocalBackendKind,
+        message: String,
+        sampledAt: Date
+    ) -> LocalModelSourceSample {
         LocalModelSourceSample(
             activities: [],
-            availability: .failed(message: message)
+            availability: .failed(message: message),
+            backendState: LocalBackendState(
+                backend: backend,
+                status: .disconnected,
+                model: nil,
+                provenance: .backendReported,
+                sampledAt: sampledAt,
+                isStale: false,
+                failureMessage: message
+            )
+        )
+    }
+
+    public static func idle(
+        backend: LocalBackendKind,
+        sampledAt: Date
+    ) -> LocalModelSourceSample {
+        LocalModelSourceSample(
+            activities: [],
+            availability: .available,
+            backendState: LocalBackendState(
+                backend: backend,
+                status: .idle,
+                model: nil,
+                provenance: .backendReported,
+                sampledAt: sampledAt,
+                isStale: false,
+                failureMessage: nil
+            )
         )
     }
 }
@@ -58,6 +150,10 @@ private struct LocalModelSample: Sendable {
     var activities: [WorkloadActivity] {
         ollama.activities + lmStudio.activities
     }
+
+    var backendStates: [LocalBackendState] {
+        [ollama.backendState, lmStudio.backendState]
+    }
 }
 
 /// Coordinates local workload sources while limiting loopback model polling to at
@@ -69,6 +165,7 @@ public actor WorkloadSourceSampler {
     private var lastLocalModelSampleAt = Date.distantPast
     private var cachedLocalModels: LocalModelSample?
     private var inFlightLocalModelSample: (id: UUID, task: Task<LocalModelSample, Never>)?
+    private var lastSuccessfulBackendStates: [LocalBackendState] = []
     private let localModelInterval: TimeInterval
     private let ollamaSample: @Sendable () -> LocalModelSourceSample
     private let lmStudioSample: @Sendable () -> LocalModelSourceSample
@@ -124,7 +221,8 @@ public actor WorkloadSourceSampler {
                 "lmStudio": localModels?.lmStudio.availability
                     ?? .failed(message: "Local endpoint has not been sampled."),
                 "browser": browserResult.availability
-            ]
+            ],
+            backendStates: localModels?.backendStates ?? []
         )
     }
 
@@ -161,8 +259,53 @@ public actor WorkloadSourceSampler {
 
         let result = await sample.task.value
         guard inFlightLocalModelSample?.id == sample.id else { return }
-        cachedLocalModels = result
+        cachedLocalModels = retainingRecentBackendEvidence(in: result)
         lastLocalModelSampleAt = result.sampledAt
         inFlightLocalModelSample = nil
+    }
+
+    private func retainingRecentBackendEvidence(in sample: LocalModelSample) -> LocalModelSample {
+        LocalModelSample(
+            ollama: retainingRecentBackendEvidence(
+                in: sample.ollama,
+                now: sample.sampledAt
+            ),
+            lmStudio: retainingRecentBackendEvidence(
+                in: sample.lmStudio,
+                now: sample.sampledAt
+            ),
+            sampledAt: sample.sampledAt
+        )
+    }
+
+    private func retainingRecentBackendEvidence(
+        in sample: LocalModelSourceSample,
+        now: Date
+    ) -> LocalModelSourceSample {
+        let state = sample.backendState
+        guard state.status == .disconnected else {
+            lastSuccessfulBackendStates.removeAll { $0.backend == state.backend }
+            lastSuccessfulBackendStates.append(state)
+            return sample
+        }
+        guard
+            let previous = lastSuccessfulBackendStates.first(where: { $0.backend == state.backend }),
+            now.timeIntervalSince(previous.sampledAt) <= 120
+        else {
+            return sample
+        }
+        return LocalModelSourceSample(
+            activities: sample.activities,
+            availability: sample.availability,
+            backendState: LocalBackendState(
+                backend: previous.backend,
+                status: previous.status,
+                model: previous.model,
+                provenance: previous.provenance,
+                sampledAt: previous.sampledAt,
+                isStale: true,
+                failureMessage: state.failureMessage
+            )
+        )
     }
 }

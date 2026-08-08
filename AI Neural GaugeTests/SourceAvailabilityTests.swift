@@ -8,10 +8,10 @@ final class SourceAvailabilityTests: XCTestCase {
             browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
             ollamaSample: {
                 counter.incrementSynchronously()
-                return LocalModelSourceSample(activities: [], availability: .available)
+                return .idle(backend: .ollama, sampledAt: Date(timeIntervalSince1970: 0))
             },
             lmStudioSample: {
-                LocalModelSourceSample(activities: [], availability: .available)
+                .idle(backend: .lmStudio, sampledAt: Date(timeIntervalSince1970: 0))
             },
             localModelInterval: 15
         )
@@ -30,10 +30,10 @@ final class SourceAvailabilityTests: XCTestCase {
             browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
             ollamaSample: {
                 counter.incrementSynchronously()
-                return LocalModelSourceSample(activities: [], availability: .available)
+                return .idle(backend: .ollama, sampledAt: Date(timeIntervalSince1970: 0))
             },
             lmStudioSample: {
-                LocalModelSourceSample(activities: [], availability: .available)
+                .idle(backend: .lmStudio, sampledAt: Date(timeIntervalSince1970: 0))
             }
         )
 
@@ -53,10 +53,10 @@ final class SourceAvailabilityTests: XCTestCase {
             browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
             ollamaSample: {
                 counter.incrementAndBlock()
-                return LocalModelSourceSample(activities: [], availability: .available)
+                return .idle(backend: .ollama, sampledAt: Date(timeIntervalSince1970: 0))
             },
             lmStudioSample: {
-                LocalModelSourceSample(activities: [], availability: .available)
+                .idle(backend: .lmStudio, sampledAt: Date(timeIntervalSince1970: 0))
             },
             localModelInterval: 15,
             localModelSampleJoinObserver: { await joinGate.waitUntilReleased() }
@@ -89,16 +89,14 @@ final class SourceAvailabilityTests: XCTestCase {
         let sampler = WorkloadSourceSampler(
             browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
             ollamaSample: {
-                LocalModelSourceSample(
-                    activities: [],
-                    availability: .failed(message: "Endpoint did not respond.")
+                .failed(
+                    backend: .ollama,
+                    message: "Endpoint did not respond.",
+                    sampledAt: Date(timeIntervalSince1970: 0)
                 )
             },
             lmStudioSample: {
-                LocalModelSourceSample(
-                    activities: [],
-                    availability: .available
-                )
+                .idle(backend: .lmStudio, sampledAt: Date(timeIntervalSince1970: 0))
             }
         )
 
@@ -132,6 +130,116 @@ final class SourceAvailabilityTests: XCTestCase {
         XCTAssertEqual(snapshot.activities, [])
         XCTAssertEqual(snapshot.sourceAvailability["browser"], .permissionDenied(message: "Browser activity requires Automation access."))
         XCTAssertFalse(snapshot.diagnostics.contains(.init(source: .workloads, message: "Browser activity requires Automation access.")))
+    }
+
+    func testRecentSuccessfulBackendStateSurvivesFailureAsStale() async throws {
+        let sequence = LockedSampleSequence([
+            LocalModelSourceSample(
+                activities: [],
+                availability: .available,
+                backendState: LocalBackendState(
+                    backend: .ollama,
+                    status: .loaded,
+                    model: "qwen",
+                    provenance: .backendReported,
+                    sampledAt: Date(timeIntervalSince1970: 100),
+                    isStale: false,
+                    failureMessage: nil
+                )
+            ),
+            LocalModelSourceSample.failed(
+                backend: .ollama,
+                message: "Local endpoint could not be reached.",
+                sampledAt: Date(timeIntervalSince1970: 128)
+            )
+        ])
+        let sampler = WorkloadSourceSampler(
+            browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
+            ollamaSample: { sequence.next() },
+            lmStudioSample: {
+                LocalModelSourceSample.idle(
+                    backend: .lmStudio,
+                    sampledAt: Date(timeIntervalSince1970: 100)
+                )
+            }
+        )
+
+        _ = await sampler.sample(
+            now: Date(timeIntervalSince1970: 100),
+            forceLocalModels: true
+        )
+        let failed = await sampler.sample(
+            now: Date(timeIntervalSince1970: 128),
+            forceLocalModels: true
+        )
+
+        let state = try XCTUnwrap(failed.backendStates.first { $0.backend == .ollama })
+        XCTAssertEqual(state.status, .loaded)
+        XCTAssertTrue(state.isStale)
+        XCTAssertEqual(state.failureMessage, "Local endpoint could not be reached.")
+    }
+
+    func testStaleBackendEvidenceExpiresAfterTwoMinutes() async throws {
+        let sequence = LockedSampleSequence([
+            LocalModelSourceSample(
+                activities: [],
+                availability: .available,
+                backendState: LocalBackendState(
+                    backend: .ollama,
+                    status: .loaded,
+                    model: "qwen",
+                    provenance: .backendReported,
+                    sampledAt: Date(timeIntervalSince1970: 100),
+                    isStale: false,
+                    failureMessage: nil
+                )
+            ),
+            LocalModelSourceSample.failed(
+                backend: .ollama,
+                message: "Local endpoint could not be reached.",
+                sampledAt: Date(timeIntervalSince1970: 221)
+            )
+        ])
+        let sampler = WorkloadSourceSampler(
+            browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
+            ollamaSample: { sequence.next() },
+            lmStudioSample: {
+                LocalModelSourceSample.idle(
+                    backend: .lmStudio,
+                    sampledAt: Date(timeIntervalSince1970: 100)
+                )
+            }
+        )
+
+        _ = await sampler.sample(
+            now: Date(timeIntervalSince1970: 100),
+            forceLocalModels: true
+        )
+        let sample = await sampler.sample(
+            now: Date(timeIntervalSince1970: 221),
+            forceLocalModels: true
+        )
+
+        let state = try XCTUnwrap(sample.backendStates.first { $0.backend == .ollama })
+        XCTAssertEqual(state.status, .disconnected)
+        XCTAssertNil(state.model)
+        XCTAssertFalse(state.isStale)
+    }
+}
+
+private final class LockedSampleSequence: @unchecked Sendable {
+    private let lock = NSLock()
+    private var samples: [LocalModelSourceSample]
+
+    init(_ samples: [LocalModelSourceSample]) {
+        self.samples = samples
+    }
+
+    func next() -> LocalModelSourceSample {
+        lock.lock()
+        defer { lock.unlock() }
+        precondition(!samples.isEmpty, "LockedSampleSequence exhausted")
+        return samples.removeFirst()
     }
 }
 
