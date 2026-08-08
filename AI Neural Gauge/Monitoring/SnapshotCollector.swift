@@ -90,7 +90,7 @@ public actor SnapshotCollector: SnapshotCollecting {
         }
         let leadingName = groups.first?.name
         let hasLocalModel = workloadValue.backendStates.contains { state in
-            state.status == .active || state.status == .loaded
+            state.status == .active
         }
         return DashboardSnapshot(
             timestamp: collectedAt, isAvailable: true, health: healthValue,

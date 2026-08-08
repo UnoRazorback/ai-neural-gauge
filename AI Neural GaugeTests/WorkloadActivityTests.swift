@@ -134,6 +134,55 @@ final class WorkloadActivityTests: XCTestCase {
 
         XCTAssertEqual(client.sample(now: .fixture).backendState.status, .activityUnavailable)
     }
+
+    func testLoadedStateDoesNotSayActive() {
+        let timestamp = Date(timeIntervalSince1970: 1_700_000_000)
+        let state = LocalBackendState(
+            backend: .ollama,
+            status: .loaded,
+            model: "qwen",
+            provenance: .backendReported,
+            sampledAt: timestamp,
+            isStale: false,
+            failureMessage: nil
+        )
+
+        XCTAssertEqual(state.displayText(now: timestamp), "Loaded · qwen · activity unavailable")
+    }
+
+    func testStaleStateShowsAgeAndCurrentFailure() {
+        let timestamp = Date(timeIntervalSince1970: 1_700_000_000)
+        let state = LocalBackendState(
+            backend: .ollama,
+            status: .loaded,
+            model: "qwen",
+            provenance: .backendReported,
+            sampledAt: timestamp,
+            isStale: true,
+            failureMessage: "backend disconnected"
+        )
+
+        XCTAssertEqual(
+            state.displayText(now: timestamp.addingTimeInterval(28)),
+            "Loaded · qwen · 28s ago · backend disconnected"
+        )
+    }
+
+    func testStaleStateFormatsWholeMinuteAndHourAges() {
+        let timestamp = Date(timeIntervalSince1970: 1_700_000_000)
+        let state = LocalBackendState(
+            backend: .ollama,
+            status: .idle,
+            model: nil,
+            provenance: .backendReported,
+            sampledAt: timestamp,
+            isStale: true,
+            failureMessage: nil
+        )
+
+        XCTAssertEqual(state.displayText(now: timestamp.addingTimeInterval(119)), "Idle · 1m ago")
+        XCTAssertEqual(state.displayText(now: timestamp.addingTimeInterval(7_199)), "Idle · 1h ago")
+    }
 }
 
 private extension Date {

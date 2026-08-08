@@ -186,7 +186,7 @@ final class SnapshotCollectorTests: XCTestCase {
         XCTAssertEqual(counts[.workloads], 1)
     }
 
-    func testSnapshotForwardsBackendStatesAndDerivesCompatibilityFlagFromLoadedState() async {
+    func testSnapshotForwardsLoadedBackendStateWithoutInferringActiveLocalModel() async {
         let timestamp = Date(timeIntervalSince1970: 1_000)
         let backendState = LocalBackendState(
             backend: .ollama,
@@ -215,7 +215,7 @@ final class SnapshotCollectorTests: XCTestCase {
         let snapshot = await collector.collect(forceWorkloads: false)
 
         XCTAssertEqual(snapshot.localBackendStates, [backendState])
-        XCTAssertTrue(snapshot.hasActiveLocalModel)
+        XCTAssertFalse(snapshot.hasActiveLocalModel)
     }
 
     func testCompatibilityFlagDoesNotInferActiveFromProcessName() async {

@@ -47,6 +47,8 @@ struct CompactStatusView: View {
                 )
                 compactDetail("Mac", value: systemCondition, symbol: systemSymbol)
             }
+
+            backendStateRow
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("menu.status")
@@ -96,6 +98,39 @@ struct CompactStatusView: View {
         case .fair: "thermometer.medium"
         case .nominal: snapshot.health.powerSource == .battery ? "battery.75percent" : "powerplug"
         case .unavailable: "questionmark.circle"
+        }
+    }
+
+    @ViewBuilder
+    private var backendStateRow: some View {
+        if let backendState = snapshot.localBackendStates.first(where: { $0.status != .disconnected }) {
+            HStack(alignment: .top, spacing: 7) {
+                Image(systemName: "desktopcomputer")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 14)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(backendState.backend.rawValue)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        ProvenanceBadge(provenance: backendState.provenance)
+                    }
+                    Text(backendState.displayText(now: snapshot.timestamp))
+                        .font(.callout.weight(.medium))
+                        .lineLimit(2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(backendState.accessibilityDescription(now: snapshot.timestamp))
+            .accessibilityIdentifier("menu.backendState")
+        } else if !snapshot.localBackendStates.isEmpty,
+                  snapshot.localBackendStates.allSatisfy({ $0.status == .disconnected }) {
+            Label("Local backends disconnected", systemImage: "desktopcomputer.trianglebadge.exclamationmark")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("menu.backendState")
         }
     }
 

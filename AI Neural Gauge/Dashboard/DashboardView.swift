@@ -20,6 +20,7 @@ struct DashboardView: View {
 
                 metricGrid
                 attributionSection
+                backendStatesSection
                 trendSection
                 ProcessGroupsView(
                     groups: snapshot.groups,
@@ -28,7 +29,9 @@ struct DashboardView: View {
                 hardwareSection
                 AdvancedDiagnosticsView(
                     sourceAvailability: snapshot.sourceAvailability,
-                    diagnostics: snapshot.diagnostics
+                    diagnostics: snapshot.diagnostics,
+                    backendStates: snapshot.localBackendStates,
+                    now: snapshot.timestamp
                 )
             }
             .padding(24)
@@ -107,13 +110,47 @@ struct DashboardView: View {
                 )
                 attributionPanel(
                     title: "Active workload",
-                    value: snapshot.activities.first?.nameDisplay ?? (snapshot.isAvailable ? "No active workload detected" : "Unavailable"),
-                    detail: snapshot.activities.first.map { $0.detailDisplay(now: snapshot.timestamp) },
-                    symbol: snapshot.activities.first?.route == .local ? "desktopcomputer" : "cloud",
+                    value: activeWorkload?.nameDisplay ?? (snapshot.isAvailable ? "No active workload detected" : "Unavailable"),
+                    detail: activeWorkload.map { $0.detailDisplay(now: snapshot.timestamp) },
+                    symbol: activeWorkload?.route == .local ? "desktopcomputer" : "cloud",
                     provenance: activeWorkloadProvenance
                 )
             }
         }
+    }
+
+    private var backendStatesSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            DashboardSectionHeading(
+                title: "Local AI backends",
+                detail: "Loopback status reported by each backend"
+            )
+            if snapshot.localBackendStates.isEmpty {
+                Text("Local backend status is unavailable.")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .instrumentPanel()
+            } else {
+                ForEach(Array(snapshot.localBackendStates.enumerated()), id: \.offset) { _, backendState in
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack(spacing: 6) {
+                            Label(backendState.backend.rawValue, systemImage: "desktopcomputer")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                            ProvenanceBadge(provenance: backendState.provenance)
+                        }
+                        Text(backendState.displayText(now: snapshot.timestamp))
+                            .font(.system(.title3, design: .rounded, weight: .semibold))
+                            .lineLimit(2)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
+                    .instrumentPanel()
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(backendState.accessibilityDescription(now: snapshot.timestamp))
+                }
+            }
+        }
+        .accessibilityIdentifier("dashboard.backendStates")
     }
 
     private var trendSection: some View {
@@ -240,8 +277,14 @@ struct DashboardView: View {
         .accessibilityLabel("\(title), \(value), \(provenance.accessibilityDescription)\(detail.map { ", \($0)" } ?? "")")
     }
 
+    private var activeWorkload: WorkloadActivity? {
+        snapshot.activities.first { activity in
+            activity.kind != .ollama && activity.kind != .lmStudio
+        }
+    }
+
     private var activeWorkloadProvenance: MetricProvenance {
-        snapshot.activities.first?.kind.provenance ?? .estimated
+        activeWorkload?.kind.provenance ?? .estimated
     }
 
     private var processSampleDetail: String {

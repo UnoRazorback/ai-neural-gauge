@@ -53,6 +53,45 @@ public struct LocalBackendState: Equatable, Sendable {
         self.isStale = isStale
         self.failureMessage = failureMessage
     }
+
+    public var displayTitle: String {
+        switch status {
+        case .active: "Active"
+        case .loaded: "Loaded"
+        case .idle: "Idle"
+        case .disconnected: "Disconnected"
+        case .activityUnavailable: "Activity unavailable"
+        }
+    }
+
+    public func displayText(now: Date) -> String {
+        var parts = [displayTitle]
+        if let model, !model.isEmpty {
+            parts.append(model)
+        }
+        if isStale {
+            parts.append(staleAgeText(now: now))
+        } else if status == .loaded, failureMessage == nil {
+            parts.append("activity unavailable")
+        }
+        if let failureMessage, !failureMessage.isEmpty {
+            parts.append(failureMessage)
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    public func accessibilityDescription(now: Date) -> String {
+        "\(backend.rawValue), \(displayText(now: now)), \(provenance.accessibilityDescription)"
+    }
+
+    private func staleAgeText(now: Date) -> String {
+        let seconds = max(0, Int(now.timeIntervalSince(sampledAt)))
+        return switch seconds {
+        case 0 ..< 60: "\(seconds)s ago"
+        case 60 ..< 3_600: "\(seconds / 60)m ago"
+        default: "\(seconds / 3_600)h ago"
+        }
+    }
 }
 
 public struct WorkloadSample: Equatable, Sendable {
