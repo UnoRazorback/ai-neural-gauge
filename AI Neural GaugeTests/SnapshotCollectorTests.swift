@@ -218,6 +218,37 @@ final class SnapshotCollectorTests: XCTestCase {
         XCTAssertFalse(snapshot.hasActiveLocalModel)
     }
 
+    func testSnapshotDerivesActiveLocalModelFromExplicitActiveBackendState() async {
+        let timestamp = Date(timeIntervalSince1970: 1_000)
+        let backendState = LocalBackendState(
+            backend: .ollama,
+            status: .active,
+            model: "qwen",
+            provenance: .backendReported,
+            sampledAt: timestamp,
+            isStale: false,
+            failureMessage: nil
+        )
+        let collector = SnapshotCollector(
+            processSample: { .success([]) },
+            coreSample: { .success([]) },
+            gpuSample: { .success(.unavailable("GPU unavailable in test")) },
+            healthSample: { .fixture(timestamp: timestamp) },
+            workloadSample: { _ in
+                WorkloadSample(
+                    activities: [],
+                    sources: [:],
+                    backendStates: [backendState]
+                )
+            },
+            now: { timestamp }
+        )
+
+        let snapshot = await collector.collect(forceWorkloads: false)
+
+        XCTAssertTrue(snapshot.hasActiveLocalModel)
+    }
+
     func testCompatibilityFlagDoesNotInferActiveFromProcessName() async {
         let timestamp = Date(timeIntervalSince1970: 1_000)
         let collector = SnapshotCollector(
