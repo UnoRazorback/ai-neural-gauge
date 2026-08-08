@@ -65,7 +65,7 @@ struct AdvancedDiagnosticsView: View {
                 HStack(spacing: 6) {
                     Text(sourceDisplayName(source))
                         .font(.callout.weight(.medium))
-                    ProvenanceBadge(provenance: provenance(forSource: source))
+                    ProvenanceBadge(provenance: DiagnosticSource.provenance(forRawValue: source))
                 }
                 if let message = availability.diagnosticMessage {
                     Text(message)
@@ -96,7 +96,7 @@ struct AdvancedDiagnosticsView: View {
                 HStack(spacing: 6) {
                     Text(sourceDisplayName(diagnostic.source.rawValue))
                         .font(.callout.weight(.medium))
-                    ProvenanceBadge(provenance: provenance(forSource: diagnostic.source.rawValue))
+                    ProvenanceBadge(provenance: DiagnosticSource.provenance(forRawValue: diagnostic.source.rawValue))
                 }
                 Text(diagnostic.message)
                     .font(.caption)
@@ -136,14 +136,6 @@ struct AdvancedDiagnosticsView: View {
         case SamplingSource.systemHealth.rawValue: "System health"
         case SamplingSource.workloads.rawValue: "AI workloads"
         default: source
-        }
-    }
-
-    private func provenance(forSource source: String) -> MetricProvenance {
-        switch source {
-        case "ollama", "lmStudio": .backendReported
-        case "browser", "codex", "claudeCode": .estimated
-        default: .macOSSampled
         }
     }
 }

@@ -21,6 +21,28 @@ final class GaugeFormatterTests: XCTestCase {
         )
     }
 
+    func testDiagnosticSourceKeysUseTruthfulProvenanceAndUnknownKeysStayEstimated() {
+        XCTAssertEqual(DiagnosticSource.provenance(forRawValue: "ollama"), .backendReported)
+        XCTAssertEqual(DiagnosticSource.provenance(forRawValue: "lmStudio"), .backendReported)
+        XCTAssertEqual(DiagnosticSource.provenance(forRawValue: "browser"), .estimated)
+        XCTAssertEqual(DiagnosticSource.provenance(forRawValue: "codex"), .estimated)
+        XCTAssertEqual(DiagnosticSource.provenance(forRawValue: "claudeCode"), .estimated)
+        XCTAssertEqual(DiagnosticSource.provenance(forRawValue: "processList"), .macOSSampled)
+        XCTAssertEqual(DiagnosticSource.provenance(forRawValue: "coreUsage"), .macOSSampled)
+        XCTAssertEqual(DiagnosticSource.provenance(forRawValue: "gpu"), .macOSSampled)
+        XCTAssertEqual(DiagnosticSource.provenance(forRawValue: "systemHealth"), .macOSSampled)
+        XCTAssertEqual(DiagnosticSource.provenance(forRawValue: "workloads"), .estimated)
+        XCTAssertEqual(DiagnosticSource.provenance(forRawValue: "future-source"), .estimated)
+    }
+
+    func testWorkloadKindsExposeBackendProvenanceOnlyForLocalModelResponses() {
+        XCTAssertEqual(WorkloadActivity.Kind.ollama.provenance, .backendReported)
+        XCTAssertEqual(WorkloadActivity.Kind.lmStudio.provenance, .backendReported)
+        XCTAssertEqual(WorkloadActivity.Kind.codex.provenance, .estimated)
+        XCTAssertEqual(WorkloadActivity.Kind.claudeCode.provenance, .estimated)
+        XCTAssertEqual(WorkloadActivity.Kind.chatGPTWeb.provenance, .estimated)
+    }
+
     func testUnavailableMetricUsesDashes() {
         XCTAssertEqual(
             GaugeFormatter.menuBarTitle(

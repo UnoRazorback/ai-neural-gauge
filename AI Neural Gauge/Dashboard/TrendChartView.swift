@@ -11,6 +11,7 @@ struct TrendChartView: View {
     let metric: Metric
     let samples: [HistorySample]
     let tint: Color
+    let provenance: MetricProvenance
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -21,6 +22,7 @@ struct TrendChartView: View {
                     Text("Last two minutes")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    ProvenanceBadge(provenance: provenance)
                 }
                 Spacer()
                 Text(latestValue)
@@ -80,6 +82,9 @@ struct TrendChartView: View {
             }
         }
         .instrumentPanel()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title), \(provenance.accessibilityDescription)")
+        .accessibilityValue("\(latestValue). \(accessibilitySummary)")
     }
 
     private var latestValue: String {

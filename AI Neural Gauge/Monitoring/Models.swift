@@ -120,6 +120,40 @@ public enum DiagnosticMetric: String, CaseIterable, Sendable {
     }
 }
 
+public enum DiagnosticSource: String, CaseIterable, Sendable {
+    case ollama
+    case lmStudio
+    case browser
+    case codex
+    case claudeCode
+    case processList
+    case coreUsage
+    case gpu
+    case systemHealth
+    case workloads
+
+    public var provenance: MetricProvenance {
+        switch self {
+        case .ollama, .lmStudio: .backendReported
+        case .browser, .codex, .claudeCode, .workloads: .estimated
+        case .processList, .coreUsage, .gpu, .systemHealth: .macOSSampled
+        }
+    }
+
+    public static func provenance(forRawValue value: String) -> MetricProvenance {
+        Self(rawValue: value)?.provenance ?? .estimated
+    }
+}
+
+public extension WorkloadActivity.Kind {
+    var provenance: MetricProvenance {
+        switch self {
+        case .ollama, .lmStudio: .backendReported
+        default: .estimated
+        }
+    }
+}
+
 public struct SamplingDiagnostic: Equatable, Sendable {
     public let source: SamplingSource
     public let message: String

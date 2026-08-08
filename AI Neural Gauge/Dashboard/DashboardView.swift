@@ -102,13 +102,15 @@ struct DashboardView: View {
                     title: "Leading AI application",
                     value: leadingApplication,
                     detail: leadingApplicationDetail,
-                    symbol: "app.badge.fill"
+                    symbol: "app.badge.fill",
+                    provenance: .estimated
                 )
                 attributionPanel(
                     title: "Active workload",
                     value: snapshot.activities.first?.nameDisplay ?? (snapshot.isAvailable ? "No active workload detected" : "Unavailable"),
                     detail: snapshot.activities.first.map { $0.detailDisplay(now: snapshot.timestamp) },
-                    symbol: snapshot.activities.first?.route == .local ? "desktopcomputer" : "cloud"
+                    symbol: snapshot.activities.first?.route == .local ? "desktopcomputer" : "cloud",
+                    provenance: activeWorkloadProvenance
                 )
             }
         }
@@ -118,8 +120,20 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: 12) {
             DashboardSectionHeading(title: "Resource pulse", detail: "Timestamp-based session history")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 12)], spacing: 12) {
-                TrendChartView(title: "AI CPU", metric: .cpu, samples: snapshot.history, tint: .blue)
-                TrendChartView(title: "AI memory (GB)", metric: .memory, samples: snapshot.history, tint: .purple)
+                TrendChartView(
+                    title: "AI CPU",
+                    metric: .cpu,
+                    samples: snapshot.history,
+                    tint: .blue,
+                    provenance: .macOSSampled
+                )
+                TrendChartView(
+                    title: "AI memory (GB)",
+                    metric: .memory,
+                    samples: snapshot.history,
+                    tint: .purple,
+                    provenance: .macOSSampled
+                )
             }
         }
     }
@@ -196,11 +210,20 @@ struct DashboardView: View {
         .instrumentPanel()
     }
 
-    private func attributionPanel(title: String, value: String, detail: String?, symbol: String) -> some View {
+    private func attributionPanel(
+        title: String,
+        value: String,
+        detail: String?,
+        symbol: String,
+        provenance: MetricProvenance
+    ) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            Label(title, systemImage: symbol)
-                .font(.callout)
-                .foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Label(title, systemImage: symbol)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                ProvenanceBadge(provenance: provenance)
+            }
             Text(value)
                 .font(.system(.title3, design: .rounded, weight: .semibold))
                 .lineLimit(2)
@@ -214,6 +237,11 @@ struct DashboardView: View {
         .frame(maxWidth: .infinity, minHeight: 80, alignment: .topLeading)
         .instrumentPanel()
         .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title), \(value), \(provenance.accessibilityDescription)\(detail.map { ", \($0)" } ?? "")")
+    }
+
+    private var activeWorkloadProvenance: MetricProvenance {
+        snapshot.activities.first?.kind.provenance ?? .estimated
     }
 
     private var processSampleDetail: String {
