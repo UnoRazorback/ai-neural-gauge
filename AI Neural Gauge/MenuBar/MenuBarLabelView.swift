@@ -21,11 +21,13 @@ struct MenuBarLabelView: View {
                 .scaledToFit()
                 .frame(width: 18, height: 18)
                 .foregroundStyle(statusColor)
-            Text(title)
-                .monospacedDigit()
+            if !title.isEmpty {
+                Text(title)
+                    .monospacedDigit()
+            }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("AI Neural Gauge, status \(statusAccessibilityLabel), \(title)")
+        .accessibilityLabel(accessibilityDescription)
         .task {
             guard !handledUITestLaunch,
                   ProcessInfo.processInfo.arguments.contains("--ui-test-open-dashboard")
@@ -38,22 +40,42 @@ struct MenuBarLabelView: View {
     private var title: String {
         let snapshot = monitoringService.latestSnapshot
         return GaugeFormatter.menuBarTitle(
-            state: model.presentationState,
+            mode: settings.menuBarDisplayMode,
             metric: settings.menuBarMetric,
             aiCPUPercent: snapshot.processMetricAvailability.hasDisplayableMetrics ? snapshot.aiCPUPercent : nil,
             aiMemoryBytes: snapshot.processMetricAvailability.hasDisplayableMetrics ? snapshot.aiMemoryBytes : nil,
-            processMetricAvailability: snapshot.processMetricAvailability
+            processMetricAvailability: snapshot.processMetricAvailability,
+            isPaused: monitoringService.isPaused
         )
     }
 
-    private var statusAccessibilityLabel: String {
-        switch model.presentationState {
-        case .unavailable: "unavailable"
-        case .normal: "normal"
-        case .elevated: "elevated"
-        case .heavy: "heavy"
-        case .paused: "paused"
+    private var accessibilityDescription: String {
+        let snapshot = monitoringService.latestSnapshot
+        let age = snapshot.processMetricsSampledAt.map {
+            max(0, snapshot.timestamp.timeIntervalSince($0))
         }
+        let selectedValue = GaugeFormatter.menuBarTitle(
+            mode: .compact,
+            metric: settings.menuBarMetric,
+            aiCPUPercent: snapshot.processMetricAvailability.hasDisplayableMetrics ? snapshot.aiCPUPercent : nil,
+            aiMemoryBytes: snapshot.processMetricAvailability.hasDisplayableMetrics ? snapshot.aiMemoryBytes : nil,
+            processMetricAvailability: snapshot.processMetricAvailability,
+            isPaused: monitoringService.isPaused
+        )
+        let freshness: String
+        switch snapshot.processMetricAvailability {
+        case .available: freshness = "fresh"
+        case .stale: freshness = "stale"
+        case .unavailable: freshness = "unavailable"
+        }
+        let pauseState = monitoringService.isPaused ? "monitoring paused" : "monitoring active"
+        let baseDescription = GaugeFormatter.menuBarAccessibilityDescription(
+            title: title,
+            stateTitle: model.presentationState.displayTitle,
+            metricAgeSeconds: age,
+            provenance: .macOSSampled
+        )
+        return "\(baseDescription), menu-bar mode \(settings.menuBarDisplayMode.title), process metrics \(freshness), \(pauseState), selected value \(selectedValue)"
     }
 
     private var statusColor: Color {

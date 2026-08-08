@@ -14,9 +14,17 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("General") {
-                Picker("Menu-bar metric", selection: menuBarMetric) {
-                    ForEach(MenuBarMetric.allCases, id: \.self) { metric in
-                        Text(metric.title).tag(metric)
+                Picker("Menu-bar detail", selection: menuBarDisplayMode) {
+                    ForEach(MenuBarDisplayMode.allCases, id: \.self) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+
+                if settings.menuBarDisplayMode == .compact {
+                    Picker("Compact metric", selection: menuBarMetric) {
+                        ForEach(MenuBarMetric.allCases, id: \.self) { metric in
+                            Text(metric.title).tag(metric)
+                        }
                     }
                 }
 
@@ -86,6 +94,7 @@ struct SettingsView: View {
         .accessibilityIdentifier("settings.general")
     }
 
+    private var menuBarDisplayMode: Binding<MenuBarDisplayMode> { binding(\.menuBarDisplayMode) }
     private var menuBarMetric: Binding<MenuBarMetric> { binding(\.menuBarMetric) }
     private var acRefreshSeconds: Binding<Int> { binding(\.acRefreshSeconds) }
     private var batteryRefreshSeconds: Binding<Int> { binding(\.batteryRefreshSeconds) }

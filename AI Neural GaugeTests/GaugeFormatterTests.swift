@@ -43,89 +43,46 @@ final class GaugeFormatterTests: XCTestCase {
         XCTAssertEqual(WorkloadActivity.Kind.chatGPTWeb.provenance, .estimated)
     }
 
-    func testUnavailableMetricUsesDashes() {
-        XCTAssertEqual(
-            GaugeFormatter.menuBarTitle(
-                state: .unavailable,
-                metric: .aiMemory,
-                aiCPUPercent: nil,
-                aiMemoryBytes: nil
-            ),
-            "AI --"
-        )
+    func testMinimalModeUsesNoText() {
+        XCTAssertEqual(GaugeFormatter.menuBarTitle(mode: .minimal, metric: .aiMemory,
+            aiCPUPercent: 18, aiMemoryBytes: 3_200_000_000,
+            processMetricAvailability: .available, isPaused: false), "")
     }
 
-    func testPausedStateOverridesConfiguredMetric() {
-        XCTAssertEqual(
-            GaugeFormatter.menuBarTitle(
-                state: .paused,
-                metric: .aiCPU,
-                aiCPUPercent: 7.4,
-                aiMemoryBytes: 1_200_000_000
-            ),
-            "AI Paused"
-        )
+    func testCompactMemoryIsTheApprovedDefaultPresentation() {
+        XCTAssertEqual(GaugeFormatter.menuBarTitle(mode: .compact, metric: .aiMemory,
+            aiCPUPercent: 18, aiMemoryBytes: 3_200_000_000,
+            processMetricAvailability: .available, isPaused: false), "3.2 GB")
     }
 
-    func testUnavailableProcessMetricOverridesOtherwiseNormalState() {
-        XCTAssertEqual(
-            GaugeFormatter.menuBarTitle(
-                state: .normal(""),
-                metric: .aiCPU,
-                aiCPUPercent: 0,
-                aiMemoryBytes: 0,
-                processMetricAvailability: .unavailable(message: "ps exited 1")
-            ),
-            "AI --"
-        )
+    func testDiagnosticShowsBothMetrics() {
+        XCTAssertEqual(GaugeFormatter.menuBarTitle(mode: .diagnostic, metric: .aiMemory,
+            aiCPUPercent: 18, aiMemoryBytes: 3_200_000_000,
+            processMetricAvailability: .available, isPaused: false), "18% · 3.2 GB")
     }
 
-    func testStaleProcessMetricIsCalledOutInsteadOfShowingCurrentValue() {
-        XCTAssertEqual(
-            GaugeFormatter.menuBarTitle(
-                state: .normal(""),
-                metric: .aiMemory,
-                aiCPUPercent: 12,
-                aiMemoryBytes: 500_000_000,
-                processMetricAvailability: .stale(message: "ps timed out")
-            ),
-            "AI Stale"
-        )
+    func testStaleAndUnavailableAreExplicit() {
+        XCTAssertEqual(GaugeFormatter.menuBarTitle(mode: .compact, metric: .aiMemory,
+            aiCPUPercent: 18, aiMemoryBytes: 3_200_000_000,
+            processMetricAvailability: .stale(message: "timeout"), isPaused: false), "3.2 GB stale")
+        XCTAssertEqual(GaugeFormatter.menuBarTitle(mode: .diagnostic, metric: .aiMemory,
+            aiCPUPercent: nil, aiMemoryBytes: nil,
+            processMetricAvailability: .unavailable(message: "ps failed"), isPaused: false), "--")
     }
 
-    func testStateOnlyNamesCurrentHealth() {
-        XCTAssertEqual(
-            GaugeFormatter.menuBarTitle(
-                state: .elevated("Memory pressure is elevated."),
-                metric: .state,
-                aiCPUPercent: 7.4,
-                aiMemoryBytes: 1_200_000_000
-            ),
-            "AI Elevated"
-        )
+    func testPausedModeKeepsValueButCallsOutPause() {
+        XCTAssertEqual(GaugeFormatter.menuBarTitle(mode: .compact, metric: .aiMemory,
+            aiCPUPercent: 18, aiMemoryBytes: 3_200_000_000,
+            processMetricAvailability: .available, isPaused: true), "3.2 GB paused")
     }
 
-    func testMenuBarCPUUsesWholeMacPercentage() {
+    func testAccessibilityIncludesStaleAgeAndProvenance() {
         XCTAssertEqual(
-            GaugeFormatter.menuBarTitle(
-                state: .normal(""),
-                metric: .aiCPU,
-                aiCPUPercent: 7.4,
-                aiMemoryBytes: 0
+            GaugeFormatter.menuBarAccessibilityDescription(
+                title: "3.2 GB stale", stateTitle: "Normal",
+                metricAgeSeconds: 28, provenance: .macOSSampled
             ),
-            "AI 7%"
-        )
-    }
-
-    func testMenuBarMemoryUsesCompactDecimalUnits() {
-        XCTAssertEqual(
-            GaugeFormatter.menuBarTitle(
-                state: .normal(""),
-                metric: .aiMemory,
-                aiCPUPercent: 0,
-                aiMemoryBytes: 1_200_000_000
-            ),
-            "AI 1.2 GB"
+            "AI Neural Gauge, Normal, 3.2 GB stale, last sampled 28 seconds ago, Sampled locally from macOS"
         )
     }
 

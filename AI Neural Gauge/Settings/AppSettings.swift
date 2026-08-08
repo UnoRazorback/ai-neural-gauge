@@ -9,21 +9,34 @@ protocol AppSettingsStore: AnyObject {
 extension UserDefaults: AppSettingsStore {}
 
 public enum MenuBarMetric: String, CaseIterable, Equatable, Sendable {
-    case state
     case aiCPU
     case aiMemory
 
     var title: String {
         switch self {
-        case .state: "State only"
         case .aiCPU: "AI CPU"
         case .aiMemory: "AI memory"
         }
     }
 }
 
+public enum MenuBarDisplayMode: String, CaseIterable, Equatable, Sendable {
+    case minimal
+    case compact
+    case diagnostic
+
+    var title: String {
+        switch self {
+        case .minimal: "Minimal"
+        case .compact: "Compact"
+        case .diagnostic: "Diagnostic"
+        }
+    }
+}
+
 @MainActor
 final class AppSettings: ObservableObject {
+    @Published var menuBarDisplayMode: MenuBarDisplayMode { didSet { persist(menuBarDisplayMode.rawValue, key: Keys.menuBarDisplayMode) } }
     @Published var menuBarMetric: MenuBarMetric { didSet { persist(menuBarMetric.rawValue, key: Keys.menuBarMetric) } }
     @Published var acRefreshSeconds: Int { didSet { persist(acRefreshSeconds, key: Keys.acRefreshSeconds) } }
     @Published var batteryRefreshSeconds: Int { didSet { persist(batteryRefreshSeconds, key: Keys.batteryRefreshSeconds) } }
@@ -63,6 +76,7 @@ final class AppSettings: ObservableObject {
 
     init(store: any AppSettingsStore = UserDefaults.standard) {
         self.store = store
+        menuBarDisplayMode = Self.menuBarDisplayMode(from: store.object(forKey: Keys.menuBarDisplayMode))
         menuBarMetric = Self.menuBarMetric(from: store.object(forKey: Keys.menuBarMetric))
         acRefreshSeconds = Self.interval(
             from: store.object(forKey: Keys.acRefreshSeconds),
@@ -87,8 +101,14 @@ final class AppSettings: ObservableObject {
     }
 
     private static func menuBarMetric(from value: Any?) -> MenuBarMetric {
-        guard let rawValue = value as? String, let metric = MenuBarMetric(rawValue: rawValue) else { return .state }
+        guard let rawValue = value as? String else { return .aiMemory }
+        guard rawValue != "state", let metric = MenuBarMetric(rawValue: rawValue) else { return .aiMemory }
         return metric
+    }
+
+    private static func menuBarDisplayMode(from value: Any?) -> MenuBarDisplayMode {
+        guard let rawValue = value as? String, let mode = MenuBarDisplayMode(rawValue: rawValue) else { return .compact }
+        return mode
     }
 
     private static func interval(from value: Any?, allowed: Set<Int>, defaultValue: Int) -> Int {
@@ -116,6 +136,7 @@ final class AppSettings: ObservableObject {
     }
 
     private enum Keys {
+        static let menuBarDisplayMode = "menuBarDisplayMode"
         static let menuBarMetric = "menuBarMetric"
         static let acRefreshSeconds = "acRefreshSeconds"
         static let batteryRefreshSeconds = "batteryRefreshSeconds"

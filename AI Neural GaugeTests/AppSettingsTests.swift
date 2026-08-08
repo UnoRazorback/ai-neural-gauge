@@ -6,13 +6,37 @@ final class AppSettingsTests: XCTestCase {
     func testDocumentedDefaultsAreLoadedWhenStoreIsEmpty() {
         let settings = AppSettings(store: TestDefaults())
 
-        XCTAssertEqual(settings.menuBarMetric, .state)
+        XCTAssertEqual(settings.menuBarMetric, .aiMemory)
         XCTAssertEqual(settings.acRefreshSeconds, 5)
         XCTAssertEqual(settings.batteryRefreshSeconds, 15)
         XCTAssertTrue(settings.adaptOnBattery)
         XCTAssertTrue(settings.adaptForLowPowerMode)
         XCTAssertFalse(settings.notificationsEnabled)
         XCTAssertEqual(settings.alertThresholds.cooldownSeconds, 15 * 60)
+    }
+
+    func testMenuBarDefaultsToCompactMemory() {
+        let settings = AppSettings(store: TestDefaults())
+
+        XCTAssertEqual(settings.menuBarDisplayMode, .compact)
+        XCTAssertEqual(settings.menuBarMetric, .aiMemory)
+    }
+
+    func testLegacyStateMetricMigratesToCompactMemoryWithoutResettingOtherSettings() {
+        let settings = AppSettings(store: TestDefaults([
+            "menuBarMetric": "state",
+            "batteryRefreshSeconds": 30
+        ]))
+
+        XCTAssertEqual(settings.menuBarDisplayMode, .compact)
+        XCTAssertEqual(settings.menuBarMetric, .aiMemory)
+        XCTAssertEqual(settings.batteryRefreshSeconds, 30)
+    }
+
+    func testInvalidDisplayModeFallsBackToCompact() {
+        let settings = AppSettings(store: TestDefaults(["menuBarDisplayMode": "wide-open"]))
+
+        XCTAssertEqual(settings.menuBarDisplayMode, .compact)
     }
 
     func testInvalidIntervalsFallBackToDefaults() {
