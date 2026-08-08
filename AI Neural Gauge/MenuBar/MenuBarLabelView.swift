@@ -74,7 +74,8 @@ struct MenuBarLabelView: View {
             metricAgeSeconds: age,
             provenance: .macOSSampled
         )
-        return "\(baseDescription), menu-bar mode \(settings.menuBarDisplayMode.title), process metrics \(freshness), \(pauseState), selected value \(selectedValue)"
+        let renderedText = title.isEmpty ? "none" : title
+        return "\(baseDescription), menu-bar mode \(settings.menuBarDisplayMode.title), process metrics \(freshness), \(pauseState), rendered text \(renderedText), selected value \(selectedValue)"
     }
 
     private var snapshot: DashboardSnapshot {

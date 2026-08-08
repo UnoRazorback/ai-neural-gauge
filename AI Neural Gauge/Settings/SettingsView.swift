@@ -19,6 +19,7 @@ struct SettingsView: View {
                         Text(mode.title).tag(mode)
                     }
                 }
+                .accessibilityIdentifier("settings.menuBarDisplayMode")
                 Text("Minimal shows the Neural Dial only. Compact adds one selected metric. Diagnostic shows AI CPU and AI memory together.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -29,6 +30,7 @@ struct SettingsView: View {
                             Text(metric.title).tag(metric)
                         }
                     }
+                    .accessibilityIdentifier("settings.compactMetric")
                 }
 
                 Toggle("Launch at login", isOn: launchAtLoginEnabled)

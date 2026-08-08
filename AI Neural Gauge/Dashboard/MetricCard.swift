@@ -53,6 +53,7 @@ struct MetricCard: View {
         .instrumentPanel()
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title), \(value), \(provenance.accessibilityDescription)\(detail.map { ", \($0)" } ?? "")")
+        .accessibilityIdentifier("dashboard.metric.\(title)")
     }
 }
 

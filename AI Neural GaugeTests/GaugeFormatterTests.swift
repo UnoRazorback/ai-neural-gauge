@@ -76,6 +76,49 @@ final class GaugeFormatterTests: XCTestCase {
             processMetricAvailability: .available, isPaused: true), "3.2 GB paused")
     }
 
+    func testMenuBarModeAcceptanceMatrixAcrossFreshStaleUnavailableAndPausedStates() {
+        let scenarios: [(
+            name: String,
+            mode: MenuBarDisplayMode,
+            metric: MenuBarMetric,
+            availability: ProcessMetricAvailability,
+            paused: Bool,
+            expected: String
+        )] = [
+            ("minimal fresh", .minimal, .aiMemory, .available, false, ""),
+            ("minimal stale", .minimal, .aiMemory, .stale(message: "fixture stale"), false, ""),
+            ("minimal unavailable", .minimal, .aiMemory, .unavailable(message: "fixture unavailable"), false, ""),
+            ("minimal paused", .minimal, .aiMemory, .available, true, ""),
+            ("compact CPU fresh", .compact, .aiCPU, .available, false, "18%"),
+            ("compact CPU stale", .compact, .aiCPU, .stale(message: "fixture stale"), false, "18% stale"),
+            ("compact CPU unavailable", .compact, .aiCPU, .unavailable(message: "fixture unavailable"), false, "--"),
+            ("compact CPU paused", .compact, .aiCPU, .available, true, "18% paused"),
+            ("compact memory fresh", .compact, .aiMemory, .available, false, "3.2 GB"),
+            ("compact memory stale", .compact, .aiMemory, .stale(message: "fixture stale"), false, "3.2 GB stale"),
+            ("compact memory unavailable", .compact, .aiMemory, .unavailable(message: "fixture unavailable"), false, "--"),
+            ("compact memory paused", .compact, .aiMemory, .available, true, "3.2 GB paused"),
+            ("diagnostic fresh", .diagnostic, .aiMemory, .available, false, "18% · 3.2 GB"),
+            ("diagnostic stale", .diagnostic, .aiMemory, .stale(message: "fixture stale"), false, "18% · 3.2 GB stale"),
+            ("diagnostic unavailable", .diagnostic, .aiMemory, .unavailable(message: "fixture unavailable"), false, "--"),
+            ("diagnostic paused", .diagnostic, .aiMemory, .available, true, "18% · 3.2 GB paused")
+        ]
+
+        for scenario in scenarios {
+            XCTAssertEqual(
+                GaugeFormatter.menuBarTitle(
+                    mode: scenario.mode,
+                    metric: scenario.metric,
+                    aiCPUPercent: 18,
+                    aiMemoryBytes: 3_200_000_000,
+                    processMetricAvailability: scenario.availability,
+                    isPaused: scenario.paused
+                ),
+                scenario.expected,
+                scenario.name
+            )
+        }
+    }
+
     func testAccessibilityIncludesStaleAgeAndProvenance() {
         XCTAssertEqual(
             GaugeFormatter.menuBarAccessibilityDescription(

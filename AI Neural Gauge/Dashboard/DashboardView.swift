@@ -167,6 +167,7 @@ struct DashboardView: View {
                     .instrumentPanel()
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel(backendState.accessibilityDescription(now: snapshot.timestamp))
+                    .accessibilityIdentifier("dashboard.backend.\(backendState.backend.rawValue)")
                 }
             }
         }

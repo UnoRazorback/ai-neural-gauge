@@ -120,6 +120,7 @@ struct SettingsActionButton: View {
             }
             .buttonStyle(.plain)
             .keyboardShortcut(",", modifiers: .command)
+            .accessibilityIdentifier("menu.settings")
         }
     }
 }
@@ -140,5 +141,6 @@ private struct ModernSettingsActionButton: View {
         }
         .buttonStyle(.plain)
         .keyboardShortcut(",", modifiers: .command)
+        .accessibilityIdentifier("menu.settings")
     }
 }

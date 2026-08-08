@@ -23,7 +23,9 @@ final class AlertEvaluatorTests: XCTestCase {
             state: &state
         )
 
+        XCTAssertEqual(alert?.kind, .aiMemory)
         XCTAssertEqual(alert?.severity, .warning)
+        XCTAssertEqual(alert?.title, "Sustained AI memory use")
         XCTAssertEqual(alert?.condition, "AI memory remained above 4.0 GB for 1 minute.")
         XCTAssertEqual(
             alert?.suggestedAction,
@@ -52,6 +54,13 @@ final class AlertEvaluatorTests: XCTestCase {
 
         let alert = AlertEvaluator.evaluate(snapshot: highCPU, now: start.addingTimeInterval(60), thresholds: thresholds, state: &state)
         XCTAssertEqual(alert?.kind, .aiCPU)
+        XCTAssertEqual(alert?.severity, .warning)
+        XCTAssertEqual(alert?.title, "Sustained AI CPU use")
+        XCTAssertEqual(alert?.condition, "AI CPU remained above 80% for 1 minute.")
+        XCTAssertEqual(
+            alert?.suggestedAction,
+            "Pause or reduce an AI workload if the Mac feels less responsive or battery drain is unexpected."
+        )
         XCTAssertTrue(alert?.correlationNote?.contains("Ollama") == true)
 
         XCTAssertNil(AlertEvaluator.evaluate(snapshot: highCPU, now: start.addingTimeInterval(61), thresholds: thresholds, state: &state))
@@ -85,6 +94,12 @@ final class AlertEvaluatorTests: XCTestCase {
 
         XCTAssertEqual(alert?.kind, .criticalMemoryPressure)
         XCTAssertEqual(alert?.severity, .critical)
+        XCTAssertEqual(alert?.title, "Critical memory pressure")
+        XCTAssertEqual(alert?.condition, "macOS reported critical memory pressure.")
+        XCTAssertEqual(
+            alert?.suggestedAction,
+            "Close an unused model or memory-heavy app to reduce pressure and avoid further slowdown."
+        )
         XCTAssertNil(alert?.correlationNote)
         XCTAssertFalse(alert?.notificationBody.contains("correlation") == true)
     }
@@ -103,9 +118,16 @@ final class AlertEvaluatorTests: XCTestCase {
         )
 
         XCTAssertEqual(alert?.kind, .seriousThermal)
+        XCTAssertEqual(alert?.severity, .warning)
+        XCTAssertEqual(alert?.title, "Serious thermal condition")
+        XCTAssertEqual(alert?.condition, "macOS reported a serious thermal state.")
         XCTAssertEqual(
             alert?.correlationNote,
             "Ollama was the leading detected AI application during this condition. This correlation does not establish cause."
+        )
+        XCTAssertEqual(
+            alert?.suggestedAction,
+            "Pause sustained workloads and let the Mac cool on a well-ventilated surface."
         )
     }
 

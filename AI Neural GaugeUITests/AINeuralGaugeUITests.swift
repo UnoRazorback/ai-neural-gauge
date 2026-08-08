@@ -70,6 +70,129 @@ final class AINeuralGaugeUITests: XCTestCase {
         XCTAssertTrue(diagnosticStatusItem.title.contains("18% · 3.2 GB"))
     }
 
+    func testSettingsWireMinimalAndCompactCPUAndMemoryChoices() async {
+        await Self.assertSettingsWireMinimalAndCompactCPUAndMemoryChoices()
+    }
+
+    @MainActor
+    private static func assertSettingsWireMinimalAndCompactCPUAndMemoryChoices() {
+        let app = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        app.launchArguments += ["--ui-test-menu-fixture"]
+        app.launch()
+
+        let statusItem = app.menuBars.statusItems["menu.statusItem"]
+        XCTAssertTrue(statusItem.waitForExistence(timeout: 5))
+        statusItem.click()
+
+        let settingsButton = app.buttons["menu.settings"]
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 5))
+        settingsButton.click()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)
+                .matching(identifier: "settings.general")
+                .firstMatch
+                .waitForExistence(timeout: 10)
+        )
+
+        let detailPicker = app.popUpButtons["settings.menuBarDisplayMode"]
+        XCTAssertTrue(detailPicker.waitForExistence(timeout: 5))
+        detailPicker.click()
+        app.menuItems["Minimal"].click()
+        XCTAssertTrue(statusItem.title.contains("menu-bar mode Minimal"))
+        XCTAssertTrue(statusItem.title.contains("rendered text none"))
+
+        detailPicker.click()
+        app.menuItems["Compact"].click()
+        let metricPicker = app.popUpButtons["settings.compactMetric"]
+        XCTAssertTrue(metricPicker.waitForExistence(timeout: 5))
+
+        metricPicker.click()
+        app.menuItems["AI CPU"].click()
+        XCTAssertTrue(statusItem.title.contains("menu-bar mode Compact"))
+        XCTAssertTrue(statusItem.title.contains("selected value 18%"))
+
+        metricPicker.click()
+        app.menuItems["AI memory"].click()
+        XCTAssertTrue(statusItem.title.contains("selected value 3.2 GB"))
+    }
+
+    func testDashboardExposesAccessibleProvenanceAndBackendState() async {
+        await Self.assertDashboardExposesAccessibleProvenanceAndBackendState()
+    }
+
+    @MainActor
+    private static func assertDashboardExposesAccessibleProvenanceAndBackendState() {
+        let app = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        app.launchArguments += [
+            "--ui-test-dashboard-fixture",
+            "--ui-test-open-dashboard"
+        ]
+        app.launch()
+
+        let provenance = app.descendants(matching: .any)
+            .matching(identifier: "dashboard.metric.AI CPU")
+            .firstMatch
+        XCTAssertTrue(provenance.waitForExistence(timeout: 10))
+        XCTAssertTrue(provenance.label.contains("Sampled locally from macOS"))
+
+        let backend = app.descendants(matching: .any)
+            .matching(identifier: "dashboard.backend.Ollama")
+            .firstMatch
+        XCTAssertTrue(backend.waitForExistence(timeout: 10))
+        XCTAssertTrue(backend.label.contains("Loaded"))
+        XCTAssertTrue(backend.label.contains("Reported by the local AI backend"))
+    }
+
+    func testAdjustSettingsAndMuteActionsAreWired() async {
+        await Self.assertAdjustSettingsAndMuteActionsAreWired()
+    }
+
+    @MainActor
+    private static func assertAdjustSettingsAndMuteActionsAreWired() {
+        let adjustApp = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        adjustApp.launchArguments += ["--ui-test-alert-fixture"]
+        adjustApp.launch()
+
+        let adjustStatusItem = adjustApp.menuBars.statusItems["menu.statusItem"]
+        XCTAssertTrue(adjustStatusItem.waitForExistence(timeout: 5))
+        adjustStatusItem.click()
+        let adjustButton = adjustApp.buttons["alert.adjustSettings"]
+        XCTAssertTrue(adjustButton.waitForExistence(timeout: 5))
+        adjustButton.click()
+        XCTAssertTrue(
+            adjustApp.descendants(matching: .any)
+                .matching(identifier: "settings.general")
+                .firstMatch
+                .waitForExistence(timeout: 10)
+        )
+        adjustApp.terminate()
+
+        let muteApp = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        muteApp.launchArguments += ["--ui-test-alert-fixture"]
+        muteApp.launch()
+
+        let muteStatusItem = muteApp.menuBars.statusItems["menu.statusItem"]
+        XCTAssertTrue(muteStatusItem.waitForExistence(timeout: 5))
+        muteStatusItem.click()
+        let muteButton = muteApp.buttons["alert.muteOneHour"]
+        XCTAssertTrue(muteButton.waitForExistence(timeout: 5))
+        muteButton.click()
+        XCTAssertFalse(muteButton.waitForExistence(timeout: 1))
+
+        if !muteApp.buttons["menu.settings"].exists {
+            muteStatusItem.click()
+        }
+        let settingsButton = muteApp.buttons["menu.settings"]
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 5))
+        settingsButton.click()
+        let suppressions = muteApp.descendants(matching: .any)
+            .matching(identifier: "settings.alertSuppressions")
+            .firstMatch
+        XCTAssertTrue(suppressions.waitForExistence(timeout: 10))
+        XCTAssertTrue(muteApp.staticTexts["Memory pressure"].waitForExistence(timeout: 5))
+    }
+
     @MainActor
     private static func makeApplication(settingsSuiteName: String) -> XCUIApplication {
         let app = XCUIApplication()
