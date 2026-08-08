@@ -2,6 +2,25 @@ import XCTest
 @testable import AI_Neural_Gauge
 
 final class GaugeFormatterTests: XCTestCase {
+    func testDiagnosticMetricsExposeTruthfulProvenance() {
+        XCTAssertEqual(DiagnosticMetric.aiCPU.provenance, .macOSSampled)
+        XCTAssertEqual(DiagnosticMetric.memoryPressure.provenance, .macOSSampled)
+        XCTAssertEqual(DiagnosticMetric.ollamaModel.provenance, .backendReported)
+        XCTAssertEqual(DiagnosticMetric.processClassification.provenance, .estimated)
+    }
+
+    func testProvenanceHasConciseAndAccessibleDescriptions() {
+        XCTAssertEqual(MetricProvenance.backendReported.title, "Backend reported")
+        XCTAssertEqual(
+            MetricProvenance.macOSSampled.helpText,
+            "Sampled locally from macOS APIs or system tools."
+        )
+        XCTAssertEqual(
+            MetricProvenance.estimated.accessibilityDescription,
+            "Estimated from local evidence; not directly reported"
+        )
+    }
+
     func testUnavailableMetricUsesDashes() {
         XCTAssertEqual(
             GaugeFormatter.menuBarTitle(

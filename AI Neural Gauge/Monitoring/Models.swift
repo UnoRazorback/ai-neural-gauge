@@ -76,6 +76,50 @@ public enum SamplingSource: String, Equatable, Sendable {
     case workloads
 }
 
+public enum MetricProvenance: String, Equatable, Sendable {
+    case macOSSampled
+    case backendReported
+    case estimated
+
+    public var title: String {
+        switch self {
+        case .macOSSampled: "macOS sampled"
+        case .backendReported: "Backend reported"
+        case .estimated: "Estimated"
+        }
+    }
+
+    public var accessibilityDescription: String {
+        switch self {
+        case .macOSSampled: "Sampled locally from macOS"
+        case .backendReported: "Reported by the local AI backend"
+        case .estimated: "Estimated from local evidence; not directly reported"
+        }
+    }
+
+    public var helpText: String {
+        switch self {
+        case .macOSSampled: "Sampled locally from macOS APIs or system tools."
+        case .backendReported: "Reported by a supported loopback AI backend."
+        case .estimated: "Inferred from local evidence and not directly reported."
+        }
+    }
+}
+
+public enum DiagnosticMetric: String, CaseIterable, Sendable {
+    case aiCPU, aiMemory, systemCPU, memoryPressure, swap, power, lowPowerMode
+    case thermal, perCoreCPU, gpu, processClassification, browserClassification
+    case codexSession, claudeSession, ollamaModel, lmStudioModel
+
+    public var provenance: MetricProvenance {
+        switch self {
+        case .ollamaModel, .lmStudioModel: .backendReported
+        case .processClassification, .browserClassification, .codexSession, .claudeSession: .estimated
+        default: .macOSSampled
+        }
+    }
+}
+
 public struct SamplingDiagnostic: Equatable, Sendable {
     public let source: SamplingSource
     public let message: String

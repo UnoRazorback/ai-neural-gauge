@@ -55,35 +55,40 @@ struct DashboardView: View {
                     value: processMetricValue(GaugeFormatter.percent(snapshot.aiCPUPercent)),
                     detail: processMetricDetail("of the whole Mac"),
                     systemImage: "cpu",
-                    tint: .blue
+                    tint: .blue,
+                    provenance: .macOSSampled
                 )
                 MetricCard(
                     "AI memory",
                     value: processMetricValue(GaugeFormatter.memory(snapshot.aiMemoryBytes)),
                     detail: processMetricDetail("\(snapshot.summary.processCount) classified processes"),
                     systemImage: "memorychip",
-                    tint: .purple
+                    tint: .purple,
+                    provenance: .macOSSampled
                 )
                 MetricCard(
                     "Memory pressure",
                     value: memoryPressureTitle,
                     detail: memoryDetail,
                     systemImage: "gauge.with.dots.needle.33percent",
-                    tint: memoryPressureTint
+                    tint: memoryPressureTint,
+                    provenance: .macOSSampled
                 )
                 MetricCard(
                     "Power",
                     value: powerTitle,
                     detail: snapshot.health.isLowPowerModeEnabled ? "Low Power Mode enabled" : nil,
                     systemImage: snapshot.health.powerSource == .battery ? "battery.75percent" : "powerplug",
-                    tint: snapshot.health.powerSource == .battery ? .orange : .green
+                    tint: snapshot.health.powerSource == .battery ? .orange : .green,
+                    provenance: .macOSSampled
                 )
                 MetricCard(
                     "Thermal",
                     value: snapshot.isAvailable ? snapshot.health.thermalState.displayTitle : "--",
                     detail: thermalDetail,
                     systemImage: "thermometer.medium",
-                    tint: thermalTint
+                    tint: thermalTint,
+                    provenance: .macOSSampled
                 )
             }
         }
@@ -124,8 +129,11 @@ struct DashboardView: View {
             DashboardSectionHeading(title: "Hardware detail")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12)], spacing: 12) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Label("CPU cores", systemImage: "cpu")
-                        .font(.headline)
+                    HStack {
+                        Label("CPU cores", systemImage: "cpu")
+                            .font(.headline)
+                        ProvenanceBadge(provenance: .macOSSampled)
+                    }
                     Text("AI process CPU sum: \(processMetricValue(GaugeFormatter.percent(snapshot.aiSummedCPUPercent)))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -159,8 +167,11 @@ struct DashboardView: View {
 
     private var gpuPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("GPU telemetry", systemImage: "square.stack.3d.up")
-                .font(.headline)
+            HStack {
+                Label("GPU telemetry", systemImage: "square.stack.3d.up")
+                    .font(.headline)
+                ProvenanceBadge(provenance: .macOSSampled)
+            }
             if snapshot.gpuTelemetry.status == .available {
                 Text(GaugeFormatter.percent(snapshot.gpuTelemetry.deviceUtilizationPercent))
                     .font(.system(.title2, design: .monospaced, weight: .semibold))
