@@ -1,3 +1,4 @@
+import Network
 import XCTest
 @testable import AI_Neural_Gauge
 
@@ -183,8 +184,175 @@ final class WorkloadActivityTests: XCTestCase {
         XCTAssertEqual(state.displayText(now: timestamp.addingTimeInterval(119)), "Idle · 1m ago")
         XCTAssertEqual(state.displayText(now: timestamp.addingTimeInterval(7_199)), "Idle · 1h ago")
     }
+
+    func testLoopbackTransportRejectsRedirectWithoutContactingTarget() throws {
+        let target = try LoopbackHTTPTestServer(
+            response: .ok(Data(#"{"models":[{"name":"redirected"}]}"#.utf8))
+        )
+        let redirect = try LoopbackHTTPTestServer(
+            response: .redirect(to: target.url)
+        )
+        let transport = LoopbackHTTPTransport(deadline: 1, maximumResponseBytes: 1_024)
+
+        let response = transport.load(url: redirect.url)
+
+        guard case let .response(statusCode, _) = response else {
+            return XCTFail("Expected the original redirect response, received \(response)")
+        }
+        XCTAssertEqual(statusCode, 302)
+        XCTAssertEqual(target.requestCount, 0, "A loopback redirect must never be followed.")
+    }
+
+    func testLoopbackTransportCancelsSlowRequestAtDeadline() throws {
+        let server = try LoopbackHTTPTestServer(response: .waitForClientCancellation)
+        let transport = LoopbackHTTPTransport(deadline: 0.1, maximumResponseBytes: 1_024)
+        let startedAt = Date()
+
+        let response = transport.load(url: server.url)
+
+        XCTAssertEqual(response, .timedOut)
+        XCTAssertLessThan(Date().timeIntervalSince(startedAt), 0.75)
+        XCTAssertTrue(
+            server.waitForClientCancellation(timeout: 1),
+            "The transport must cancel the URLSession task when its synchronous deadline expires."
+        )
+    }
+
+    func testLoopbackTransportRejectsResponseLargerThanConfiguredLimit() throws {
+        let server = try LoopbackHTTPTestServer(
+            response: .ok(Data(repeating: 0x61, count: 1_025))
+        )
+        let transport = LoopbackHTTPTransport(deadline: 1, maximumResponseBytes: 1_024)
+
+        XCTAssertEqual(transport.load(url: server.url), .responseTooLarge)
+    }
 }
 
 private extension Date {
     static let fixture = Date(timeIntervalSince1970: 1_700_000_000)
+}
+
+private final class LoopbackHTTPTestServer: @unchecked Sendable {
+    enum Response: Sendable {
+        case ok(Data)
+        case redirect(to: URL)
+        case waitForClientCancellation
+    }
+
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "LoopbackHTTPTestServer")
+    private let ready = DispatchSemaphore(value: 0)
+    private let clientCancelled = DispatchSemaphore(value: 0)
+    private let lock = NSLock()
+    private let response: Response
+    private var storedRequestCount = 0
+
+    var url: URL {
+        URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/test")!
+    }
+
+    init(response: Response) throws {
+        self.response = response
+        listener = try NWListener(using: .tcp, on: .any)
+
+        listener.stateUpdateHandler = { [ready] state in
+            if case .ready = state {
+                ready.signal()
+            }
+        }
+        listener.newConnectionHandler = { [weak self] connection in
+            self?.accept(connection)
+        }
+        listener.start(queue: queue)
+
+        guard ready.wait(timeout: .now() + 2) == .success,
+              listener.port != nil
+        else {
+            listener.cancel()
+            throw TestServerError.failedToStart
+        }
+    }
+
+    deinit {
+        listener.cancel()
+    }
+
+    var requestCount: Int {
+        lock.withLock { storedRequestCount }
+    }
+
+    func waitForClientCancellation(timeout: TimeInterval) -> Bool {
+        clientCancelled.wait(timeout: .now() + timeout) == .success
+    }
+
+    private func accept(_ connection: NWConnection) {
+        connection.start(queue: queue)
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1_024) { [weak self] data, _, _, error in
+            guard let self, data != nil, error == nil else {
+                connection.cancel()
+                return
+            }
+            lock.withLock { storedRequestCount += 1 }
+            respond(on: connection)
+        }
+    }
+
+    private func respond(on connection: NWConnection) {
+        switch response {
+        case let .ok(body):
+            send(
+                status: "200 OK",
+                headers: [:],
+                body: body,
+                on: connection
+            )
+        case let .redirect(url):
+            send(
+                status: "302 Found",
+                headers: ["Location": url.absoluteString],
+                body: Data(),
+                on: connection
+            )
+        case .waitForClientCancellation:
+            observeClientCancellation(on: connection)
+        }
+    }
+
+    private func send(
+        status: String,
+        headers: [String: String],
+        body: Data,
+        on connection: NWConnection
+    ) {
+        var headerLines = ["HTTP/1.1 \(status)", "Content-Length: \(body.count)", "Connection: close"]
+        headerLines.append(contentsOf: headers.map { "\($0.key): \($0.value)" })
+        let head = Data((headerLines.joined(separator: "\r\n") + "\r\n\r\n").utf8)
+        connection.send(content: head + body, completion: .contentProcessed { _ in
+            connection.cancel()
+        })
+    }
+
+    private func observeClientCancellation(on connection: NWConnection) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { [weak self] _, _, isComplete, error in
+            guard let self else { return }
+            if isComplete || error != nil {
+                clientCancelled.signal()
+                connection.cancel()
+            } else {
+                observeClientCancellation(on: connection)
+            }
+        }
+    }
+
+    private enum TestServerError: Error {
+        case failedToStart
+    }
+}
+
+private extension NSLock {
+    func withLock<Value>(_ body: () -> Value) -> Value {
+        lock()
+        defer { unlock() }
+        return body()
+    }
 }

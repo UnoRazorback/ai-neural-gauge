@@ -79,11 +79,12 @@ public enum LMStudioResponseParser {
     }
 }
 
-enum LoopbackResponse: Sendable {
+enum LoopbackResponse: Equatable, Sendable {
     case response(statusCode: Int, data: Data)
     case noResponse
     case transportFailure
     case timedOut
+    case responseTooLarge
 }
 
 public struct OllamaStatusClient: LocalModelSampling, Sendable {
@@ -202,52 +203,223 @@ private enum LocalModelResponseClassifier {
                 message: "Local endpoint timed out.",
                 sampledAt: sampledAt
             )
+        case .responseTooLarge:
+            return .failed(
+                backend: backend,
+                message: "Local endpoint response exceeded the safety limit.",
+                sampledAt: sampledAt
+            )
         }
     }
 }
 
 private enum LoopbackClient {
+    private static let transport = LoopbackHTTPTransport()
+
     static func load(url: URL) -> LoopbackResponse {
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 1
-        let box = LoopbackResponseBox()
-        let semaphore = DispatchSemaphore(value: 0)
-
-        URLSession.shared.dataTask(with: request) { data, response, error in
-            let result: LoopbackResponse
-            if let urlError = error as? URLError, urlError.code == .timedOut {
-                result = .timedOut
-            } else if error != nil {
-                result = .transportFailure
-            } else if let response = response as? HTTPURLResponse, let data {
-                result = .response(statusCode: response.statusCode, data: data)
-            } else {
-                result = .noResponse
-            }
-            box.set(result)
-            semaphore.signal()
-        }.resume()
-
-        guard semaphore.wait(timeout: .now() + 1.5) == .success else {
-            return .timedOut
-        }
-        return box.get()
+        transport.load(url: url)
     }
 }
 
-private final class LoopbackResponseBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var response: LoopbackResponse = .noResponse
+final class LoopbackHTTPTransport: @unchecked Sendable {
+    private let deadline: TimeInterval
+    private let maximumResponseBytes: Int
 
-    func set(_ response: LoopbackResponse) {
-        lock.lock()
-        self.response = response
-        lock.unlock()
+    init(deadline: TimeInterval = 1, maximumResponseBytes: Int = 1_048_576) {
+        precondition(deadline > 0)
+        precondition(maximumResponseBytes > 0)
+        self.deadline = deadline
+        self.maximumResponseBytes = maximumResponseBytes
     }
 
-    func get() -> LoopbackResponse {
+    func load(url: URL) -> LoopbackResponse {
+        guard Self.isNumericLoopbackHTTPURL(url) else {
+            return .transportFailure
+        }
+
+        let state = LoopbackRequestState(maximumResponseBytes: maximumResponseBytes)
+        let delegate = LoopbackSessionDelegate(state: state)
+        let delegateQueue = OperationQueue()
+        delegateQueue.name = "AI Neural Gauge loopback transport"
+        delegateQueue.maxConcurrentOperationCount = 1
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.httpMaximumConnectionsPerHost = 1
+        configuration.timeoutIntervalForRequest = deadline + 1
+        configuration.timeoutIntervalForResource = deadline + 1
+
+        let session = URLSession(
+            configuration: configuration,
+            delegate: delegate,
+            delegateQueue: delegateQueue
+        )
+        var request = URLRequest(
+            url: url,
+            cachePolicy: .reloadIgnoringLocalCacheData,
+            timeoutInterval: deadline + 1
+        )
+        request.httpShouldHandleCookies = false
+        let task = session.dataTask(with: request)
+        task.resume()
+
+        guard state.wait(timeout: deadline) else {
+            state.complete(.timedOut)
+            task.cancel()
+            session.invalidateAndCancel()
+            return .timedOut
+        }
+
+        let response = state.response
+        session.finishTasksAndInvalidate()
+        return response
+    }
+
+    private static func isNumericLoopbackHTTPURL(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "http",
+              url.user == nil,
+              url.password == nil,
+              url.port != nil,
+              let host = url.host?.lowercased()
+        else {
+            return false
+        }
+        return host == "127.0.0.1" || host == "::1"
+    }
+}
+
+private final class LoopbackSessionDelegate: NSObject, URLSessionDataDelegate, URLSessionTaskDelegate, @unchecked Sendable {
+    private let state: LoopbackRequestState
+
+    init(state: LoopbackRequestState) {
+        self.state = state
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        state.record(response)
+        completionHandler(nil)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        guard let response = response as? HTTPURLResponse else {
+            state.complete(.noResponse)
+            completionHandler(.cancel)
+            return
+        }
+        guard state.record(response) else {
+            completionHandler(.cancel)
+            return
+        }
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard state.append(data) else {
+            dataTask.cancel()
+            return
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        state.finish(error: error)
+    }
+}
+
+private final class LoopbackRequestState: @unchecked Sendable {
+    private let lock = NSLock()
+    private let completion = DispatchSemaphore(value: 0)
+    private let maximumResponseBytes: Int
+    private var statusCode: Int?
+    private var data = Data()
+    private var completedResponse: LoopbackResponse?
+
+    init(maximumResponseBytes: Int) {
+        self.maximumResponseBytes = maximumResponseBytes
+    }
+
+    var response: LoopbackResponse {
         lock.lock()
         defer { lock.unlock() }
-        return response
+        return completedResponse ?? .noResponse
+    }
+
+    func wait(timeout: TimeInterval) -> Bool {
+        completion.wait(timeout: .now() + timeout) == .success
+    }
+
+    @discardableResult
+    func record(_ response: HTTPURLResponse) -> Bool {
+        lock.lock()
+        guard completedResponse == nil else {
+            lock.unlock()
+            return false
+        }
+        statusCode = response.statusCode
+        let isTooLarge = response.expectedContentLength > Int64(maximumResponseBytes)
+        lock.unlock()
+
+        if isTooLarge {
+            complete(.responseTooLarge)
+            return false
+        }
+        return true
+    }
+
+    func append(_ receivedData: Data) -> Bool {
+        lock.lock()
+        guard completedResponse == nil else {
+            lock.unlock()
+            return false
+        }
+        guard receivedData.count <= maximumResponseBytes - data.count else {
+            lock.unlock()
+            complete(.responseTooLarge)
+            return false
+        }
+        data.append(receivedData)
+        lock.unlock()
+        return true
+    }
+
+    func finish(error: Error?) {
+        let response: LoopbackResponse
+        if let urlError = error as? URLError, urlError.code == .timedOut {
+            response = .timedOut
+        } else if error != nil {
+            response = .transportFailure
+        } else {
+            lock.lock()
+            let statusCode = self.statusCode
+            let data = self.data
+            lock.unlock()
+            response = statusCode.map { .response(statusCode: $0, data: data) } ?? .noResponse
+        }
+        complete(response)
+    }
+
+    func complete(_ response: LoopbackResponse) {
+        lock.lock()
+        guard completedResponse == nil else {
+            lock.unlock()
+            return
+        }
+        completedResponse = response
+        lock.unlock()
+        completion.signal()
     }
 }
