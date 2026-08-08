@@ -266,21 +266,14 @@ public actor WorkloadSourceSampler {
 
     private func retainingRecentBackendEvidence(in sample: LocalModelSample) -> LocalModelSample {
         LocalModelSample(
-            ollama: retainingRecentBackendEvidence(
-                in: sample.ollama,
-                now: sample.sampledAt
-            ),
-            lmStudio: retainingRecentBackendEvidence(
-                in: sample.lmStudio,
-                now: sample.sampledAt
-            ),
+            ollama: retainingRecentBackendEvidence(in: sample.ollama),
+            lmStudio: retainingRecentBackendEvidence(in: sample.lmStudio),
             sampledAt: sample.sampledAt
         )
     }
 
     private func retainingRecentBackendEvidence(
-        in sample: LocalModelSourceSample,
-        now: Date
+        in sample: LocalModelSourceSample
     ) -> LocalModelSourceSample {
         let state = sample.backendState
         guard state.status == .disconnected else {
@@ -288,10 +281,11 @@ public actor WorkloadSourceSampler {
             lastSuccessfulBackendStates.append(state)
             return sample
         }
-        guard
-            let previous = lastSuccessfulBackendStates.first(where: { $0.backend == state.backend }),
-            now.timeIntervalSince(previous.sampledAt) <= 120
-        else {
+        guard let previous = lastSuccessfulBackendStates.first(where: { $0.backend == state.backend }) else {
+            return sample
+        }
+        let age = state.sampledAt.timeIntervalSince(previous.sampledAt)
+        guard age >= 0, age <= 120 else {
             return sample
         }
         return LocalModelSourceSample(

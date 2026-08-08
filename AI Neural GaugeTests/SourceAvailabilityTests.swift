@@ -225,6 +225,147 @@ final class SourceAvailabilityTests: XCTestCase {
         XCTAssertNil(state.model)
         XCTAssertFalse(state.isStale)
     }
+
+    func testFailedBackendStateTimestampControlsStaleExpiryWhenBatchTimestampDiffers() async throws {
+        let sequence = LockedSampleSequence([
+            LocalModelSourceSample(
+                activities: [],
+                availability: .available,
+                backendState: LocalBackendState(
+                    backend: .ollama,
+                    status: .loaded,
+                    model: "qwen",
+                    provenance: .backendReported,
+                    sampledAt: Date(timeIntervalSince1970: 100),
+                    isStale: false,
+                    failureMessage: nil
+                )
+            ),
+            LocalModelSourceSample.failed(
+                backend: .ollama,
+                message: "Local endpoint could not be reached.",
+                sampledAt: Date(timeIntervalSince1970: 221)
+            )
+        ])
+        let sampler = WorkloadSourceSampler(
+            browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
+            ollamaSample: { sequence.next() },
+            lmStudioSample: {
+                LocalModelSourceSample.idle(
+                    backend: .lmStudio,
+                    sampledAt: Date(timeIntervalSince1970: 100)
+                )
+            }
+        )
+
+        _ = await sampler.sample(
+            now: Date(timeIntervalSince1970: 100),
+            forceLocalModels: true
+        )
+        let sample = await sampler.sample(
+            now: Date(timeIntervalSince1970: 128),
+            forceLocalModels: true
+        )
+
+        let state = try XCTUnwrap(sample.backendStates.first { $0.backend == .ollama })
+        XCTAssertEqual(state.status, .disconnected)
+        XCTAssertNil(state.model)
+        XCTAssertFalse(state.isStale)
+    }
+
+    func testFailureTimestampBeforeSuccessfulEvidenceIsNotRetainedAsStale() async throws {
+        let sequence = LockedSampleSequence([
+            LocalModelSourceSample(
+                activities: [],
+                availability: .available,
+                backendState: LocalBackendState(
+                    backend: .ollama,
+                    status: .loaded,
+                    model: "qwen",
+                    provenance: .backendReported,
+                    sampledAt: Date(timeIntervalSince1970: 100),
+                    isStale: false,
+                    failureMessage: nil
+                )
+            ),
+            LocalModelSourceSample.failed(
+                backend: .ollama,
+                message: "Local endpoint could not be reached.",
+                sampledAt: Date(timeIntervalSince1970: 99)
+            )
+        ])
+        let sampler = WorkloadSourceSampler(
+            browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
+            ollamaSample: { sequence.next() },
+            lmStudioSample: {
+                LocalModelSourceSample.idle(
+                    backend: .lmStudio,
+                    sampledAt: Date(timeIntervalSince1970: 100)
+                )
+            }
+        )
+
+        _ = await sampler.sample(
+            now: Date(timeIntervalSince1970: 100),
+            forceLocalModels: true
+        )
+        let sample = await sampler.sample(
+            now: Date(timeIntervalSince1970: 128),
+            forceLocalModels: true
+        )
+
+        let state = try XCTUnwrap(sample.backendStates.first { $0.backend == .ollama })
+        XCTAssertEqual(state.status, .disconnected)
+        XCTAssertNil(state.model)
+        XCTAssertFalse(state.isStale)
+    }
+
+    func testStaleBackendEvidenceIsRetainedAtExactTwoMinuteBoundary() async throws {
+        let sequence = LockedSampleSequence([
+            LocalModelSourceSample(
+                activities: [],
+                availability: .available,
+                backendState: LocalBackendState(
+                    backend: .ollama,
+                    status: .loaded,
+                    model: "qwen",
+                    provenance: .backendReported,
+                    sampledAt: Date(timeIntervalSince1970: 100),
+                    isStale: false,
+                    failureMessage: nil
+                )
+            ),
+            LocalModelSourceSample.failed(
+                backend: .ollama,
+                message: "Local endpoint could not be reached.",
+                sampledAt: Date(timeIntervalSince1970: 220)
+            )
+        ])
+        let sampler = WorkloadSourceSampler(
+            browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
+            ollamaSample: { sequence.next() },
+            lmStudioSample: {
+                LocalModelSourceSample.idle(
+                    backend: .lmStudio,
+                    sampledAt: Date(timeIntervalSince1970: 100)
+                )
+            }
+        )
+
+        _ = await sampler.sample(
+            now: Date(timeIntervalSince1970: 100),
+            forceLocalModels: true
+        )
+        let sample = await sampler.sample(
+            now: Date(timeIntervalSince1970: 400),
+            forceLocalModels: true
+        )
+
+        let state = try XCTUnwrap(sample.backendStates.first { $0.backend == .ollama })
+        XCTAssertEqual(state.status, .loaded)
+        XCTAssertEqual(state.model, "qwen")
+        XCTAssertTrue(state.isStale)
+    }
 }
 
 private final class LockedSampleSequence: @unchecked Sendable {
