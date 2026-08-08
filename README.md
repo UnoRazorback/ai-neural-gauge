@@ -124,7 +124,7 @@ scripts/verify-release.sh \
   "dist/AI-Neural-Gauge-0.3.1-beta.1/AI Neural Gauge.app"
 ```
 
-This produces `dist/AI-Neural-Gauge-0.3.1-beta.1.zip` with marketing version 0.3.1 and build 4. The local release is ad-hoc signed for integrity verification by default. If `AI_GAUGE_SIGNING_IDENTITY` is set, the staged app is signed with that exact identity, hardened runtime, and a timestamp. Public distribution still requires an appropriate Developer ID identity and Apple notarization.
+This produces `dist/AI-Neural-Gauge-0.3.1-beta.1.zip` and its separately downloadable `dist/AI-Neural-Gauge-0.3.1-beta.1.zip.sha256` checksum with marketing version 0.3.1 and build 4. The build verifies the checksum before reporting success. The local release is ad-hoc signed for integrity verification by default. If `AI_GAUGE_SIGNING_IDENTITY` is set, the staged app is signed with that exact identity, hardened runtime, and a timestamp. Public distribution still requires an appropriate Developer ID identity and Apple notarization.
 
 ## Known telemetry limitations
 
