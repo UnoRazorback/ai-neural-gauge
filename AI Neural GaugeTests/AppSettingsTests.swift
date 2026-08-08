@@ -6,9 +6,9 @@ final class AppSettingsTests: XCTestCase {
     func testMuteSuppressesOnlyOneKindForOneHourAndSurvivesReload() {
         let store = TestDefaults()
         let start = Date(timeIntervalSince1970: 1_000)
-        var settings = AppSettings(store: store)
+        var settings = AppSettings(store: store, now: { start })
         settings.muteAlert(.aiCPU, until: start.addingTimeInterval(3_600))
-        settings = AppSettings(store: store)
+        settings = AppSettings(store: store, now: { start })
 
         XCTAssertTrue(settings.isAlertSuppressed(.aiCPU, at: start.addingTimeInterval(3_599)))
         XCTAssertFalse(settings.isAlertSuppressed(.aiMemory, at: start.addingTimeInterval(3_599)))
@@ -17,7 +17,8 @@ final class AppSettingsTests: XCTestCase {
     }
 
     func testClearingSuppressionRestoresAlertImmediately() {
-        let settings = AppSettings(store: TestDefaults())
+        let now = Date(timeIntervalSince1970: 1_000)
+        let settings = AppSettings(store: TestDefaults(), now: { now })
         settings.muteAlert(.seriousThermal, until: Date(timeIntervalSince1970: 4_600))
         settings.clearAlertSuppression(.seriousThermal)
 
@@ -32,13 +33,77 @@ final class AppSettingsTests: XCTestCase {
                 GaugeAlertKind.aiCPU.rawValue: "later"
             ]
         ])
-        let settings = AppSettings(store: store)
+        let settings = AppSettings(
+            store: store,
+            now: { Date(timeIntervalSince1970: 1_000) }
+        )
 
         XCTAssertTrue(settings.isAlertSuppressed(.aiMemory, at: Date(timeIntervalSince1970: 1_000)))
         XCTAssertFalse(settings.isAlertSuppressed(.aiCPU, at: Date(timeIntervalSince1970: 1_000)))
         XCTAssertEqual(
             store.object(forKey: "alertSuppressionExpirations") as? [String: Double],
             [GaugeAlertKind.aiMemory.rawValue: 4_600]
+        )
+    }
+
+    func testExpiredSuppressionsArePrunedFromBackingStoreDuringLoad() {
+        let store = TestDefaults([
+            "alertSuppressionExpirations": [
+                GaugeAlertKind.aiCPU.rawValue: 999.0,
+                GaugeAlertKind.aiMemory.rawValue: 1_100.0
+            ]
+        ])
+
+        let settings = AppSettings(
+            store: store,
+            now: { Date(timeIntervalSince1970: 1_000) }
+        )
+
+        XCTAssertFalse(settings.isAlertSuppressed(.aiCPU, at: Date(timeIntervalSince1970: 1_000)))
+        XCTAssertEqual(
+            store.object(forKey: "alertSuppressionExpirations") as? [String: Double],
+            [GaugeAlertKind.aiMemory.rawValue: 1_100]
+        )
+    }
+
+    func testMuteMutationPrunesSuppressionsThatExpiredAfterLoad() {
+        let clock = TestSettingsClock(now: Date(timeIntervalSince1970: 1_000))
+        let store = TestDefaults([
+            "alertSuppressionExpirations": [
+                GaugeAlertKind.aiCPU.rawValue: 1_100.0,
+                GaugeAlertKind.aiMemory.rawValue: 1_200.0
+            ]
+        ])
+        let settings = AppSettings(store: store, now: { clock.now })
+        clock.now = Date(timeIntervalSince1970: 1_150)
+
+        settings.muteAlert(.seriousThermal, until: Date(timeIntervalSince1970: 1_300))
+
+        XCTAssertEqual(
+            store.object(forKey: "alertSuppressionExpirations") as? [String: Double],
+            [
+                GaugeAlertKind.aiMemory.rawValue: 1_200,
+                GaugeAlertKind.seriousThermal.rawValue: 1_300
+            ]
+        )
+    }
+
+    func testClearMutationPrunesSuppressionsThatExpiredAfterLoad() {
+        let clock = TestSettingsClock(now: Date(timeIntervalSince1970: 1_000))
+        let store = TestDefaults([
+            "alertSuppressionExpirations": [
+                GaugeAlertKind.aiCPU.rawValue: 1_100.0,
+                GaugeAlertKind.aiMemory.rawValue: 1_200.0
+            ]
+        ])
+        let settings = AppSettings(store: store, now: { clock.now })
+        clock.now = Date(timeIntervalSince1970: 1_150)
+
+        settings.clearAlertSuppression(.seriousThermal)
+
+        XCTAssertEqual(
+            store.object(forKey: "alertSuppressionExpirations") as? [String: Double],
+            [GaugeAlertKind.aiMemory.rawValue: 1_200]
         )
     }
 
@@ -189,5 +254,13 @@ private final class MemorySettingsStore: AppSettingsStore {
 
     func set(_ value: Any?, forKey key: String) {
         values[key] = value
+    }
+}
+
+private final class TestSettingsClock {
+    var now: Date
+
+    init(now: Date) {
+        self.now = now
     }
 }

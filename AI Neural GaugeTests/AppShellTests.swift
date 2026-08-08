@@ -113,18 +113,18 @@ final class AppShellTests: XCTestCase {
     }
 
     func testMutedKindDoesNotSendWhileOtherKindsRemainEligible() async {
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
         let settings = AppSettings(store: AppModelTestDefaults([
             "notificationsEnabled": true,
             "cpuSustainedSeconds": 1,
             "memorySustainedSeconds": 1
-        ]))
+        ]), now: { start })
         let service = AppModelNotificationService(status: .authorized)
         let model = AppModel(
             monitoringService: MonitoringService(automaticallyStarts: false),
             settings: settings,
             notificationController: NotificationController(service: service)
         )
-        let start = Date(timeIntervalSinceReferenceDate: 1_000)
         model.muteAlert(.aiCPU, until: start.addingTimeInterval(3_600))
 
         model.evaluateAlert(after: .appModelFixture(
@@ -144,18 +144,18 @@ final class AppShellTests: XCTestCase {
     }
 
     func testPersistentMutedKindDeliversAtExactExpiryWithoutSuppressedCooldownMutation() async {
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
         let settings = AppSettings(store: AppModelTestDefaults([
             "notificationsEnabled": true,
             "cpuSustainedSeconds": 1,
             "notificationCooldownSeconds": 15 * 60
-        ]))
+        ]), now: { start })
         let service = AppModelNotificationService(status: .authorized)
         let model = AppModel(
             monitoringService: MonitoringService(automaticallyStarts: false),
             settings: settings,
             notificationController: NotificationController(service: service)
         )
-        let start = Date(timeIntervalSinceReferenceDate: 1_000)
         let expiration = start.addingTimeInterval(3_600)
         model.muteAlert(.aiCPU, until: expiration)
 
@@ -176,15 +176,15 @@ final class AppShellTests: XCTestCase {
     }
 
     func testMutingCurrentInlineAlertClearsItImmediately() {
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
         let settings = AppSettings(store: AppModelTestDefaults([
             "notificationsEnabled": false,
             "cpuSustainedSeconds": 1
-        ]))
+        ]), now: { start })
         let model = AppModel(
             monitoringService: MonitoringService(automaticallyStarts: false),
             settings: settings
         )
-        let start = Date(timeIntervalSinceReferenceDate: 1_000)
         model.evaluateAlert(after: .appModelFixture(aiCPUPercent: 90, timestamp: start))
         model.evaluateAlert(after: .appModelFixture(aiCPUPercent: 90, timestamp: start.addingTimeInterval(1)))
         XCTAssertEqual(model.lastAlert?.kind, .aiCPU)

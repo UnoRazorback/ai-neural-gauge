@@ -77,14 +77,19 @@ final class AppSettings: ObservableObject {
     }
 
     private let store: any AppSettingsStore
+    private let now: () -> Date
 
-    init(store: (any AppSettingsStore)? = nil) {
+    init(
+        store: (any AppSettingsStore)? = nil,
+        now: @escaping () -> Date = Date.init
+    ) {
         let store = store ?? Self.launchStore(
             arguments: ProcessInfo.processInfo.arguments,
             standardStore: UserDefaults.standard,
             suiteStore: { UserDefaults(suiteName: $0) }
         )
         self.store = store
+        self.now = now
         menuBarDisplayMode = Self.menuBarDisplayMode(from: store.object(forKey: Keys.menuBarDisplayMode))
         menuBarMetric = Self.menuBarMetric(from: store.object(forKey: Keys.menuBarMetric))
         acRefreshSeconds = Self.interval(
@@ -104,8 +109,10 @@ final class AppSettings: ObservableObject {
         notifyCriticalMemoryPressure = Self.bool(from: store.object(forKey: Keys.notifyCriticalMemoryPressure), defaultValue: true)
         notificationCooldownSeconds = Self.positiveInt(from: store.object(forKey: Keys.notificationCooldownSeconds), defaultValue: 15 * 60)
         let loadedSuppressions = Self.alertSuppressions(from: store.object(forKey: Keys.alertSuppressionExpirations))
-        alertSuppressionExpirations = loadedSuppressions.values
-        if loadedSuppressions.discardedInvalidValue {
+        let loadedAt = now()
+        alertSuppressionExpirations = loadedSuppressions.values.filter { loadedAt < $0.value }
+        if loadedSuppressions.discardedInvalidValue ||
+            alertSuppressionExpirations.count != loadedSuppressions.values.count {
             persistAlertSuppressions()
         }
     }
@@ -131,23 +138,34 @@ final class AppSettings: ObservableObject {
     }
 
     func muteAlert(_ kind: GaugeAlertKind, until expiration: Date) {
-        alertSuppressionExpirations[kind] = expiration
+        let currentDate = now()
+        removeExpiredSuppressions(at: currentDate)
+        if currentDate < expiration {
+            alertSuppressionExpirations[kind] = expiration
+        } else {
+            alertSuppressionExpirations.removeValue(forKey: kind)
+        }
         persistAlertSuppressions()
     }
 
     func clearAlertSuppression(_ kind: GaugeAlertKind) {
+        removeExpiredSuppressions(at: now())
         alertSuppressionExpirations.removeValue(forKey: kind)
         persistAlertSuppressions()
     }
 
     func isAlertSuppressed(_ kind: GaugeAlertKind, at now: Date) -> Bool {
-        removeExpiredSuppressions(at: now)
+        if removeExpiredSuppressions(at: now) {
+            persistAlertSuppressions()
+        }
         guard let expiration = alertSuppressionExpirations[kind] else { return false }
         return now < expiration
     }
 
     func activeAlertSuppressions(at now: Date) -> [(kind: GaugeAlertKind, expiration: Date)] {
-        removeExpiredSuppressions(at: now)
+        if removeExpiredSuppressions(at: now) {
+            persistAlertSuppressions()
+        }
         return alertSuppressionExpirations
             .map { (kind: $0.key, expiration: $0.value) }
             .sorted { $0.kind.rawValue < $1.kind.rawValue }
@@ -157,11 +175,12 @@ final class AppSettings: ObservableObject {
         store.set(value, forKey: key)
     }
 
-    private func removeExpiredSuppressions(at now: Date) {
+    @discardableResult
+    private func removeExpiredSuppressions(at now: Date) -> Bool {
         let active = alertSuppressionExpirations.filter { now < $0.value }
-        guard active.count != alertSuppressionExpirations.count else { return }
+        guard active.count != alertSuppressionExpirations.count else { return false }
         alertSuppressionExpirations = active
-        persistAlertSuppressions()
+        return true
     }
 
     private func persistAlertSuppressions() {
