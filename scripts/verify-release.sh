@@ -8,7 +8,7 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 readonly ROOT_DIR
 readonly EXPECTED_BUNDLE_ID="com.scottray.ai-neural-gauge"
 readonly EXPECTED_DISPLAY_NAME="AI Neural Gauge"
-readonly EXPECTED_VERSION="0.3.0"
+readonly EXPECTED_VERSION="0.3.1"
 
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/release-toolchain.sh"

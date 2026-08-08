@@ -33,6 +33,27 @@ final class AINeuralGaugeUITests: XCTestCase {
         )
     }
 
+    func testCompactIsDefaultAndDiagnosticCanBeSelected() {
+        let defaultApp = makeApplication()
+        defaultApp.launchArguments += ["--ui-test-menu-fixture"]
+        defaultApp.launch()
+        let defaultStatusItem = defaultApp.menuBars.statusItems["menu.statusItem"]
+        XCTAssertTrue(defaultStatusItem.waitForExistence(timeout: 5))
+        XCTAssertTrue(defaultStatusItem.title.contains("3.2 GB"))
+        XCTAssertFalse(defaultStatusItem.title.contains("18% · 3.2 GB"))
+        defaultApp.terminate()
+
+        let diagnosticApp = makeApplication()
+        diagnosticApp.launchArguments += [
+            "--ui-test-menu-fixture",
+            "-menuBarDisplayMode", "diagnostic"
+        ]
+        diagnosticApp.launch()
+        let diagnosticStatusItem = diagnosticApp.menuBars.statusItems["menu.statusItem"]
+        XCTAssertTrue(diagnosticStatusItem.waitForExistence(timeout: 5))
+        XCTAssertTrue(diagnosticStatusItem.title.contains("18% · 3.2 GB"))
+    }
+
     private func makeApplication() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += ["-ApplePersistenceIgnoreState", "YES"]

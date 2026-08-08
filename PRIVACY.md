@@ -1,6 +1,6 @@
 # Privacy
 
-AI Neural Gauge 0.3.0 is a local monitoring utility. It contains no analytics, advertising, tracking SDK, crash-report upload, account system, cloud synchronization, or remote telemetry. The app does not send monitoring data to the developer or any third party.
+AI Neural Gauge 0.3.1 is a local monitoring utility. It contains no analytics, advertising, tracking SDK, crash-report upload, account system, cloud synchronization, or remote telemetry. The app does not send monitoring data to the developer or any third party.
 
 ## Data sources
 
@@ -33,6 +33,11 @@ If manual refresh requests overlap, concurrent workload refreshes are coalesced
 so they share one in-flight local-endpoint request instead of starting
 duplicate requests.
 
+Backend labels use only loopback responses and local observation time. A model
+reported as loaded or resident by Ollama or LM Studio is not proof of active
+inference. If a backend does not expose activity state, the app says
+**Activity unavailable** rather than inferring activity from model residency.
+
 ## Transient sensitive values
 
 Process command lines, browser titles/URLs, and local JSONL contents are transient classification inputs. Browser classification retains only the browser name, a recognized service category, and observation time. Session scanners retain only derived activity metadata. AI Neural Gauge does not persist or transmit prompts, completions, browser titles, browser URLs, process arguments, or raw session-log records.
@@ -41,7 +46,7 @@ Process command lines, browser titles/URLs, and local JSONL contents are transie
 
 - Current snapshots and the short trend buffer are held only in memory and are discarded when the app exits.
 - There is no persistent monitoring history.
-- User-selected preferences—refresh cadence, menu-bar metric, notification thresholds, and similar settings—are stored locally with macOS preferences.
+- User-selected preferences—refresh cadence, menu-bar mode and metric, notification thresholds, and per-alert one-hour mute expirations—are stored locally with macOS preferences.
 - Notification authorization and launch-at-login registration are managed by macOS.
 
 ## Permissions and control

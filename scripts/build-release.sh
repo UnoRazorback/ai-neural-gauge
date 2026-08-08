@@ -8,13 +8,14 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 readonly ROOT_DIR
 readonly PROJECT_PATH="${ROOT_DIR}/AI Neural Gauge.xcodeproj"
 readonly SCHEME="AI Neural Gauge"
-readonly VERSION="0.3.0"
+readonly MARKETING_VERSION="0.3.1"
+readonly ARTIFACT_VERSION="0.3.1-beta.1"
 BUILD_ROOT="$(mktemp -d "/tmp/ai-neural-gauge-release.XXXXXX")"
 readonly BUILD_ROOT
 readonly ARCHIVE_PATH="${BUILD_ROOT}/AI Neural Gauge.xcarchive"
-readonly STAGE_DIR="${ROOT_DIR}/dist/AI-Neural-Gauge-${VERSION}"
+readonly STAGE_DIR="${ROOT_DIR}/dist/AI-Neural-Gauge-${ARTIFACT_VERSION}"
 readonly STAGED_APP="${STAGE_DIR}/AI Neural Gauge.app"
-readonly ZIP_PATH="${ROOT_DIR}/dist/AI-Neural-Gauge-${VERSION}.zip"
+readonly ZIP_PATH="${ROOT_DIR}/dist/AI-Neural-Gauge-${ARTIFACT_VERSION}.zip"
 
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/release-toolchain.sh"
@@ -51,7 +52,7 @@ verify_toolchain() {
 }
 
 clean_release_outputs() {
-    [[ "${STAGE_DIR}" == "${ROOT_DIR}/dist/AI-Neural-Gauge-${VERSION}" ]] ||
+    [[ "${STAGE_DIR}" == "${ROOT_DIR}/dist/AI-Neural-Gauge-${ARTIFACT_VERSION}" ]] ||
         fail "refusing to clean unexpected staging path"
 
     rm -rf "${STAGE_DIR}"
@@ -61,6 +62,7 @@ clean_release_outputs() {
 
 verify_toolchain
 clean_release_outputs
+echo "Building AI Neural Gauge ${MARKETING_VERSION} artifact ${ARTIFACT_VERSION}"
 
 "${DEVELOPER_DIR}/usr/bin/xcodebuild" test \
     -project "${PROJECT_PATH}" \
@@ -87,7 +89,12 @@ readonly ARCHIVED_APP="${ARCHIVE_PATH}/Products/Applications/AI Neural Gauge.app
 # Local packages use an ad-hoc signature so integrity can be verified. A public
 # download still requires Developer ID signing and Apple notarization.
 /usr/bin/xattr -cr "${STAGED_APP}"
-/usr/bin/codesign --force --deep --sign - "${STAGED_APP}"
+if [[ -n "${AI_GAUGE_SIGNING_IDENTITY:-}" ]]; then
+    /usr/bin/codesign --force --deep --options runtime --timestamp \
+        --sign "${AI_GAUGE_SIGNING_IDENTITY}" "${STAGED_APP}"
+else
+    /usr/bin/codesign --force --deep --sign - "${STAGED_APP}"
+fi
 
 "${SCRIPT_DIR}/verify-release.sh" "${STAGED_APP}"
 

@@ -19,6 +19,9 @@ struct SettingsView: View {
                         Text(mode.title).tag(mode)
                     }
                 }
+                Text("Minimal shows the Neural Dial only. Compact adds one selected metric. Diagnostic shows AI CPU and AI memory together.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
 
                 if settings.menuBarDisplayMode == .compact {
                     Picker("Compact metric", selection: menuBarMetric) {
@@ -52,6 +55,9 @@ struct SettingsView: View {
                 }
                 Toggle("Use battery refresh while unplugged", isOn: adaptOnBattery)
                 Toggle("Use battery refresh in Low Power Mode", isOn: adaptForLowPowerMode)
+                Text("Scheduled Ollama and LM Studio checks have a 15-second minimum interval. Refresh Now may request an immediate loopback-only sample.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Notifications") {

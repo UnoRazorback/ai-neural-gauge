@@ -27,6 +27,7 @@ struct MenuBarLabelView: View {
             }
         }
         .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("menu.statusItem")
         .accessibilityLabel(accessibilityDescription)
         .task {
             guard !handledUITestLaunch,
@@ -38,7 +39,6 @@ struct MenuBarLabelView: View {
     }
 
     private var title: String {
-        let snapshot = monitoringService.latestSnapshot
         return GaugeFormatter.menuBarTitle(
             mode: settings.menuBarDisplayMode,
             metric: settings.menuBarMetric,
@@ -50,7 +50,6 @@ struct MenuBarLabelView: View {
     }
 
     private var accessibilityDescription: String {
-        let snapshot = monitoringService.latestSnapshot
         let age = snapshot.processMetricsSampledAt.map {
             max(0, snapshot.timestamp.timeIntervalSince($0))
         }
@@ -76,6 +75,35 @@ struct MenuBarLabelView: View {
             provenance: .macOSSampled
         )
         return "\(baseDescription), menu-bar mode \(settings.menuBarDisplayMode.title), process metrics \(freshness), \(pauseState), selected value \(selectedValue)"
+    }
+
+    private var snapshot: DashboardSnapshot {
+        guard ProcessInfo.processInfo.arguments.contains("--ui-test-menu-fixture") else {
+            return monitoringService.latestSnapshot
+        }
+        let timestamp = Date(timeIntervalSince1970: 1_000)
+        return DashboardSnapshot(
+            timestamp: timestamp,
+            isAvailable: true,
+            health: SystemHealthSnapshot(
+                timestamp: timestamp,
+                systemCPUPercent: 24,
+                perCoreCPUPercent: [24],
+                availableMemoryBytes: 8_000_000_000,
+                memoryPressure: .normal,
+                swapUsedBytes: 0,
+                thermalState: .nominal,
+                powerSource: .ac,
+                isLowPowerModeEnabled: false,
+                batteryChargePercent: 100
+            ),
+            aiCPUPercent: 18,
+            aiMemoryBytes: 3_200_000_000,
+            leadingAIApplicationName: "UI test fixture",
+            hasActiveLocalModel: false,
+            processMetricAvailability: .available,
+            processMetricsSampledAt: timestamp
+        )
     }
 
     private var statusColor: Color {
