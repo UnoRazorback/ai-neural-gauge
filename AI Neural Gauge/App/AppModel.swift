@@ -75,6 +75,10 @@ final class AppModel: ObservableObject {
     func resume() { monitoringService.resume() }
     func refreshNow() async { await monitoringService.refreshNow() }
 
+    func muteAlert(_ kind: GaugeAlertKind, until expiration: Date) {
+        settings.muteAlert(kind, until: expiration)
+    }
+
     func setLaunchAtLogin(enabled: Bool) {
         do {
             try launchAtLoginController.setEnabled(enabled)
@@ -107,6 +111,7 @@ final class AppModel: ObservableObject {
             state: &alertState
         )
         guard let alert else { return }
+        guard !settings.isAlertSuppressed(alert.kind, at: snapshot.timestamp) else { return }
         lastAlert = alert
         Task { [notificationController] in
             await notificationController.send(alert)

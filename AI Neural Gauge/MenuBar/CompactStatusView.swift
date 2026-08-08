@@ -163,3 +163,52 @@ struct CompactStatusView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
+
+struct AlertActionsView: View {
+    let alert: GaugeAlert
+    let mute: () -> Void
+    let adjustSettings: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Label(alert.title, systemImage: alert.severity == .critical ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
+                .font(.headline)
+                .foregroundStyle(alert.severity == .critical ? Color.red : Color.orange)
+
+            Text(alert.condition)
+                .font(.callout.weight(.medium))
+            if let correlationNote = alert.correlationNote {
+                Text(correlationNote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Text(alert.suggestedAction)
+                .font(.callout)
+
+            HStack {
+                Button("Adjust Settings", action: adjustSettings)
+                    .accessibilityIdentifier("alert.adjustSettings")
+                Button("Mute for 1 hour", action: mute)
+                    .accessibilityIdentifier("alert.muteOneHour")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .instrumentPanel()
+        .accessibilityElement(children: .contain)
+    }
+}
+
+@available(macOS 14.0, *)
+struct ModernAlertActionsView: View {
+    let alert: GaugeAlert
+    let mute: () -> Void
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        AlertActionsView(
+            alert: alert,
+            mute: mute,
+            adjustSettings: { SettingsWindowController.open(using: openSettings) }
+        )
+    }
+}

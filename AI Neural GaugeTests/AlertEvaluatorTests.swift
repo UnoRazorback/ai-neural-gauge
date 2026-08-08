@@ -2,6 +2,36 @@ import XCTest
 @testable import AI_Neural_Gauge
 
 final class AlertEvaluatorTests: XCTestCase {
+    func testSustainedMemoryAlertExplainsConditionAndAction() {
+        var state = AlertState()
+        let thresholds = AlertThresholds(
+            aiMemoryBytes: 4_000_000_000,
+            aiMemorySustainedSeconds: 60
+        )
+        let start = Date(timeIntervalSince1970: 100)
+
+        _ = AlertEvaluator.evaluate(
+            snapshot: .alertFixture(aiMemoryBytes: 5_000_000_000),
+            now: start,
+            thresholds: thresholds,
+            state: &state
+        )
+        let alert = AlertEvaluator.evaluate(
+            snapshot: .alertFixture(aiMemoryBytes: 5_000_000_000),
+            now: start.addingTimeInterval(60),
+            thresholds: thresholds,
+            state: &state
+        )
+
+        XCTAssertEqual(alert?.severity, .warning)
+        XCTAssertEqual(alert?.condition, "AI memory remained above 4.0 GB for 1 minute.")
+        XCTAssertEqual(
+            alert?.suggestedAction,
+            "Close an unused model or reduce workload size if memory pressure or swap is rising."
+        )
+        XCTAssertNotNil(alert?.correlationNote)
+    }
+
     func testCPUThresholdSustainsThenRespectsCooldownAndCanAlertAfterRecurrence() {
         let start = Date(timeIntervalSinceReferenceDate: 1_000)
         let thresholds = AlertThresholds(
@@ -22,7 +52,7 @@ final class AlertEvaluatorTests: XCTestCase {
 
         let alert = AlertEvaluator.evaluate(snapshot: highCPU, now: start.addingTimeInterval(60), thresholds: thresholds, state: &state)
         XCTAssertEqual(alert?.kind, .aiCPU)
-        XCTAssertTrue(alert?.message.contains("Ollama") == true)
+        XCTAssertTrue(alert?.correlationNote?.contains("Ollama") == true)
 
         XCTAssertNil(AlertEvaluator.evaluate(snapshot: highCPU, now: start.addingTimeInterval(61), thresholds: thresholds, state: &state))
         XCTAssertNil(AlertEvaluator.evaluate(snapshot: clear, now: start.addingTimeInterval(62), thresholds: thresholds, state: &state))
@@ -54,7 +84,8 @@ final class AlertEvaluatorTests: XCTestCase {
         )
 
         XCTAssertEqual(alert?.kind, .criticalMemoryPressure)
-        XCTAssertTrue(alert?.message.contains("correlated") == true)
+        XCTAssertEqual(alert?.severity, .critical)
+        XCTAssertTrue(alert?.correlationNote?.contains("correlated") == true)
     }
 }
 

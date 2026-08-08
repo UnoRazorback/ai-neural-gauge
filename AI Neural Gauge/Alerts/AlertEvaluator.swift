@@ -44,8 +44,11 @@ public enum AlertEvaluator {
                 sustainedSeconds: 0,
                 alert: GaugeAlert(
                     kind: .criticalMemoryPressure,
+                    severity: .critical,
                     title: "Critical memory pressure",
-                    message: "macOS reports critical memory pressure. AI activity may be correlated with this condition."
+                    condition: "macOS reported critical memory pressure.",
+                    correlationNote: correlationNote(for: snapshot),
+                    suggestedAction: "Close an unused model or memory-heavy app to reduce pressure and avoid further slowdown."
                 )
             ),
             Condition(
@@ -54,8 +57,11 @@ public enum AlertEvaluator {
                 sustainedSeconds: 0,
                 alert: GaugeAlert(
                     kind: .seriousThermal,
-                    title: "Serious thermal condition",
-                    message: "This Mac has a serious thermal condition. AI activity may be correlated with this condition."
+                    severity: snapshot.health.thermalState == .critical ? .critical : .warning,
+                    title: snapshot.health.thermalState == .critical ? "Critical thermal condition" : "Serious thermal condition",
+                    condition: thermalCondition(for: snapshot.health.thermalState),
+                    correlationNote: correlationNote(for: snapshot),
+                    suggestedAction: "Pause sustained workloads and let the Mac cool on a well-ventilated surface."
                 )
             ),
             Condition(
@@ -64,8 +70,14 @@ public enum AlertEvaluator {
                 sustainedSeconds: thresholds.aiCPUSustainedSeconds,
                 alert: GaugeAlert(
                     kind: .aiCPU,
+                    severity: .warning,
                     title: "Sustained AI CPU use",
-                    message: cpuMessage(snapshot: snapshot, threshold: thresholds.aiCPUPercent)
+                    condition: cpuCondition(
+                        threshold: thresholds.aiCPUPercent,
+                        duration: thresholds.aiCPUSustainedSeconds
+                    ),
+                    correlationNote: correlationNote(for: snapshot),
+                    suggestedAction: "Pause or reduce an AI workload if the Mac feels less responsive or battery drain is unexpected."
                 )
             ),
             Condition(
@@ -74,8 +86,14 @@ public enum AlertEvaluator {
                 sustainedSeconds: thresholds.aiMemorySustainedSeconds,
                 alert: GaugeAlert(
                     kind: .aiMemory,
+                    severity: .warning,
                     title: "Sustained AI memory use",
-                    message: memoryMessage(snapshot: snapshot, thresholdBytes: thresholds.aiMemoryBytes)
+                    condition: memoryCondition(
+                        thresholdBytes: thresholds.aiMemoryBytes,
+                        duration: thresholds.aiMemorySustainedSeconds
+                    ),
+                    correlationNote: correlationNote(for: snapshot),
+                    suggestedAction: "Close an unused model or reduce workload size if memory pressure or swap is rising."
                 )
             )
         ]
@@ -96,21 +114,37 @@ public enum AlertEvaluator {
         state.beganAt[condition.kind] = beganAt
     }
 
-    private static func cpuMessage(snapshot: DashboardSnapshot, threshold: Double) -> String {
+    private static func cpuCondition(threshold: Double, duration: TimeInterval) -> String {
         let roundedThreshold = Int(threshold.rounded())
-        if let application = snapshot.leadingAIApplicationName {
-            return "\(application) is the leading detected AI application while AI CPU use has remained at or above \(roundedThreshold)%."
-        }
-        return "Detected AI CPU use has remained at or above \(roundedThreshold)%."
+        return "AI CPU remained above \(roundedThreshold)% for \(durationDescription(duration))."
     }
 
-    private static func memoryMessage(snapshot: DashboardSnapshot, thresholdBytes: Int64) -> String {
+    private static func memoryCondition(thresholdBytes: Int64, duration: TimeInterval) -> String {
         let gigabytes = Double(thresholdBytes) / 1_000_000_000
         let formattedThreshold = String(format: "%.1f GB", gigabytes)
+        return "AI memory remained above \(formattedThreshold) for \(durationDescription(duration))."
+    }
+
+    private static func correlationNote(for snapshot: DashboardSnapshot) -> String {
         if let application = snapshot.leadingAIApplicationName {
-            return "\(application) is the leading detected AI application while AI memory use has remained at or above \(formattedThreshold)."
+            return "\(application) was the leading detected AI application during this condition. This correlation does not establish cause."
         }
-        return "Detected AI memory use has remained at or above \(formattedThreshold)."
+        return "Detected AI activity may be correlated with this condition; AI Neural Gauge cannot establish cause."
+    }
+
+    private static func thermalCondition(for thermalState: ThermalState) -> String {
+        thermalState == .critical
+            ? "macOS reported a critical thermal state."
+            : "macOS reported a serious thermal state."
+    }
+
+    private static func durationDescription(_ duration: TimeInterval) -> String {
+        let seconds = Int(duration.rounded())
+        if seconds.isMultiple(of: 60) {
+            let minutes = seconds / 60
+            return minutes == 1 ? "1 minute" : "\(minutes) minutes"
+        }
+        return seconds == 1 ? "1 second" : "\(seconds) seconds"
     }
 
     private struct Condition {

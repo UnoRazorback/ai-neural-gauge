@@ -18,6 +18,10 @@ struct DashboardView: View {
                     lastRefresh: monitoringService.lastRefresh
                 )
 
+                if let alert = model.lastAlert {
+                    alertActions(for: alert)
+                }
+
                 metricGrid
                 attributionSection
                 backendStatesSection
@@ -48,6 +52,22 @@ struct DashboardView: View {
     }
 
     private var snapshot: DashboardSnapshot { monitoringService.latestSnapshot }
+
+    @ViewBuilder
+    private func alertActions(for alert: GaugeAlert) -> some View {
+        if #available(macOS 14.0, *) {
+            ModernAlertActionsView(
+                alert: alert,
+                mute: { model.muteAlert(alert.kind, until: Date().addingTimeInterval(3_600)) }
+            )
+        } else {
+            AlertActionsView(
+                alert: alert,
+                mute: { model.muteAlert(alert.kind, until: Date().addingTimeInterval(3_600)) },
+                adjustSettings: { SettingsWindowController.open() }
+            )
+        }
+    }
 
     private var metricGrid: some View {
         VStack(alignment: .leading, spacing: 12) {

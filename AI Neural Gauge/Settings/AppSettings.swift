@@ -50,6 +50,7 @@ final class AppSettings: ObservableObject {
     @Published var notifySeriousThermal: Bool { didSet { persist(notifySeriousThermal, key: Keys.notifySeriousThermal) } }
     @Published var notifyCriticalMemoryPressure: Bool { didSet { persist(notifyCriticalMemoryPressure, key: Keys.notifyCriticalMemoryPressure) } }
     @Published var notificationCooldownSeconds: Int { didSet { persist(notificationCooldownSeconds, key: Keys.notificationCooldownSeconds) } }
+    @Published private(set) var alertSuppressionExpirations: [GaugeAlertKind: Date]
 
     var refreshSettings: RefreshSettings {
         RefreshSettings(
@@ -94,10 +95,52 @@ final class AppSettings: ObservableObject {
         notifySeriousThermal = Self.bool(from: store.object(forKey: Keys.notifySeriousThermal), defaultValue: true)
         notifyCriticalMemoryPressure = Self.bool(from: store.object(forKey: Keys.notifyCriticalMemoryPressure), defaultValue: true)
         notificationCooldownSeconds = Self.positiveInt(from: store.object(forKey: Keys.notificationCooldownSeconds), defaultValue: 15 * 60)
+        let loadedSuppressions = Self.alertSuppressions(from: store.object(forKey: Keys.alertSuppressionExpirations))
+        alertSuppressionExpirations = loadedSuppressions.values
+        if loadedSuppressions.discardedInvalidValue {
+            persistAlertSuppressions()
+        }
+    }
+
+    func muteAlert(_ kind: GaugeAlertKind, until expiration: Date) {
+        alertSuppressionExpirations[kind] = expiration
+        persistAlertSuppressions()
+    }
+
+    func clearAlertSuppression(_ kind: GaugeAlertKind) {
+        alertSuppressionExpirations.removeValue(forKey: kind)
+        persistAlertSuppressions()
+    }
+
+    func isAlertSuppressed(_ kind: GaugeAlertKind, at now: Date) -> Bool {
+        removeExpiredSuppressions(at: now)
+        guard let expiration = alertSuppressionExpirations[kind] else { return false }
+        return now < expiration
+    }
+
+    func activeAlertSuppressions(at now: Date) -> [(kind: GaugeAlertKind, expiration: Date)] {
+        removeExpiredSuppressions(at: now)
+        return alertSuppressionExpirations
+            .map { (kind: $0.key, expiration: $0.value) }
+            .sorted { $0.kind.rawValue < $1.kind.rawValue }
     }
 
     private func persist(_ value: Any, key: String) {
         store.set(value, forKey: key)
+    }
+
+    private func removeExpiredSuppressions(at now: Date) {
+        let active = alertSuppressionExpirations.filter { now < $0.value }
+        guard active.count != alertSuppressionExpirations.count else { return }
+        alertSuppressionExpirations = active
+        persistAlertSuppressions()
+    }
+
+    private func persistAlertSuppressions() {
+        let stored = Dictionary(uniqueKeysWithValues: alertSuppressionExpirations.map {
+            ($0.key.rawValue, $0.value.timeIntervalSince1970)
+        })
+        store.set(stored, forKey: Keys.alertSuppressionExpirations)
     }
 
     private static func menuBarMetric(from value: Any?) -> MenuBarMetric {
@@ -135,6 +178,28 @@ final class AppSettings: ObservableObject {
         return number.doubleValue
     }
 
+    private static func alertSuppressions(
+        from value: Any?
+    ) -> (values: [GaugeAlertKind: Date], discardedInvalidValue: Bool) {
+        guard let storedValues = value as? [String: Any] else {
+            return ([:], value != nil)
+        }
+
+        var suppressions: [GaugeAlertKind: Date] = [:]
+        var discardedInvalidValue = false
+        for (rawKind, storedExpiration) in storedValues {
+            guard let kind = GaugeAlertKind(rawValue: rawKind),
+                  let seconds = (storedExpiration as? NSNumber)?.doubleValue,
+                  seconds.isFinite
+            else {
+                discardedInvalidValue = true
+                continue
+            }
+            suppressions[kind] = Date(timeIntervalSince1970: seconds)
+        }
+        return (suppressions, discardedInvalidValue)
+    }
+
     private enum Keys {
         static let menuBarDisplayMode = "menuBarDisplayMode"
         static let menuBarMetric = "menuBarMetric"
@@ -150,5 +215,6 @@ final class AppSettings: ObservableObject {
         static let notifySeriousThermal = "notifySeriousThermal"
         static let notifyCriticalMemoryPressure = "notifyCriticalMemoryPressure"
         static let notificationCooldownSeconds = "notificationCooldownSeconds"
+        static let alertSuppressionExpirations = "alertSuppressionExpirations"
     }
 }

@@ -3,6 +3,45 @@ import XCTest
 
 @MainActor
 final class AppSettingsTests: XCTestCase {
+    func testMuteSuppressesOnlyOneKindForOneHourAndSurvivesReload() {
+        let store = TestDefaults()
+        let start = Date(timeIntervalSince1970: 1_000)
+        var settings = AppSettings(store: store)
+        settings.muteAlert(.aiCPU, until: start.addingTimeInterval(3_600))
+        settings = AppSettings(store: store)
+
+        XCTAssertTrue(settings.isAlertSuppressed(.aiCPU, at: start.addingTimeInterval(3_599)))
+        XCTAssertFalse(settings.isAlertSuppressed(.aiMemory, at: start.addingTimeInterval(3_599)))
+        XCTAssertFalse(settings.isAlertSuppressed(.aiCPU, at: start.addingTimeInterval(3_600)))
+        XCTAssertTrue(settings.activeAlertSuppressions(at: start.addingTimeInterval(3_600)).isEmpty)
+    }
+
+    func testClearingSuppressionRestoresAlertImmediately() {
+        let settings = AppSettings(store: TestDefaults())
+        settings.muteAlert(.seriousThermal, until: Date(timeIntervalSince1970: 4_600))
+        settings.clearAlertSuppression(.seriousThermal)
+
+        XCTAssertFalse(settings.isAlertSuppressed(.seriousThermal, at: Date(timeIntervalSince1970: 1_001)))
+    }
+
+    func testInvalidStoredSuppressionsAreRemovedDuringLoad() {
+        let store = TestDefaults([
+            "alertSuppressionExpirations": [
+                GaugeAlertKind.aiMemory.rawValue: 4_600.0,
+                "unknown": 5_000.0,
+                GaugeAlertKind.aiCPU.rawValue: "later"
+            ]
+        ])
+        let settings = AppSettings(store: store)
+
+        XCTAssertTrue(settings.isAlertSuppressed(.aiMemory, at: Date(timeIntervalSince1970: 1_000)))
+        XCTAssertFalse(settings.isAlertSuppressed(.aiCPU, at: Date(timeIntervalSince1970: 1_000)))
+        XCTAssertEqual(
+            store.object(forKey: "alertSuppressionExpirations") as? [String: Double],
+            [GaugeAlertKind.aiMemory.rawValue: 4_600]
+        )
+    }
+
     func testDocumentedDefaultsAreLoadedWhenStoreIsEmpty() {
         let settings = AppSettings(store: TestDefaults())
 

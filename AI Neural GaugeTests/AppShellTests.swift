@@ -41,6 +41,44 @@ final class AppShellTests: XCTestCase {
         XCTAssertEqual(service.sentAlerts.map(\.kind), [.aiCPU])
     }
 
+    func testMutedKindDoesNotSendWhileOtherKindsRemainEligible() async {
+        let settings = AppSettings(store: AppModelTestDefaults([
+            "notificationsEnabled": true,
+            "cpuSustainedSeconds": 1,
+            "memorySustainedSeconds": 1
+        ]))
+        let service = AppModelNotificationService(status: .authorized)
+        let model = AppModel(
+            monitoringService: MonitoringService(automaticallyStarts: false),
+            settings: settings,
+            notificationController: NotificationController(service: service)
+        )
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
+        model.muteAlert(.aiCPU, until: start.addingTimeInterval(3_600))
+
+        model.evaluateAlert(after: .appModelFixture(aiCPUPercent: 90, timestamp: start))
+        model.evaluateAlert(after: .appModelFixture(aiCPUPercent: 90, timestamp: start.addingTimeInterval(1)))
+        await Task.yield()
+
+        XCTAssertNil(model.lastAlert)
+        XCTAssertTrue(service.sentAlerts.isEmpty)
+
+        model.evaluateAlert(after: .appModelFixture(
+            aiCPUPercent: 0,
+            aiMemoryBytes: 5_000_000_000,
+            timestamp: start.addingTimeInterval(2)
+        ))
+        model.evaluateAlert(after: .appModelFixture(
+            aiCPUPercent: 0,
+            aiMemoryBytes: 5_000_000_000,
+            timestamp: start.addingTimeInterval(3)
+        ))
+        await Task.yield()
+
+        XCTAssertEqual(model.lastAlert?.kind, .aiMemory)
+        XCTAssertEqual(service.sentAlerts.map(\.kind), [.aiMemory])
+    }
+
     func testStaleProcessSampleRestartsSustainedAlertTiming() {
         assertInvalidProcessSampleRestartsSustainedAlertTiming(
             .stale(message: "ps timed out")
@@ -133,6 +171,7 @@ private final class AppModelNotificationService: NotificationServicing {
 private extension DashboardSnapshot {
     static func appModelFixture(
         aiCPUPercent: Double,
+        aiMemoryBytes: Int64 = 0,
         timestamp: Date,
         processMetricAvailability: ProcessMetricAvailability = .available
     ) -> DashboardSnapshot {
@@ -152,7 +191,7 @@ private extension DashboardSnapshot {
                 batteryChargePercent: nil
             ),
             aiCPUPercent: aiCPUPercent,
-            aiMemoryBytes: 0,
+            aiMemoryBytes: aiMemoryBytes,
             leadingAIApplicationName: nil,
             hasActiveLocalModel: false,
             processMetricAvailability: processMetricAvailability

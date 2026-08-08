@@ -88,6 +88,30 @@ struct SettingsView: View {
                 }
                 .disabled(!settings.notificationsEnabled)
             }
+
+            Section("Alert mutes") {
+                let suppressions = settings.activeAlertSuppressions(at: Date())
+                if suppressions.isEmpty {
+                    Text("No alert mutes are active.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(suppressions, id: \.kind) { suppression in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(suppression.kind.displayTitle)
+                                Text("Muted until \(suppression.expiration.formatted(date: .abbreviated, time: .shortened))")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Clear") {
+                                settings.clearAlertSuppression(suppression.kind)
+                            }
+                        }
+                    }
+                }
+            }
+            .accessibilityIdentifier("settings.alertSuppressions")
         }
         .padding()
         .frame(width: 460)
@@ -139,5 +163,19 @@ struct SettingsView: View {
             get: { model.settings[keyPath: keyPath] },
             set: { model.settings[keyPath: keyPath] = $0 }
         )
+    }
+}
+
+@MainActor
+enum SettingsWindowController {
+    static func open() {
+        NSApplication.shared.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+
+    @available(macOS 14.0, *)
+    static func open(using openSettings: OpenSettingsAction) {
+        openSettings()
+        NSApplication.shared.activate(ignoringOtherApps: true)
     }
 }
