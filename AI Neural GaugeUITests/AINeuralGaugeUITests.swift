@@ -10,19 +10,15 @@ final class AINeuralGaugeUITests: XCTestCase {
     }
 
     @MainActor
-    private static func assertDefaultLaunchDoesNotOpenDashboard() async {
+    private static func assertDefaultLaunchDoesNotOpenDashboard() {
         let app = makeApplication(settingsSuiteName: freshSettingsSuiteName())
         app.launch()
 
-        let stayedHidden = await waitForExistence(
-            of: app.descendants(matching: .any)
+        XCTAssertFalse(
+            app.descendants(matching: .any)
                 .matching(identifier: "dashboard.healthSummary")
-                .firstMatch,
-            expected: false,
-            timeout: 1
-        )
-        XCTAssertTrue(
-            stayedHidden,
+                .firstMatch
+                .waitForExistence(timeout: 1),
             "The production default must remain a silent menu-bar launch."
         )
     }
@@ -32,7 +28,7 @@ final class AINeuralGaugeUITests: XCTestCase {
     }
 
     @MainActor
-    private static func assertDashboardActionMakesHealthSummaryVisible() async {
+    private static func assertDashboardActionMakesHealthSummaryVisible() {
         let app = makeApplication(settingsSuiteName: freshSettingsSuiteName())
         app.launchArguments.append("--ui-test-open-dashboard")
         app.launch()
@@ -40,9 +36,8 @@ final class AINeuralGaugeUITests: XCTestCase {
         let healthSummary = app.descendants(matching: .any)
             .matching(identifier: "dashboard.healthSummary")
             .firstMatch
-        let becameVisible = await waitForExistence(of: healthSummary, expected: true, timeout: 10)
         XCTAssertTrue(
-            becameVisible,
+            healthSummary.waitForExistence(timeout: 10),
             "The explicit dashboard action should reveal the decision-first health summary."
         )
     }
@@ -52,17 +47,12 @@ final class AINeuralGaugeUITests: XCTestCase {
     }
 
     @MainActor
-    private static func assertCompactIsDefaultAndDiagnosticCanBeSelected() async {
+    private static func assertCompactIsDefaultAndDiagnosticCanBeSelected() {
         let defaultApp = makeApplication(settingsSuiteName: freshSettingsSuiteName())
         defaultApp.launchArguments += ["--ui-test-menu-fixture"]
         defaultApp.launch()
         let defaultStatusItem = defaultApp.menuBars.statusItems["menu.statusItem"]
-        let defaultStatusItemExists = await waitForExistence(
-            of: defaultStatusItem,
-            expected: true,
-            timeout: 5
-        )
-        XCTAssertTrue(defaultStatusItemExists)
+        XCTAssertTrue(defaultStatusItem.waitForExistence(timeout: 5))
         XCTAssertTrue(defaultStatusItem.title.contains("menu-bar mode Compact"))
         XCTAssertTrue(defaultStatusItem.title.contains("3.2 GB"))
         XCTAssertFalse(defaultStatusItem.title.contains("18% · 3.2 GB"))
@@ -75,12 +65,7 @@ final class AINeuralGaugeUITests: XCTestCase {
         ]
         diagnosticApp.launch()
         let diagnosticStatusItem = diagnosticApp.menuBars.statusItems["menu.statusItem"]
-        let diagnosticStatusItemExists = await waitForExistence(
-            of: diagnosticStatusItem,
-            expected: true,
-            timeout: 5
-        )
-        XCTAssertTrue(diagnosticStatusItemExists)
+        XCTAssertTrue(diagnosticStatusItem.waitForExistence(timeout: 5))
         XCTAssertTrue(diagnosticStatusItem.title.contains("menu-bar mode Diagnostic"))
         XCTAssertTrue(diagnosticStatusItem.title.contains("18% · 3.2 GB"))
     }
@@ -97,21 +82,5 @@ final class AINeuralGaugeUITests: XCTestCase {
 
     private static func freshSettingsSuiteName() -> String {
         "com.scottray.ai-neural-gauge.uitests.\(UUID().uuidString)"
-    }
-
-    @MainActor
-    private static func waitForExistence(
-        of element: XCUIElement,
-        expected: Bool,
-        timeout: TimeInterval
-    ) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            let exists = element.exists
-            if expected, exists { return true }
-            if !expected, exists { return false }
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-        return element.exists == expected
     }
 }
