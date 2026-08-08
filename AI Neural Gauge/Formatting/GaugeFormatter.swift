@@ -49,6 +49,8 @@ enum GaugeFormatter {
             let seconds = max(0, Int(metricAgeSeconds.rounded()))
             let unit = seconds == 1 ? "second" : "seconds"
             parts.append("last sampled \(seconds) \(unit) ago")
+        } else {
+            parts.append("sample age is unavailable")
         }
         parts.append(provenance.accessibilityDescription)
         return parts.joined(separator: ", ")

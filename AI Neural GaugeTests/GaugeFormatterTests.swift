@@ -86,6 +86,16 @@ final class GaugeFormatterTests: XCTestCase {
         )
     }
 
+    func testAccessibilityExplicitlyCallsOutUnavailableStaleAge() {
+        XCTAssertEqual(
+            GaugeFormatter.menuBarAccessibilityDescription(
+                title: "3.2 GB stale", stateTitle: "Normal",
+                metricAgeSeconds: nil, provenance: .macOSSampled
+            ),
+            "AI Neural Gauge, Normal, 3.2 GB stale, sample age is unavailable, Sampled locally from macOS"
+        )
+    }
+
     func testDetailedPercentPreservesOneDecimalPlace() {
         XCTAssertEqual(GaugeFormatter.percent(7.45), "7.5%")
         XCTAssertEqual(GaugeFormatter.percent(nil), "--")
