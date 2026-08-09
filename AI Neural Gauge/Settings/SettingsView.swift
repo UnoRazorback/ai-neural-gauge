@@ -13,7 +13,7 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("General") {
+            Section {
                 Picker("Menu-bar detail", selection: menuBarDisplayMode) {
                     ForEach(MenuBarDisplayMode.allCases, id: \.self) { mode in
                         Text(mode.title).tag(mode)
@@ -42,6 +42,9 @@ struct SettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }
+            } header: {
+                Text("General")
+                    .accessibilityIdentifier("settings.general")
             }
 
             Section("Monitoring") {
@@ -97,7 +100,7 @@ struct SettingsView: View {
                 .disabled(!settings.notificationsEnabled)
             }
 
-            Section("Alert mutes") {
+            Section {
                 let suppressions = settings.activeAlertSuppressions(at: Date())
                 if suppressions.isEmpty {
                     Text("No alert mutes are active.")
@@ -119,12 +122,13 @@ struct SettingsView: View {
                         }
                     }
                 }
+            } header: {
+                Text("Alert mutes")
+                    .accessibilityIdentifier("settings.alertSuppressions")
             }
-            .accessibilityIdentifier("settings.alertSuppressions")
         }
         .padding()
         .frame(width: 460)
-        .accessibilityIdentifier("settings.general")
     }
 
     private var menuBarDisplayMode: Binding<MenuBarDisplayMode> { binding(\.menuBarDisplayMode) }

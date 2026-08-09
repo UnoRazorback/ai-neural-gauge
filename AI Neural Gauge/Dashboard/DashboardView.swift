@@ -171,7 +171,6 @@ struct DashboardView: View {
                 }
             }
         }
-        .accessibilityIdentifier("dashboard.backendStates")
     }
 
     private var trendSection: some View {

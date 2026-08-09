@@ -134,14 +134,24 @@ final class AINeuralGaugeUITests: XCTestCase {
             .matching(identifier: "dashboard.metric.AI CPU")
             .firstMatch
         XCTAssertTrue(provenance.waitForExistence(timeout: 10))
-        XCTAssertTrue(provenance.label.contains("Sampled locally from macOS"))
+        XCTAssertTrue(
+            (provenance.value as? String)?.contains("Sampled locally from macOS") == true,
+            "Metric AX attributes: title=\(provenance.title.debugDescription), label=\(provenance.label.debugDescription), value=\(String(describing: provenance.value))"
+        )
 
         let backend = app.descendants(matching: .any)
             .matching(identifier: "dashboard.backend.Ollama")
             .firstMatch
         XCTAssertTrue(backend.waitForExistence(timeout: 10))
-        XCTAssertTrue(backend.label.contains("Loaded"))
-        XCTAssertTrue(backend.label.contains("Reported by the local AI backend"))
+        let backendAccessibilityValue = backend.value as? String
+        XCTAssertTrue(
+            backendAccessibilityValue?.contains("Loaded") == true,
+            "Backend AX attributes: title=\(backend.title.debugDescription), label=\(backend.label.debugDescription), value=\(String(describing: backend.value))"
+        )
+        XCTAssertTrue(
+            backendAccessibilityValue?.contains("Reported by the local AI backend") == true,
+            "Backend AX attributes: title=\(backend.title.debugDescription), label=\(backend.label.debugDescription), value=\(String(describing: backend.value))"
+        )
     }
 
     func testAdjustSettingsAndMuteActionsAreWired() async {
