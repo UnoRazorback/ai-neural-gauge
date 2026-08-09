@@ -1,3 +1,4 @@
+import CFNetwork
 import Network
 import XCTest
 @testable import AI_Neural_Gauge
@@ -203,6 +204,34 @@ final class WorkloadActivityTests: XCTestCase {
         XCTAssertEqual(target.requestCount, 0, "A loopback redirect must never be followed.")
     }
 
+    func testLoopbackTransportBypassesExplicitReachableHTTPProxy() throws {
+        let targetBody = Data(#"{"source":"direct-target"}"#.utf8)
+        let target = try LoopbackHTTPTestServer(response: .ok(targetBody))
+        let proxy = try LoopbackHTTPTestServer(
+            response: .ok(Data(#"{"source":"proxy"}"#.utf8))
+        )
+        let proxyPort = proxy.port
+        let transport = LoopbackHTTPTransport(
+            deadline: 1,
+            maximumResponseBytes: 1_024,
+            configurationFactory: {
+                let configuration = URLSessionConfiguration.ephemeral
+                configuration.connectionProxyDictionary = [
+                    kCFNetworkProxiesHTTPEnable as String: true,
+                    kCFNetworkProxiesHTTPProxy as String: "127.0.0.1",
+                    kCFNetworkProxiesHTTPPort as String: proxyPort
+                ]
+                return configuration
+            }
+        )
+
+        let response = transport.load(url: target.url)
+
+        XCTAssertEqual(response, .response(statusCode: 200, data: targetBody))
+        XCTAssertEqual(target.requestCount, 1, "The numeric loopback target must receive the request directly.")
+        XCTAssertEqual(proxy.requestCount, 0, "The loopback request must never enter a configured HTTP proxy.")
+    }
+
     func testLoopbackTransportCancelsSlowRequestAtDeadline() throws {
         let server = try LoopbackHTTPTestServer(response: .waitForClientCancellation)
         let transport = LoopbackHTTPTransport(deadline: 0.1, maximumResponseBytes: 1_024)
@@ -248,7 +277,11 @@ private final class LoopbackHTTPTestServer: @unchecked Sendable {
     private var storedRequestCount = 0
 
     var url: URL {
-        URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/test")!
+        URL(string: "http://127.0.0.1:\(port)/test")!
+    }
+
+    var port: Int {
+        Int(listener.port!.rawValue)
     }
 
     init(response: Response) throws {

@@ -1,4 +1,6 @@
+import CFNetwork
 import Foundation
+import Network
 
 public enum OllamaResponseParser {
     public static func activities(fromJSON data: Data) -> [WorkloadActivity] {
@@ -224,12 +226,20 @@ private enum LoopbackClient {
 final class LoopbackHTTPTransport: @unchecked Sendable {
     private let deadline: TimeInterval
     private let maximumResponseBytes: Int
+    private let configurationFactory: @Sendable () -> URLSessionConfiguration
 
-    init(deadline: TimeInterval = 1, maximumResponseBytes: Int = 1_048_576) {
+    init(
+        deadline: TimeInterval = 1,
+        maximumResponseBytes: Int = 1_048_576,
+        configurationFactory: @escaping @Sendable () -> URLSessionConfiguration = {
+            .ephemeral
+        }
+    ) {
         precondition(deadline > 0)
         precondition(maximumResponseBytes > 0)
         self.deadline = deadline
         self.maximumResponseBytes = maximumResponseBytes
+        self.configurationFactory = configurationFactory
     }
 
     func load(url: URL) -> LoopbackResponse {
@@ -243,7 +253,8 @@ final class LoopbackHTTPTransport: @unchecked Sendable {
         delegateQueue.name = "AI Neural Gauge loopback transport"
         delegateQueue.maxConcurrentOperationCount = 1
 
-        let configuration = URLSessionConfiguration.ephemeral
+        let configuration = configurationFactory()
+        Self.disableProxyRouting(on: configuration)
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
@@ -277,6 +288,19 @@ final class LoopbackHTTPTransport: @unchecked Sendable {
         let response = state.response
         session.finishTasksAndInvalidate()
         return response
+    }
+
+    private static func disableProxyRouting(on configuration: URLSessionConfiguration) {
+        configuration.connectionProxyDictionary = [
+            kCFNetworkProxiesHTTPEnable as String: false,
+            kCFNetworkProxiesHTTPSEnable as String: false,
+            kCFNetworkProxiesSOCKSEnable as String: false,
+            kCFNetworkProxiesProxyAutoConfigEnable as String: false,
+            kCFNetworkProxiesProxyAutoDiscoveryEnable as String: false
+        ]
+        if #available(macOS 14.0, *) {
+            configuration.proxyConfigurations = []
+        }
     }
 
     private static func isNumericLoopbackHTTPURL(_ url: URL) -> Bool {
