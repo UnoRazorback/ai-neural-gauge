@@ -119,12 +119,16 @@ Focused unit tests can use the `AI Neural GaugeTests` scheme. Contributions must
 XCODE_BETA_PATH="/Applications/Xcode-beta.app" \
 scripts/build-release.sh
 
+release_verify_dir="$(mktemp -d /tmp/ai-neural-gauge-release-verify.XXXXXX)"
+ditto -x -k \
+  "dist/AI-Neural-Gauge-0.3.1-beta.1.zip" \
+  "$release_verify_dir"
 XCODE_BETA_PATH="/Applications/Xcode-beta.app" \
 scripts/verify-release.sh \
-  "dist/AI-Neural-Gauge-0.3.1-beta.1/AI Neural Gauge.app"
+  "$release_verify_dir/AI-Neural-Gauge-0.3.1-beta.1/AI Neural Gauge.app"
 ```
 
-This produces `dist/AI-Neural-Gauge-0.3.1-beta.1.zip` and its separately downloadable `dist/AI-Neural-Gauge-0.3.1-beta.1.zip.sha256` checksum with marketing version 0.3.1 and build 4. The build verifies the checksum before reporting success. The local release is ad-hoc signed for integrity verification by default. If `AI_GAUGE_SIGNING_IDENTITY` is set, the staged app is signed with that exact identity, hardened runtime, and a timestamp. Public distribution still requires an appropriate Developer ID identity and Apple notarization.
+This produces `dist/AI-Neural-Gauge-0.3.1-beta.1.zip` and its separately downloadable `dist/AI-Neural-Gauge-0.3.1-beta.1.zip.sha256` checksum with marketing version 0.3.1 and build 4. Signing, verification, and ZIP creation occur in a temporary local build root so File Provider metadata cannot race the code signature; only the immutable ZIP and checksum are copied into `dist`. The build verifies the checksum before reporting success. The local release is ad-hoc signed for integrity verification by default. If `AI_GAUGE_SIGNING_IDENTITY` is set, the packaged app is signed with that exact identity, hardened runtime, and a timestamp. Public distribution still requires an appropriate Developer ID identity and Apple notarization.
 
 ## Known telemetry limitations
 

@@ -109,6 +109,35 @@ test_interrupted_write_leaves_no_partial_or_published_checksum() {
     fi
 }
 
+test_publish_release_zip_does_not_stage_mutable_app_in_output() {
+    local fixture_dir="${TEST_ROOT}/package"
+    local source_app="${fixture_dir}/source/AI Neural Gauge.app"
+    local output_dir="${fixture_dir}/output"
+    local zip_path="${output_dir}/AI-Neural-Gauge-0.3.1-beta.1.zip"
+    local checksum_path="${zip_path}.sha256"
+    mkdir -p "${source_app}/Contents/MacOS" "${output_dir}"
+    printf 'signed app fixture\n' > "${source_app}/Contents/MacOS/AI Neural Gauge"
+
+    publish_release_zip \
+        "${source_app}" \
+        "0.3.1-beta.1" \
+        "${zip_path}" \
+        "${checksum_path}"
+
+    [[ -f "${zip_path}" ]] || fail "release ZIP was not published"
+    [[ -f "${checksum_path}" ]] || fail "release checksum was not published"
+    [[ ! -e "${output_dir}/AI-Neural-Gauge-0.3.1-beta.1" ]] ||
+        fail "mutable app staging directory was published beside the ZIP"
+    /usr/bin/unzip -Z1 "${zip_path}" |
+        /usr/bin/grep -Fxq \
+            'AI-Neural-Gauge-0.3.1-beta.1/AI Neural Gauge.app/Contents/MacOS/AI Neural Gauge' ||
+        fail "release ZIP does not contain the expected app payload"
+    (
+        cd "${output_dir}"
+        /usr/bin/shasum -a 256 -c "$(basename "${checksum_path}")" >/dev/null
+    ) || fail "published package checksum did not verify"
+}
+
 apply_test_shasum_wrapper() {
     local wrapper_path="$1"
     {
@@ -145,5 +174,6 @@ test_successful_checksum_is_published_and_verifies
 test_missing_zip_cannot_leave_a_stale_checksum
 test_failed_final_verification_removes_published_checksum
 test_interrupted_write_leaves_no_partial_or_published_checksum
+test_publish_release_zip_does_not_stage_mutable_app_in_output
 
 echo "release artifact checksum tests passed"
