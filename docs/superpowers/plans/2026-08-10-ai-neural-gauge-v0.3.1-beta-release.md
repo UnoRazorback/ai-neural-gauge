@@ -89,7 +89,6 @@ Expected: exit code 0, including when the history is empty.
 ### Task 3: Build, Submit, and Staple the Release Candidate
 
 **Files:**
-- Produce: `dist/AI-Neural-Gauge-0.3.1-beta.1/AI Neural Gauge.app`
 - Produce: `dist/AI-Neural-Gauge-0.3.1-beta.1.zip`
 - Produce: `dist/AI-Neural-Gauge-0.3.1-beta.1.zip.sha256`
 
@@ -108,7 +107,7 @@ AI_GAUGE_SIGNING_IDENTITY="Developer ID Application: John Scott Ray (DZ8B5454ZN)
 scripts/build-release.sh
 ```
 
-Expected: 168 tests pass, archive succeeds, the extracted app is Developer ID signed with Hardened Runtime, and the initial ZIP checksum verifies.
+Expected: 168 tests pass, archive succeeds, the temporarily packaged app is Developer ID signed with Hardened Runtime, and the initial ZIP checksum verifies. Only the immutable ZIP and checksum are published into `dist`.
 
 - [ ] **Step 2: Submit the signed ZIP and wait for Apple's verdict**
 
@@ -138,10 +137,15 @@ Do not staple or package an invalid submission.
 - [ ] **Step 3: Staple and validate the accepted ticket**
 
 ```bash
+xcrun_staple_dir="$(mktemp -d /tmp/ai-neural-gauge-v031-staple.XXXXXX)"
+ditto -x -k \
+  "dist/AI-Neural-Gauge-0.3.1-beta.1.zip" \
+  "$xcrun_staple_dir"
+staple_app="$xcrun_staple_dir/AI-Neural-Gauge-0.3.1-beta.1/AI Neural Gauge.app"
 xcrun stapler staple \
-  "dist/AI-Neural-Gauge-0.3.1-beta.1/AI Neural Gauge.app"
+  "$staple_app"
 xcrun stapler validate \
-  "dist/AI-Neural-Gauge-0.3.1-beta.1/AI Neural Gauge.app"
+  "$staple_app"
 ```
 
 Expected: both commands succeed and report a valid ticket.
@@ -149,15 +153,12 @@ Expected: both commands succeed and report a valid ticket.
 - [ ] **Step 4: Rebuild the public ZIP and checksum from the stapled app**
 
 ```bash
-cd dist
-zip -qry -X "AI-Neural-Gauge-0.3.1-beta.1.zip.new" \
-  "AI-Neural-Gauge-0.3.1-beta.1"
-mv "AI-Neural-Gauge-0.3.1-beta.1.zip.new" \
-  "AI-Neural-Gauge-0.3.1-beta.1.zip"
-shasum -a 256 "AI-Neural-Gauge-0.3.1-beta.1.zip" \
-  > "AI-Neural-Gauge-0.3.1-beta.1.zip.sha256.new"
-mv "AI-Neural-Gauge-0.3.1-beta.1.zip.sha256.new" \
-  "AI-Neural-Gauge-0.3.1-beta.1.zip.sha256"
+source scripts/release-artifacts.sh
+publish_release_zip \
+  "$staple_app" \
+  "0.3.1-beta.1" \
+  "$PWD/dist/AI-Neural-Gauge-0.3.1-beta.1.zip" \
+  "$PWD/dist/AI-Neural-Gauge-0.3.1-beta.1.zip.sha256"
 ```
 
 Expected: checksum validation from the `dist` directory succeeds.

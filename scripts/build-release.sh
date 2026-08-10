@@ -14,8 +14,7 @@ BUILD_ROOT="$(mktemp -d "/tmp/ai-neural-gauge-release.XXXXXX")"
 readonly BUILD_ROOT
 readonly ARCHIVE_PATH="${BUILD_ROOT}/AI Neural Gauge.xcarchive"
 readonly SIGNING_APP="${BUILD_ROOT}/AI Neural Gauge.app"
-readonly STAGE_DIR="${ROOT_DIR}/dist/AI-Neural-Gauge-${ARTIFACT_VERSION}"
-readonly STAGED_APP="${STAGE_DIR}/AI Neural Gauge.app"
+readonly LEGACY_STAGE_DIR="${ROOT_DIR}/dist/AI-Neural-Gauge-${ARTIFACT_VERSION}"
 readonly ZIP_PATH="${ROOT_DIR}/dist/AI-Neural-Gauge-${ARTIFACT_VERSION}.zip"
 readonly CHECKSUM_PATH="${ZIP_PATH}.sha256"
 
@@ -55,13 +54,13 @@ verify_toolchain() {
 }
 
 clean_release_outputs() {
-    [[ "${STAGE_DIR}" == "${ROOT_DIR}/dist/AI-Neural-Gauge-${ARTIFACT_VERSION}" ]] ||
+    [[ "${LEGACY_STAGE_DIR}" == "${ROOT_DIR}/dist/AI-Neural-Gauge-${ARTIFACT_VERSION}" ]] ||
         fail "refusing to clean unexpected staging path"
 
-    rm -rf "${STAGE_DIR}"
+    rm -rf "${LEGACY_STAGE_DIR}"
     rm -f "${ZIP_PATH}"
     remove_release_checksum "${CHECKSUM_PATH}"
-    mkdir -p "${STAGE_DIR}"
+    mkdir -p "$(dirname "${ZIP_PATH}")"
 }
 
 clean_release_outputs
@@ -103,15 +102,12 @@ else
     /usr/bin/codesign --force --deep --options runtime --sign - "${SIGNING_APP}"
 fi
 
-/usr/bin/ditto "${SIGNING_APP}" "${STAGED_APP}"
-"${SCRIPT_DIR}/verify-release.sh" "${STAGED_APP}"
+"${SCRIPT_DIR}/verify-release.sh" "${SIGNING_APP}"
+publish_release_zip \
+    "${SIGNING_APP}" \
+    "${ARTIFACT_VERSION}" \
+    "${ZIP_PATH}" \
+    "${CHECKSUM_PATH}"
 
-(
-    cd "${ROOT_DIR}/dist"
-    /usr/bin/zip -qry -X "${ZIP_PATH}" "$(basename "${STAGE_DIR}")"
-)
-write_release_checksum "${ZIP_PATH}" "${CHECKSUM_PATH}"
-
-echo "Release app: ${STAGED_APP}"
 echo "Release ZIP: ${ZIP_PATH}"
 echo "Release checksum: ${CHECKSUM_PATH}"
