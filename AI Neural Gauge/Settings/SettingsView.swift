@@ -13,11 +13,24 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("General") {
-                Picker("Menu-bar metric", selection: menuBarMetric) {
-                    ForEach(MenuBarMetric.allCases, id: \.self) { metric in
-                        Text(metric.title).tag(metric)
+            Section {
+                Picker("Menu-bar detail", selection: menuBarDisplayMode) {
+                    ForEach(MenuBarDisplayMode.allCases, id: \.self) { mode in
+                        Text(mode.title).tag(mode)
                     }
+                }
+                .accessibilityIdentifier("settings.menuBarDisplayMode")
+                Text("Minimal shows the Neural Dial only. Compact adds one selected metric. Diagnostic shows AI CPU and AI memory together.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
+                if settings.menuBarDisplayMode == .compact {
+                    Picker("Compact metric", selection: menuBarMetric) {
+                        ForEach(MenuBarMetric.allCases, id: \.self) { metric in
+                            Text(metric.title).tag(metric)
+                        }
+                    }
+                    .accessibilityIdentifier("settings.compactMetric")
                 }
 
                 Toggle("Launch at login", isOn: launchAtLoginEnabled)
@@ -29,6 +42,9 @@ struct SettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }
+            } header: {
+                Text("General")
+                    .accessibilityIdentifier("settings.general")
             }
 
             Section("Monitoring") {
@@ -44,6 +60,9 @@ struct SettingsView: View {
                 }
                 Toggle("Use battery refresh while unplugged", isOn: adaptOnBattery)
                 Toggle("Use battery refresh in Low Power Mode", isOn: adaptForLowPowerMode)
+                Text("Scheduled Ollama and LM Studio checks have a 15-second minimum interval. Refresh Now may request an immediate loopback-only sample.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Notifications") {
@@ -80,12 +99,39 @@ struct SettingsView: View {
                 }
                 .disabled(!settings.notificationsEnabled)
             }
+
+            Section {
+                let suppressions = settings.activeAlertSuppressions(at: Date())
+                if suppressions.isEmpty {
+                    Text("No alert mutes are active.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(suppressions, id: \.kind) { suppression in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(suppression.kind.displayTitle)
+                                Text("Muted until \(suppression.expiration.formatted(date: .abbreviated, time: .shortened))")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Clear") {
+                                settings.clearAlertSuppression(suppression.kind)
+                            }
+                            .accessibilityLabel("Clear \(suppression.kind.displayTitle) alert mute")
+                        }
+                    }
+                }
+            } header: {
+                Text("Alert mutes")
+                    .accessibilityIdentifier("settings.alertSuppressions")
+            }
         }
         .padding()
         .frame(width: 460)
-        .accessibilityIdentifier("settings.general")
     }
 
+    private var menuBarDisplayMode: Binding<MenuBarDisplayMode> { binding(\.menuBarDisplayMode) }
     private var menuBarMetric: Binding<MenuBarMetric> { binding(\.menuBarMetric) }
     private var acRefreshSeconds: Binding<Int> { binding(\.acRefreshSeconds) }
     private var batteryRefreshSeconds: Binding<Int> { binding(\.batteryRefreshSeconds) }
@@ -130,5 +176,19 @@ struct SettingsView: View {
             get: { model.settings[keyPath: keyPath] },
             set: { model.settings[keyPath: keyPath] = $0 }
         )
+    }
+}
+
+@MainActor
+enum SettingsWindowController {
+    static func open() {
+        NSApplication.shared.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+
+    @available(macOS 14.0, *)
+    static func open(using openSettings: OpenSettingsAction) {
+        openSettings()
+        NSApplication.shared.activate(ignoringOtherApps: true)
     }
 }

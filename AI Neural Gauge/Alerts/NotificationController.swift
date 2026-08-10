@@ -27,7 +27,7 @@ private final class SystemNotificationService: NotificationServicing {
     func send(_ alert: GaugeAlert) async throws {
         let content = UNMutableNotificationContent()
         content.title = alert.title
-        content.body = alert.message
+        content.body = alert.notificationBody
         content.sound = .default
         try await center.add(UNNotificationRequest(identifier: "gauge-alert-\(alert.kind.rawValue)-\(UUID().uuidString)", content: content, trigger: nil))
     }

@@ -18,12 +18,14 @@ AI Neural Gauge is a private, local-first macOS menu-bar monitor for understandi
 
 ## Features
 
-- Silent `MenuBarExtra` launch with the accessible Neural Dial template glyph and a selectable compact metric.
+- Silent `MenuBarExtra` launch with the accessible Neural Dial template glyph and three selectable detail modes: Minimal (icon only), Compact (one chosen AI CPU or memory metric), and Diagnostic (AI CPU and memory together). Compact with AI memory is the default.
 - Native SwiftUI dashboard for health, AI CPU/memory, process groups, short in-memory trends, per-core CPU, GPU availability, and source diagnostics.
 - Process classification that groups known AI apps and helpers while showing confidence rather than claiming false precision.
 - Apple-silicon health sampling for CPU, unified-memory pressure, swap, thermal state, battery/AC power, and Low Power Mode.
-- Local workload context from Ollama, LM Studio, recent Codex/Claude Code session metadata, and supported active browser tabs.
-- Battery-aware refresh intervals, pause/manual refresh, launch at login, and opt-in sustained alerts with cooldowns.
+- Local workload context from Ollama, LM Studio, recent Codex/Claude Code session metadata, and supported active browser tabs, with explicit Active, Loaded, Idle, Disconnected, and Activity unavailable backend states.
+- Battery-aware refresh intervals, pause/manual refresh, launch at login, and opt-in sustained alerts with severity, the triggering condition, local correlation context when available, and a suggested action.
+- Per-alert-kind **Mute for 1 hour** controls plus a Settings list for reviewing or clearing active mutes; muting one kind does not suppress another.
+- Provenance labels distinguish **macOS sampled**, **Backend reported**, and **Estimated** values throughout diagnostic views.
 - Explicit stale and unavailable states; failed samplers are never silently rendered as zero.
 - No analytics, crash reporting, remote telemetry, persistent monitoring history, or third-party runtime dependencies.
 
@@ -52,7 +54,7 @@ The version check must print both `Xcode 27.0` and `Build version 27A5228h`.
 
 ## Privacy and local data sources
 
-AI Neural Gauge sends no telemetry. Sampling and classification happen on the Mac, and the rolling trend exists only in memory. Settings such as refresh intervals and alert choices are stored locally.
+AI Neural Gauge sends no telemetry. Sampling and classification happen on the Mac, and the rolling trend exists only in memory. Settings such as refresh intervals, menu mode, alert choices, and active one-hour alert mutes are stored locally.
 
 The app reads:
 
@@ -119,17 +121,17 @@ scripts/build-release.sh
 
 XCODE_BETA_PATH="/Applications/Xcode-beta.app" \
 scripts/verify-release.sh \
-  "dist/AI-Neural-Gauge-0.3.0/AI Neural Gauge.app"
+  "dist/AI-Neural-Gauge-0.3.1-beta.1/AI Neural Gauge.app"
 ```
 
-This produces `dist/AI-Neural-Gauge-0.3.0.zip`. The local release is ad-hoc signed for integrity verification; public distribution still requires a Developer ID signature and Apple notarization.
+This produces `dist/AI-Neural-Gauge-0.3.1-beta.1.zip` and its separately downloadable `dist/AI-Neural-Gauge-0.3.1-beta.1.zip.sha256` checksum with marketing version 0.3.1 and build 4. The build verifies the checksum before reporting success. The local release is ad-hoc signed for integrity verification by default. If `AI_GAUGE_SIGNING_IDENTITY` is set, the staged app is signed with that exact identity, hardened runtime, and a timestamp. Public distribution still requires an appropriate Developer ID identity and Apple notarization.
 
 ## Known telemetry limitations
 
 - AI process attribution is classification and correlation, not proof that a process caused a system-wide condition.
 - Apple unified memory is shown as unified memory; the app does not pretend it is a discrete VRAM meter.
 - `ioreg` GPU keys vary by hardware and macOS release. Missing or unsupported values are labeled unavailable. Neural Engine utilization is not reported.
-- Local model endpoints reveal loaded/resident models, not necessarily an active inference phase or tokens per second.
+- Local backend states reflect only what each loopback endpoint can report. A Loaded Ollama or LM Studio model is resident, but residency does not prove active inference; Activity unavailable means the endpoint did not expose enough evidence to distinguish activity.
 - Browser inspection covers only the active tab in visible windows of supported browsers and requires Automation permission.
 - Recent Codex/Claude activity is inferred from local session metadata and modification time; the app does not inspect prompt text for display.
 - The dashboard trend is a short, in-memory session window and resets when the app exits.

@@ -47,6 +47,8 @@ struct CompactStatusView: View {
                 )
                 compactDetail("Mac", value: systemCondition, symbol: systemSymbol)
             }
+
+            backendStateRow
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("menu.status")
@@ -99,6 +101,39 @@ struct CompactStatusView: View {
         }
     }
 
+    @ViewBuilder
+    private var backendStateRow: some View {
+        if let backendState = snapshot.localBackendStates.first(where: { $0.status != .disconnected }) {
+            HStack(alignment: .top, spacing: 7) {
+                Image(systemName: "desktopcomputer")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 14)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(backendState.backend.rawValue)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        ProvenanceBadge(provenance: backendState.provenance)
+                    }
+                    Text(backendState.displayText(now: snapshot.timestamp))
+                        .font(.callout.weight(.medium))
+                        .lineLimit(2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(backendState.accessibilityDescription(now: snapshot.timestamp))
+            .accessibilityIdentifier("menu.backendState")
+        } else if !snapshot.localBackendStates.isEmpty,
+                  snapshot.localBackendStates.allSatisfy({ $0.status == .disconnected }) {
+            Label("Local backends disconnected", systemImage: "desktopcomputer.trianglebadge.exclamationmark")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("menu.backendState")
+        }
+    }
+
     private func compactMetric(_ title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title.uppercased())
@@ -126,5 +161,54 @@ struct CompactStatusView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct AlertActionsView: View {
+    let alert: GaugeAlert
+    let mute: () -> Void
+    let adjustSettings: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Label(alert.title, systemImage: alert.severity == .critical ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
+                .font(.headline)
+                .foregroundStyle(alert.severity == .critical ? Color.red : Color.orange)
+
+            Text(alert.condition)
+                .font(.callout.weight(.medium))
+            if let correlationNote = alert.correlationNote {
+                Text(correlationNote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Text(alert.suggestedAction)
+                .font(.callout)
+
+            HStack {
+                Button("Adjust Settings", action: adjustSettings)
+                    .accessibilityIdentifier("alert.adjustSettings")
+                Button("Mute for 1 hour", action: mute)
+                    .accessibilityIdentifier("alert.muteOneHour")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .instrumentPanel()
+        .accessibilityElement(children: .contain)
+    }
+}
+
+@available(macOS 14.0, *)
+struct ModernAlertActionsView: View {
+    let alert: GaugeAlert
+    let mute: () -> Void
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        AlertActionsView(
+            alert: alert,
+            mute: mute,
+            adjustSettings: { SettingsWindowController.open(using: openSettings) }
+        )
     }
 }

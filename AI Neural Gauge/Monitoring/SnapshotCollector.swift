@@ -19,6 +19,7 @@ public actor SnapshotCollector: SnapshotCollecting {
     private let classifier: AIProcessClassifier
     private let logicalCoreCount: Int
     private var lastSuccessfulProcessRecords: [ProcessRecord]?
+    private var lastSuccessfulProcessSampledAt: Date?
 
     public init() {
         let processes = ProcessListSampler()
@@ -65,7 +66,11 @@ public actor SnapshotCollector: SnapshotCollecting {
         async let health = healthSample()
         async let workloads = workloadSample(forceWorkloads)
         let (processesResult, coresResult, gpuResultValue, healthValue, workloadValue) = await (processResult, coreResult, gpuResult, health, workloads)
-        let (records, processMetricAvailability) = processRecords(from: processesResult)
+        let collectedAt = now()
+        let (records, processMetricAvailability) = processRecords(
+            from: processesResult,
+            sampledAt: collectedAt
+        )
         let processes = classifier.classify(records)
         let groups = ProcessGrouper.group(processes)
         let summary = ResourceSummary(processes: processes)
@@ -84,16 +89,16 @@ public actor SnapshotCollector: SnapshotCollecting {
             .failed(message: message)
         }
         let leadingName = groups.first?.name
-        let hasLocalModel = workloadValue.activities.contains { $0.route == .local } || processes.contains { process in
-            let text = "\(process.record.commandName) \(process.record.arguments)".lowercased()
-            return text.contains("ollama") || text.contains("lmstudio") || text.contains("lm studio") || text.contains("llama")
+        let hasLocalModel = workloadValue.backendStates.contains { state in
+            state.status == .active
         }
         return DashboardSnapshot(
-            timestamp: now(), isAvailable: true, health: healthValue,
+            timestamp: collectedAt, isAvailable: true, health: healthValue,
             aiCPUPercent: wholeMacCPUPercent,
             aiSummedCPUPercent: summary.totalCPUPercent,
             aiMemoryBytes: summary.totalMemoryBytes,
             leadingAIApplicationName: leadingName, hasActiveLocalModel: hasLocalModel,
+            localBackendStates: workloadValue.backendStates,
             processes: processes, groups: groups, summary: summary, coreUsage: coresResult.value,
             gpuTelemetry: gpuResultValue.value,
             history: [],
@@ -101,7 +106,8 @@ public actor SnapshotCollector: SnapshotCollecting {
             diagnostics: diagnostics,
             activities: workloadValue.activities,
             sourceAvailability: sourceAvailability,
-            processMetricAvailability: processMetricAvailability
+            processMetricAvailability: processMetricAvailability,
+            processMetricsSampledAt: lastSuccessfulProcessSampledAt
         )
     }
 
@@ -110,11 +116,13 @@ public actor SnapshotCollector: SnapshotCollecting {
     }
 
     private func processRecords(
-        from result: SampleResult<[ProcessRecord]>
+        from result: SampleResult<[ProcessRecord]>,
+        sampledAt: Date
     ) -> ([ProcessRecord], ProcessMetricAvailability) {
         switch result {
         case .success(let records):
             lastSuccessfulProcessRecords = records
+            lastSuccessfulProcessSampledAt = sampledAt
             return (records, .available)
         case .failure(_, let message, let fallback):
             if let lastSuccessfulProcessRecords {

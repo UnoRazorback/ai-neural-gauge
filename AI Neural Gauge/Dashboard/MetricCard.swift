@@ -6,27 +6,33 @@ struct MetricCard: View {
     let detail: String?
     let systemImage: String
     let tint: Color
+    let provenance: MetricProvenance
 
     init(
         _ title: String,
         value: String,
         detail: String? = nil,
         systemImage: String,
-        tint: Color = .accentColor
+        tint: Color = .accentColor,
+        provenance: MetricProvenance
     ) {
         self.title = title
         self.value = value
         self.detail = detail
         self.systemImage = systemImage
         self.tint = tint
+        self.provenance = provenance
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(title)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(.secondary)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    ProvenanceBadge(provenance: provenance)
+                }
                 Spacer()
                 Image(systemName: systemImage)
                     .foregroundStyle(tint)
@@ -46,7 +52,20 @@ struct MetricCard: View {
         .frame(maxWidth: .infinity, minHeight: 82, alignment: .topLeading)
         .instrumentPanel()
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title), \(value)\(detail.map { ", \($0)" } ?? "")")
+        .accessibilityLabel("\(title), \(value), \(provenance.accessibilityDescription)\(detail.map { ", \($0)" } ?? "")")
+        .accessibilityIdentifier("dashboard.metric.\(title)")
+    }
+}
+
+struct ProvenanceBadge: View {
+    let provenance: MetricProvenance
+
+    var body: some View {
+        Text(provenance.title)
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(.secondary)
+            .help(provenance.helpText)
+            .accessibilityLabel(provenance.accessibilityDescription)
     }
 }
 

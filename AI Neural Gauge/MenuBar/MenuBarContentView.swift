@@ -20,6 +20,12 @@ struct MenuBarContentView: View {
             )
             .padding(16)
 
+            if let alert = model.lastAlert {
+                alertActions(for: alert)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+            }
+
             Divider()
 
             VStack(spacing: 4) {
@@ -66,6 +72,22 @@ struct MenuBarContentView: View {
         NSApplication.shared.activate(ignoringOtherApps: true)
     }
 
+    @ViewBuilder
+    private func alertActions(for alert: GaugeAlert) -> some View {
+        if #available(macOS 14.0, *) {
+            ModernAlertActionsView(
+                alert: alert,
+                mute: { model.muteAlert(alert.kind, until: Date().addingTimeInterval(3_600)) }
+            )
+        } else {
+            AlertActionsView(
+                alert: alert,
+                mute: { model.muteAlert(alert.kind, until: Date().addingTimeInterval(3_600)) },
+                adjustSettings: { SettingsWindowController.open() }
+            )
+        }
+    }
+
     private func actionButton(
         _ title: String,
         systemImage: String,
@@ -82,14 +104,13 @@ struct MenuBarContentView: View {
     }
 }
 
-private struct SettingsActionButton: View {
+struct SettingsActionButton: View {
     var body: some View {
         if #available(macOS 14.0, *) {
             ModernSettingsActionButton()
         } else {
             Button {
-                NSApplication.shared.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-                NSApplication.shared.activate(ignoringOtherApps: true)
+                SettingsWindowController.open()
             } label: {
                 Label("Settings", systemImage: "gearshape")
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -99,6 +120,7 @@ private struct SettingsActionButton: View {
             }
             .buttonStyle(.plain)
             .keyboardShortcut(",", modifiers: .command)
+            .accessibilityIdentifier("menu.settings")
         }
     }
 }
@@ -109,8 +131,7 @@ private struct ModernSettingsActionButton: View {
 
     var body: some View {
         Button {
-            openSettings()
-            NSApplication.shared.activate(ignoringOtherApps: true)
+            SettingsWindowController.open(using: openSettings)
         } label: {
             Label("Settings", systemImage: "gearshape")
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -120,5 +141,6 @@ private struct ModernSettingsActionButton: View {
         }
         .buttonStyle(.plain)
         .keyboardShortcut(",", modifiers: .command)
+        .accessibilityIdentifier("menu.settings")
     }
 }

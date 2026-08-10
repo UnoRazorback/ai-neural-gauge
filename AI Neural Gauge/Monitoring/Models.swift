@@ -76,6 +76,84 @@ public enum SamplingSource: String, Equatable, Sendable {
     case workloads
 }
 
+public enum MetricProvenance: String, Equatable, Sendable {
+    case macOSSampled
+    case backendReported
+    case estimated
+
+    public var title: String {
+        switch self {
+        case .macOSSampled: "macOS sampled"
+        case .backendReported: "Backend reported"
+        case .estimated: "Estimated"
+        }
+    }
+
+    public var accessibilityDescription: String {
+        switch self {
+        case .macOSSampled: "Sampled locally from macOS"
+        case .backendReported: "Reported by the local AI backend"
+        case .estimated: "Estimated from local evidence; not directly reported"
+        }
+    }
+
+    public var helpText: String {
+        switch self {
+        case .macOSSampled: "Sampled locally from macOS APIs or system tools."
+        case .backendReported: "Reported by a supported loopback AI backend."
+        case .estimated: "Inferred from local evidence and not directly reported."
+        }
+    }
+}
+
+public enum DiagnosticMetric: String, CaseIterable, Sendable {
+    case aiCPU, aiMemory, systemCPU, memoryPressure, swap, power, lowPowerMode
+    case thermal, perCoreCPU, gpu, processClassification, browserClassification
+    case codexSession, claudeSession, ollamaModel, lmStudioModel
+
+    public var provenance: MetricProvenance {
+        switch self {
+        case .ollamaModel, .lmStudioModel: .backendReported
+        case .processClassification, .browserClassification, .codexSession, .claudeSession: .estimated
+        default: .macOSSampled
+        }
+    }
+}
+
+public enum DiagnosticSource: String, CaseIterable, Sendable {
+    case ollama
+    case lmStudio
+    case browser
+    case codex
+    case claudeCode
+    case processList
+    case coreUsage
+    case gpu
+    case systemHealth
+    case workloads
+
+    public var provenance: MetricProvenance {
+        switch self {
+        case .ollama, .lmStudio: .backendReported
+        case .browser, .codex, .claudeCode, .workloads: .estimated
+        case .processList, .coreUsage, .gpu, .systemHealth: .macOSSampled
+        }
+    }
+
+    public static func provenance(forRawValue value: String) -> MetricProvenance {
+        Self(rawValue: value)?.provenance ?? .estimated
+    }
+}
+
+public extension WorkloadActivity.Kind {
+    var provenance: MetricProvenance {
+        switch self {
+        case .ollama, .lmStudio: .backendReported
+        default: .estimated
+        }
+    }
+}
+
 public struct SamplingDiagnostic: Equatable, Sendable {
     public let source: SamplingSource
     public let message: String
@@ -138,9 +216,11 @@ public struct DashboardSnapshot: Equatable, Sendable {
     public let aiMemoryBytes: Int64
     public let leadingAIApplicationName: String?
     public let hasActiveLocalModel: Bool
+    public let localBackendStates: [LocalBackendState]
     public let activities: [WorkloadActivity]
     public let sourceAvailability: [String: SourceAvailability]
     public let processMetricAvailability: ProcessMetricAvailability
+    public let processMetricsSampledAt: Date?
 
     public init(
         timestamp: Date = .now,
@@ -151,6 +231,7 @@ public struct DashboardSnapshot: Equatable, Sendable {
         aiMemoryBytes: Int64,
         leadingAIApplicationName: String?,
         hasActiveLocalModel: Bool,
+        localBackendStates: [LocalBackendState] = [],
         processes: [ClassifiedProcess] = [],
         groups: [AppGroup] = [],
         summary: ResourceSummary? = nil,
@@ -161,7 +242,8 @@ public struct DashboardSnapshot: Equatable, Sendable {
         diagnostics: [SamplingDiagnostic] = [],
         activities: [WorkloadActivity] = [],
         sourceAvailability: [String: SourceAvailability] = [:],
-        processMetricAvailability: ProcessMetricAvailability = .available
+        processMetricAvailability: ProcessMetricAvailability = .available,
+        processMetricsSampledAt: Date? = nil
     ) {
         self.timestamp = timestamp
         self.isAvailable = isAvailable
@@ -179,9 +261,11 @@ public struct DashboardSnapshot: Equatable, Sendable {
         self.aiMemoryBytes = aiMemoryBytes
         self.leadingAIApplicationName = leadingAIApplicationName
         self.hasActiveLocalModel = hasActiveLocalModel
+        self.localBackendStates = localBackendStates
         self.activities = activities
         self.sourceAvailability = sourceAvailability
         self.processMetricAvailability = processMetricAvailability
+        self.processMetricsSampledAt = processMetricsSampledAt
     }
 
     public static let unavailable = DashboardSnapshot(
@@ -216,6 +300,7 @@ public struct DashboardSnapshot: Equatable, Sendable {
             aiMemoryBytes: aiMemoryBytes,
             leadingAIApplicationName: leadingAIApplicationName,
             hasActiveLocalModel: hasActiveLocalModel,
+            localBackendStates: localBackendStates,
             processes: processes,
             groups: groups,
             summary: summary,
@@ -226,7 +311,8 @@ public struct DashboardSnapshot: Equatable, Sendable {
             diagnostics: diagnostics,
             activities: activities,
             sourceAvailability: sourceAvailability,
-            processMetricAvailability: processMetricAvailability
+            processMetricAvailability: processMetricAvailability,
+            processMetricsSampledAt: processMetricsSampledAt
         )
     }
 }

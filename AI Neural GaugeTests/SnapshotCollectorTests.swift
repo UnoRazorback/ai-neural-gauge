@@ -185,6 +185,154 @@ final class SnapshotCollectorTests: XCTestCase {
         XCTAssertEqual(counts[.gpu], 1)
         XCTAssertEqual(counts[.workloads], 1)
     }
+
+    func testSnapshotForwardsLoadedBackendStateWithoutInferringActiveLocalModel() async {
+        let timestamp = Date(timeIntervalSince1970: 1_000)
+        let backendState = LocalBackendState(
+            backend: .ollama,
+            status: .loaded,
+            model: "qwen",
+            provenance: .backendReported,
+            sampledAt: timestamp,
+            isStale: false,
+            failureMessage: nil
+        )
+        let collector = SnapshotCollector(
+            processSample: { .success([]) },
+            coreSample: { .success([]) },
+            gpuSample: { .success(.unavailable("GPU unavailable in test")) },
+            healthSample: { .fixture(timestamp: timestamp) },
+            workloadSample: { _ in
+                WorkloadSample(
+                    activities: [],
+                    sources: [:],
+                    backendStates: [backendState]
+                )
+            },
+            now: { timestamp }
+        )
+
+        let snapshot = await collector.collect(forceWorkloads: false)
+
+        XCTAssertEqual(snapshot.localBackendStates, [backendState])
+        XCTAssertFalse(snapshot.hasActiveLocalModel)
+    }
+
+    func testSnapshotDerivesActiveLocalModelFromExplicitActiveBackendState() async {
+        let timestamp = Date(timeIntervalSince1970: 1_000)
+        let backendState = LocalBackendState(
+            backend: .ollama,
+            status: .active,
+            model: "qwen",
+            provenance: .backendReported,
+            sampledAt: timestamp,
+            isStale: false,
+            failureMessage: nil
+        )
+        let collector = SnapshotCollector(
+            processSample: { .success([]) },
+            coreSample: { .success([]) },
+            gpuSample: { .success(.unavailable("GPU unavailable in test")) },
+            healthSample: { .fixture(timestamp: timestamp) },
+            workloadSample: { _ in
+                WorkloadSample(
+                    activities: [],
+                    sources: [:],
+                    backendStates: [backendState]
+                )
+            },
+            now: { timestamp }
+        )
+
+        let snapshot = await collector.collect(forceWorkloads: false)
+
+        XCTAssertTrue(snapshot.hasActiveLocalModel)
+    }
+
+    func testCompatibilityFlagDoesNotInferActiveFromProcessName() async {
+        let timestamp = Date(timeIntervalSince1970: 1_000)
+        let collector = SnapshotCollector(
+            processSample: {
+                .success([
+                    ProcessRecord(
+                        pid: 2,
+                        ppid: 1,
+                        cpuPercent: 50,
+                        memoryPercent: 1,
+                        rssKilobytes: 1_000,
+                        commandName: "ollama",
+                        arguments: "ollama serve"
+                    )
+                ])
+            },
+            coreSample: { .success([]) },
+            gpuSample: { .success(.unavailable("GPU unavailable in test")) },
+            healthSample: { .fixture(timestamp: timestamp) },
+            workloadSample: { _ in .unavailable },
+            now: { timestamp }
+        )
+
+        let snapshot = await collector.collect(forceWorkloads: false)
+
+        XCTAssertFalse(snapshot.hasActiveLocalModel)
+    }
+
+    func testProcessMetricSampledAtTracksFreshAndStaleEvidence() async {
+        let samples = ProcessSampleSequence([
+            .success([.claude(cpuPercent: 160)]),
+            .failure(source: .processList, message: "ps timed out", fallback: [])
+        ])
+        let dates = LockedDateSequence([
+            Date(timeIntervalSince1970: 100),
+            Date(timeIntervalSince1970: 128)
+        ])
+        let collector = SnapshotCollector(
+            processSample: { await samples.next() },
+            coreSample: { .success([]) },
+            gpuSample: { .success(.unavailable("GPU unavailable in test")) },
+            healthSample: { .fixture(timestamp: Date(timeIntervalSince1970: 100)) },
+            now: { dates.next() },
+            logicalCoreCount: 8
+        )
+
+        let fresh = await collector.collect(forceWorkloads: false)
+        let stale = await collector.collect(forceWorkloads: false)
+
+        XCTAssertEqual(fresh.processMetricsSampledAt, Date(timeIntervalSince1970: 100))
+        XCTAssertEqual(stale.processMetricsSampledAt, Date(timeIntervalSince1970: 100))
+    }
+
+    func testProcessMetricSampledAtIsNilWithoutSuccessfulSample() async {
+        let collector = SnapshotCollector(
+            processSample: {
+                .failure(source: .processList, message: "ps exited 1", fallback: [])
+            },
+            coreSample: { .success([]) },
+            gpuSample: { .success(.unavailable("GPU unavailable in test")) },
+            healthSample: { .fixture(timestamp: Date(timeIntervalSince1970: 100)) },
+            now: { Date(timeIntervalSince1970: 100) }
+        )
+
+        let snapshot = await collector.collect(forceWorkloads: false)
+
+        XCTAssertNil(snapshot.processMetricsSampledAt)
+    }
+}
+
+private final class LockedDateSequence: @unchecked Sendable {
+    private let lock = NSLock()
+    private var dates: [Date]
+
+    init(_ dates: [Date]) {
+        self.dates = dates
+    }
+
+    func next() -> Date {
+        lock.lock()
+        defer { lock.unlock() }
+        precondition(!dates.isEmpty, "LockedDateSequence exhausted")
+        return dates.removeFirst()
+    }
 }
 
 private actor ProcessSampleSequence {

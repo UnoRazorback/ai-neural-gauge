@@ -18,8 +18,13 @@ struct DashboardView: View {
                     lastRefresh: monitoringService.lastRefresh
                 )
 
+                if let alert = model.lastAlert {
+                    alertActions(for: alert)
+                }
+
                 metricGrid
                 attributionSection
+                backendStatesSection
                 trendSection
                 ProcessGroupsView(
                     groups: snapshot.groups,
@@ -28,7 +33,9 @@ struct DashboardView: View {
                 hardwareSection
                 AdvancedDiagnosticsView(
                     sourceAvailability: snapshot.sourceAvailability,
-                    diagnostics: snapshot.diagnostics
+                    diagnostics: snapshot.diagnostics,
+                    backendStates: snapshot.localBackendStates,
+                    now: snapshot.timestamp
                 )
             }
             .padding(24)
@@ -46,6 +53,22 @@ struct DashboardView: View {
 
     private var snapshot: DashboardSnapshot { monitoringService.latestSnapshot }
 
+    @ViewBuilder
+    private func alertActions(for alert: GaugeAlert) -> some View {
+        if #available(macOS 14.0, *) {
+            ModernAlertActionsView(
+                alert: alert,
+                mute: { model.muteAlert(alert.kind, until: Date().addingTimeInterval(3_600)) }
+            )
+        } else {
+            AlertActionsView(
+                alert: alert,
+                mute: { model.muteAlert(alert.kind, until: Date().addingTimeInterval(3_600)) },
+                adjustSettings: { SettingsWindowController.open() }
+            )
+        }
+    }
+
     private var metricGrid: some View {
         VStack(alignment: .leading, spacing: 12) {
             DashboardSectionHeading(title: "Current impact", detail: processSampleDetail)
@@ -55,35 +78,40 @@ struct DashboardView: View {
                     value: processMetricValue(GaugeFormatter.percent(snapshot.aiCPUPercent)),
                     detail: processMetricDetail("of the whole Mac"),
                     systemImage: "cpu",
-                    tint: .blue
+                    tint: .blue,
+                    provenance: .macOSSampled
                 )
                 MetricCard(
                     "AI memory",
                     value: processMetricValue(GaugeFormatter.memory(snapshot.aiMemoryBytes)),
                     detail: processMetricDetail("\(snapshot.summary.processCount) classified processes"),
                     systemImage: "memorychip",
-                    tint: .purple
+                    tint: .purple,
+                    provenance: .macOSSampled
                 )
                 MetricCard(
                     "Memory pressure",
                     value: memoryPressureTitle,
                     detail: memoryDetail,
                     systemImage: "gauge.with.dots.needle.33percent",
-                    tint: memoryPressureTint
+                    tint: memoryPressureTint,
+                    provenance: .macOSSampled
                 )
                 MetricCard(
                     "Power",
                     value: powerTitle,
                     detail: snapshot.health.isLowPowerModeEnabled ? "Low Power Mode enabled" : nil,
                     systemImage: snapshot.health.powerSource == .battery ? "battery.75percent" : "powerplug",
-                    tint: snapshot.health.powerSource == .battery ? .orange : .green
+                    tint: snapshot.health.powerSource == .battery ? .orange : .green,
+                    provenance: .macOSSampled
                 )
                 MetricCard(
                     "Thermal",
                     value: snapshot.isAvailable ? snapshot.health.thermalState.displayTitle : "--",
                     detail: thermalDetail,
                     systemImage: "thermometer.medium",
-                    tint: thermalTint
+                    tint: thermalTint,
+                    provenance: .macOSSampled
                 )
             }
         }
@@ -97,14 +125,50 @@ struct DashboardView: View {
                     title: "Leading AI application",
                     value: leadingApplication,
                     detail: leadingApplicationDetail,
-                    symbol: "app.badge.fill"
+                    symbol: "app.badge.fill",
+                    provenance: .estimated
                 )
                 attributionPanel(
                     title: "Active workload",
-                    value: snapshot.activities.first?.nameDisplay ?? (snapshot.isAvailable ? "No active workload detected" : "Unavailable"),
-                    detail: snapshot.activities.first.map { $0.detailDisplay(now: snapshot.timestamp) },
-                    symbol: snapshot.activities.first?.route == .local ? "desktopcomputer" : "cloud"
+                    value: activeWorkload?.nameDisplay ?? (snapshot.isAvailable ? "No active workload detected" : "Unavailable"),
+                    detail: activeWorkload.map { $0.detailDisplay(now: snapshot.timestamp) },
+                    symbol: activeWorkload?.route == .local ? "desktopcomputer" : "cloud",
+                    provenance: activeWorkloadProvenance
                 )
+            }
+        }
+    }
+
+    private var backendStatesSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            DashboardSectionHeading(
+                title: "Local AI backends",
+                detail: "Loopback status reported by each backend"
+            )
+            if snapshot.localBackendStates.isEmpty {
+                Text("Local backend status is unavailable.")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .instrumentPanel()
+            } else {
+                ForEach(Array(snapshot.localBackendStates.enumerated()), id: \.offset) { _, backendState in
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack(spacing: 6) {
+                            Label(backendState.backend.rawValue, systemImage: "desktopcomputer")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                            ProvenanceBadge(provenance: backendState.provenance)
+                        }
+                        Text(backendState.displayText(now: snapshot.timestamp))
+                            .font(.system(.title3, design: .rounded, weight: .semibold))
+                            .lineLimit(2)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
+                    .instrumentPanel()
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(backendState.accessibilityDescription(now: snapshot.timestamp))
+                    .accessibilityIdentifier("dashboard.backend.\(backendState.backend.rawValue)")
+                }
             }
         }
     }
@@ -113,8 +177,20 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: 12) {
             DashboardSectionHeading(title: "Resource pulse", detail: "Timestamp-based session history")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 12)], spacing: 12) {
-                TrendChartView(title: "AI CPU", metric: .cpu, samples: snapshot.history, tint: .blue)
-                TrendChartView(title: "AI memory (GB)", metric: .memory, samples: snapshot.history, tint: .purple)
+                TrendChartView(
+                    title: "AI CPU",
+                    metric: .cpu,
+                    samples: snapshot.history,
+                    tint: .blue,
+                    provenance: .macOSSampled
+                )
+                TrendChartView(
+                    title: "AI memory (GB)",
+                    metric: .memory,
+                    samples: snapshot.history,
+                    tint: .purple,
+                    provenance: .macOSSampled
+                )
             }
         }
     }
@@ -124,8 +200,11 @@ struct DashboardView: View {
             DashboardSectionHeading(title: "Hardware detail")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12)], spacing: 12) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Label("CPU cores", systemImage: "cpu")
-                        .font(.headline)
+                    HStack {
+                        Label("CPU cores", systemImage: "cpu")
+                            .font(.headline)
+                        ProvenanceBadge(provenance: .macOSSampled)
+                    }
                     Text("AI process CPU sum: \(processMetricValue(GaugeFormatter.percent(snapshot.aiSummedCPUPercent)))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -159,8 +238,11 @@ struct DashboardView: View {
 
     private var gpuPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("GPU telemetry", systemImage: "square.stack.3d.up")
-                .font(.headline)
+            HStack {
+                Label("GPU telemetry", systemImage: "square.stack.3d.up")
+                    .font(.headline)
+                ProvenanceBadge(provenance: .macOSSampled)
+            }
             if snapshot.gpuTelemetry.status == .available {
                 Text(GaugeFormatter.percent(snapshot.gpuTelemetry.deviceUtilizationPercent))
                     .font(.system(.title2, design: .monospaced, weight: .semibold))
@@ -185,11 +267,20 @@ struct DashboardView: View {
         .instrumentPanel()
     }
 
-    private func attributionPanel(title: String, value: String, detail: String?, symbol: String) -> some View {
+    private func attributionPanel(
+        title: String,
+        value: String,
+        detail: String?,
+        symbol: String,
+        provenance: MetricProvenance
+    ) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            Label(title, systemImage: symbol)
-                .font(.callout)
-                .foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Label(title, systemImage: symbol)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                ProvenanceBadge(provenance: provenance)
+            }
             Text(value)
                 .font(.system(.title3, design: .rounded, weight: .semibold))
                 .lineLimit(2)
@@ -203,6 +294,17 @@ struct DashboardView: View {
         .frame(maxWidth: .infinity, minHeight: 80, alignment: .topLeading)
         .instrumentPanel()
         .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title), \(value), \(provenance.accessibilityDescription)\(detail.map { ", \($0)" } ?? "")")
+    }
+
+    private var activeWorkload: WorkloadActivity? {
+        snapshot.activities.first { activity in
+            activity.kind != .ollama && activity.kind != .lmStudio
+        }
+    }
+
+    private var activeWorkloadProvenance: MetricProvenance {
+        activeWorkload?.kind.provenance ?? .estimated
     }
 
     private var processSampleDetail: String {

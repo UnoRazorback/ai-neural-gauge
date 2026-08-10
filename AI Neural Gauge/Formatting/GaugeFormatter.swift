@@ -2,41 +2,58 @@ import Foundation
 
 enum GaugeFormatter {
     static func menuBarTitle(
-        state: GaugePresentationState,
+        mode: MenuBarDisplayMode,
         metric: MenuBarMetric,
         aiCPUPercent: Double?,
         aiMemoryBytes: Int64?,
-        processMetricAvailability: ProcessMetricAvailability = .available
+        processMetricAvailability: ProcessMetricAvailability,
+        isPaused: Bool
     ) -> String {
-        if case .paused = state {
-            return "AI Paused"
+        guard mode != .minimal else { return "" }
+
+        let value: String
+        if case .unavailable = processMetricAvailability {
+            value = "--"
+        } else {
+            switch mode {
+            case .minimal:
+                value = ""
+            case .compact:
+                value = compactMetric(metric, aiCPUPercent: aiCPUPercent, aiMemoryBytes: aiMemoryBytes)
+            case .diagnostic:
+                value = "\(cpu(aiCPUPercent)) · \(memory(aiMemoryBytes))"
+            }
         }
 
-        switch processMetricAvailability {
-        case .unavailable:
-            return "AI --"
-        case .stale:
-            return "AI Stale"
-        case .available:
-            if case .unavailable = state { return "AI --" }
+        var annotations = [String]()
+        if case .stale = processMetricAvailability {
+            annotations.append("stale")
         }
+        if isPaused {
+            annotations.append("paused")
+        }
+        return ([value] + annotations).joined(separator: " ")
+    }
 
-        switch state {
-        case .unavailable, .paused:
-            return "AI --"
-        case .normal, .elevated, .heavy:
-            break
+    static func menuBarAccessibilityDescription(
+        title: String,
+        stateTitle: String,
+        metricAgeSeconds: TimeInterval?,
+        provenance: MetricProvenance
+    ) -> String {
+        var parts = ["AI Neural Gauge", stateTitle]
+        if !title.isEmpty {
+            parts.append(title)
         }
-
-        switch metric {
-        case .state:
-            return "AI \(stateTitle(state))"
-        case .aiCPU:
-            guard let aiCPUPercent else { return "AI --" }
-            return "AI \(Int(aiCPUPercent.rounded()))%"
-        case .aiMemory:
-            return "AI \(memory(aiMemoryBytes))"
+        if let metricAgeSeconds {
+            let seconds = max(0, Int(metricAgeSeconds.rounded()))
+            let unit = seconds == 1 ? "second" : "seconds"
+            parts.append("last sampled \(seconds) \(unit) ago")
+        } else {
+            parts.append("sample age is unavailable")
         }
+        parts.append(provenance.accessibilityDescription)
+        return parts.joined(separator: ", ")
     }
 
     static func percent(_ value: Double?) -> String {
@@ -52,13 +69,21 @@ enum GaugeFormatter {
         return "\(max(0, bytes) / 1_000_000) MB"
     }
 
-    private static func stateTitle(_ state: GaugePresentationState) -> String {
-        switch state {
-        case .unavailable: "Unavailable"
-        case .normal: "Normal"
-        case .elevated: "Elevated"
-        case .heavy: "Heavy"
-        case .paused: "Paused"
+    private static func compactMetric(
+        _ metric: MenuBarMetric,
+        aiCPUPercent: Double?,
+        aiMemoryBytes: Int64?
+    ) -> String {
+        switch metric {
+        case .aiCPU:
+            return cpu(aiCPUPercent)
+        case .aiMemory:
+            return memory(aiMemoryBytes)
         }
+    }
+
+    private static func cpu(_ value: Double?) -> String {
+        guard let value, value.isFinite else { return "--" }
+        return "\(Int(value.rounded()))%"
     }
 }
