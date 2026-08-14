@@ -28,7 +28,6 @@ struct MonitoringSettingsView: View {
             }
 
             Section("Current status") {
-                LabeledContent("Core monitoring", value: model.setupDiagnostics.core.title)
                 LabeledContent("Monitoring schedule", value: monitoringService.isPaused ? "Paused" : "Active")
                 if let lastRefresh = monitoringService.lastRefresh {
                     LabeledContent("Last refresh", value: lastRefresh.formatted(date: .omitted, time: .standard))
@@ -42,7 +41,7 @@ struct MonitoringSettingsView: View {
             }
 
             Section("Local backend checks") {
-                Text("Scheduled Ollama and LM Studio checks have a 15-second minimum interval. Refresh Now requests an immediate loopback-only sample.")
+                Text("Scheduled Ollama and LM Studio checks have a 15-second minimum interval. Refresh Now requests an immediate loopback-only sample. Use Setup for individual connection tests and local troubleshooting guidance.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

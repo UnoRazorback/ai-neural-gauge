@@ -19,7 +19,7 @@ struct ProcessGroupsView: View {
             }
 
             if case .unavailable = processMetricAvailability {
-                Label("AI process metrics are unavailable.", systemImage: "exclamationmark.triangle")
+                Label(OperationalStatusPresentation.unavailableProcessMetrics, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
                     .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
                     .instrumentPanel()

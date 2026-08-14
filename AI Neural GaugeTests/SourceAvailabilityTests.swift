@@ -2,6 +2,62 @@ import XCTest
 @testable import AI_Neural_Gauge
 
 final class SourceAvailabilityTests: XCTestCase {
+    func testSafeLoadedPresentationNeverClaimsActivityOrExposesModelName() {
+        let state = LocalBackendState(
+            backend: .ollama,
+            status: .loaded,
+            model: "private-model-name",
+            provenance: .backendReported,
+            sampledAt: Date(timeIntervalSince1970: 100),
+            isStale: false,
+            failureMessage: "GET http://127.0.0.1/private/path"
+        )
+
+        let detail = OperationalStatusPresentation.backendDetail(state)
+
+        XCTAssertEqual(detail, "A model is loaded; active inference is not proven.")
+        XCTAssertFalse(detail.contains("private-model-name"))
+        XCTAssertFalse(detail.contains("http"))
+    }
+
+    func testSafeEmptyStateWordingIsExactAndIgnoresRawFailures() {
+        XCTAssertEqual(
+            OperationalStatusPresentation.noSupportedLocalBackend,
+            "No supported local backend detected. Core AI process and system-health monitoring remain available."
+        )
+        XCTAssertEqual(
+            OperationalStatusPresentation.processMetricsDetail(
+                .unavailable(message: "/private/path: ps failed")
+            ),
+            "macOS process metrics are unavailable for this sample."
+        )
+        XCTAssertEqual(
+            OperationalStatusPresentation.pausedMonitoring,
+            "Monitoring is paused. Values are from the last completed sample."
+        )
+    }
+
+    func testStaleBackendPresentationRetainsSafeStatusWithoutFailureText() {
+        let state = LocalBackendState(
+            backend: .lmStudio,
+            status: .loaded,
+            model: "private-model-name",
+            provenance: .backendReported,
+            sampledAt: Date(timeIntervalSince1970: 100),
+            isStale: true,
+            failureMessage: "response body at /private/path"
+        )
+
+        let detail = OperationalStatusPresentation.backendDetail(state)
+
+        XCTAssertEqual(
+            detail,
+            "A model is loaded; active inference is not proven. Status is from the last completed backend check."
+        )
+        XCTAssertFalse(detail.contains("private-model-name"))
+        XCTAssertFalse(detail.contains("private/path"))
+    }
+
     func testLocalModelSourcesPollAtMostOncePerFifteenSeconds() async {
         let counter = InvocationCounter()
         let sampler = WorkloadSourceSampler(

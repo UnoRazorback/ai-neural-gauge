@@ -145,11 +145,16 @@ struct DashboardView: View {
                 title: "Local AI backends",
                 detail: "Loopback status reported by each backend"
             )
-            if snapshot.localBackendStates.isEmpty {
-                Text("Local backend status is unavailable.")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .instrumentPanel()
+            if hasNoSupportedLocalBackend {
+                HStack(alignment: .top, spacing: 8) {
+                    Text(OperationalStatusPresentation.noSupportedLocalBackend)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    ProvenanceBadge(provenance: .backendReported)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .instrumentPanel()
+                .accessibilityElement(children: .combine)
             } else {
                 ForEach(Array(snapshot.localBackendStates.enumerated()), id: \.offset) { _, backendState in
                     VStack(alignment: .leading, spacing: 7) {
@@ -159,14 +164,14 @@ struct DashboardView: View {
                                 .foregroundStyle(.secondary)
                             ProvenanceBadge(provenance: backendState.provenance)
                         }
-                        Text(backendState.displayText(now: snapshot.timestamp))
+                        Text(OperationalStatusPresentation.backendDetail(backendState))
                             .font(.system(.title3, design: .rounded, weight: .semibold))
                             .lineLimit(2)
                     }
                     .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
                     .instrumentPanel()
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel(backendState.accessibilityDescription(now: snapshot.timestamp))
+                    .accessibilityLabel(OperationalStatusPresentation.backendAccessibilityDescription(backendState))
                     .accessibilityIdentifier("dashboard.backend.\(backendState.backend.rawValue)")
                 }
             }
@@ -258,7 +263,7 @@ struct DashboardView: View {
             } else {
                 Text("Unavailable")
                     .font(.title3.weight(.semibold))
-                Text(snapshot.gpuTelemetry.statusDetail)
+                Text(OperationalStatusPresentation.diagnosticDetail(.gpu))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -309,9 +314,8 @@ struct DashboardView: View {
 
     private var processSampleDetail: String {
         switch snapshot.processMetricAvailability {
-        case .available: "Live process sample"
-        case .stale: "Showing the last usable process sample"
-        case .unavailable: "Process metrics unavailable"
+        case .available, .stale, .unavailable:
+            OperationalStatusPresentation.processMetricsDetail(snapshot.processMetricAvailability)
         }
     }
 
@@ -323,7 +327,7 @@ struct DashboardView: View {
         switch snapshot.processMetricAvailability {
         case .available: detail
         case .stale: "\(detail) · stale"
-        case .unavailable: "Process metrics unavailable"
+        case .unavailable: OperationalStatusPresentation.unavailableProcessMetrics
         }
     }
 
@@ -334,7 +338,7 @@ struct DashboardView: View {
         case .stale:
             snapshot.leadingAIApplicationName ?? "No AI application in last sample"
         case .unavailable:
-            "Process metrics unavailable"
+            OperationalStatusPresentation.unavailableProcessMetrics
         }
     }
 
@@ -405,5 +409,10 @@ struct DashboardView: View {
         case .serious, .critical: .red
         case .unavailable: .secondary
         }
+    }
+
+    private var hasNoSupportedLocalBackend: Bool {
+        snapshot.localBackendStates.isEmpty ||
+            snapshot.localBackendStates.allSatisfy { $0.status == .disconnected }
     }
 }

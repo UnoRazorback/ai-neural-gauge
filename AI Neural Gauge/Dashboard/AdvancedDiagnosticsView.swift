@@ -11,8 +11,14 @@ struct AdvancedDiagnosticsView: View {
         DisclosureGroup(isExpanded: $isExpanded) {
             VStack(alignment: .leading, spacing: 12) {
                 if sourceAvailability.isEmpty && diagnostics.isEmpty && backendStates.isEmpty {
-                    Label("No source diagnostics are available yet.", systemImage: "ellipsis.circle")
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        Label(
+                            OperationalStatusPresentation.noSupportedLocalBackend,
+                            systemImage: "desktopcomputer"
+                        )
+                        ProvenanceBadge(provenance: .backendReported)
+                    }
+                    .foregroundStyle(.secondary)
                 } else {
                     ForEach(sourceAvailability.keys.sorted(), id: \.self) { source in
                         if let availability = sourceAvailability[source] {
@@ -47,7 +53,9 @@ struct AdvancedDiagnosticsView: View {
     }
 
     private var issueCount: Int {
-        sourceAvailability.values.reduce(uniqueDiagnostics.count) { count, availability in
+        sourceAvailability.reduce(uniqueDiagnostics.count) { count, entry in
+            let (source, availability) = entry
+            if isOptionalBackendSource(source) { return count }
             if case .available = availability { return count }
             return count + 1
         }
@@ -71,8 +79,8 @@ struct AdvancedDiagnosticsView: View {
         backendState: LocalBackendState?
     ) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: sourceSymbol(availability))
-                .foregroundStyle(sourceTint(availability))
+            Image(systemName: sourceSymbol(source, availability: availability))
+                .foregroundStyle(sourceTint(source, availability: availability))
                 .frame(width: 18)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -84,22 +92,12 @@ struct AdvancedDiagnosticsView: View {
                     HStack(spacing: 4) {
                         Text(availabilityTitle(availability))
                         Text("·")
-                        Text(backendState.displayText(now: now))
+                        Text(OperationalStatusPresentation.backendDetail(backendState))
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    if let message = availability.diagnosticMessage,
-                       message != backendState.failureMessage {
-                        Text(message)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                } else if let message = availability.diagnosticMessage {
-                    Text(message)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 } else {
-                    Text("Available")
+                    Text(OperationalStatusPresentation.sourceDetail(source, availability: availability))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -125,13 +123,13 @@ struct AdvancedDiagnosticsView: View {
                         .font(.callout.weight(.medium))
                     ProvenanceBadge(provenance: backendState.provenance)
                 }
-                Text(backendState.displayText(now: now))
+                Text(OperationalStatusPresentation.backendDetail(backendState))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(backendState.accessibilityDescription(now: now))
+        .accessibilityLabel(OperationalStatusPresentation.backendAccessibilityDescription(backendState))
     }
 
     private func diagnosticRow(_ diagnostic: SamplingDiagnostic) -> some View {
@@ -145,7 +143,7 @@ struct AdvancedDiagnosticsView: View {
                         .font(.callout.weight(.medium))
                     ProvenanceBadge(provenance: DiagnosticSource.provenance(forRawValue: diagnostic.source.rawValue))
                 }
-                Text(diagnostic.message)
+                Text(OperationalStatusPresentation.diagnosticDetail(diagnostic.source))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -153,8 +151,11 @@ struct AdvancedDiagnosticsView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func sourceSymbol(_ availability: SourceAvailability) -> String {
-        switch availability {
+    private func sourceSymbol(_ source: String, availability: SourceAvailability) -> String {
+        if isOptionalBackendSource(source), availability != .available {
+            return "circle.dashed"
+        }
+        return switch availability {
         case .available: "checkmark.circle.fill"
         case .permissionDenied: "lock.trianglebadge.exclamationmark"
         case .unsupported: "nosign"
@@ -162,8 +163,9 @@ struct AdvancedDiagnosticsView: View {
         }
     }
 
-    private func sourceTint(_ availability: SourceAvailability) -> Color {
-        switch availability {
+    private func sourceTint(_ source: String, availability: SourceAvailability) -> Color {
+        if isOptionalBackendSource(source) { return .secondary }
+        return switch availability {
         case .available: .green
         case .permissionDenied, .failed: .orange
         case .unsupported: .secondary
@@ -214,5 +216,9 @@ struct AdvancedDiagnosticsView: View {
         case SamplingSource.workloads.rawValue: "AI workloads"
         default: source
         }
+    }
+
+    private func isOptionalBackendSource(_ source: String) -> Bool {
+        source == "ollama" || source == "lmStudio"
     }
 }

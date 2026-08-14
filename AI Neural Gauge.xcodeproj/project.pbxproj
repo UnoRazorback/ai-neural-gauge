@@ -15,6 +15,7 @@
 		L40000000000000000000002 /* BackendConnectionControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = L40000000000000000000012 /* BackendConnectionControllerTests.swift */; };
 		L40000000000000000000003 /* SetupDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = L40000000000000000000013 /* SetupDiagnostics.swift */; };
 		L40000000000000000000004 /* BackendConnectionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = L40000000000000000000014 /* BackendConnectionController.swift */; };
+		M60000000000000000000001 /* SetupDiagnosticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = M60000000000000000000011 /* SetupDiagnosticsView.swift */; };
 		J10000000000000000000001 /* AppMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = J10000000000000000000011 /* AppMetadata.swift */; };
 		J10000000000000000000002 /* DiagnosticsReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = J10000000000000000000012 /* DiagnosticsReport.swift */; };
 		J10000000000000000000003 /* AppMetadataTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = J10000000000000000000013 /* AppMetadataTests.swift */; };
@@ -116,6 +117,7 @@
 		L40000000000000000000012 /* BackendConnectionControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendConnectionControllerTests.swift; sourceTree = "<group>"; };
 		L40000000000000000000013 /* SetupDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupDiagnostics.swift; sourceTree = "<group>"; };
 		L40000000000000000000014 /* BackendConnectionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendConnectionController.swift; sourceTree = "<group>"; };
+		M60000000000000000000011 /* SetupDiagnosticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupDiagnosticsView.swift; sourceTree = "<group>"; };
 		J10000000000000000000011 /* AppMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppMetadata.swift; sourceTree = "<group>"; };
 		J10000000000000000000012 /* DiagnosticsReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsReport.swift; sourceTree = "<group>"; };
 		J10000000000000000000013 /* AppMetadataTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppMetadataTests.swift; sourceTree = "<group>"; };
@@ -223,7 +225,7 @@
 		E50000000000000000000022 /* Permissions */ = {isa = PBXGroup; children = (E50000000000000000000018 /* SourceAvailability.swift */, S40000000000000000000012 /* SandboxProbeModels.swift */, E50000000000000000000019 /* PermissionSettingsLink.swift */); path = Permissions; sourceTree = "<group>"; };
 		G70000000000000000000021 /* Formatting */ = {isa = PBXGroup; children = (G70000000000000000000012 /* GaugeFormatter.swift */); path = Formatting; sourceTree = "<group>"; };
 		J10000000000000000000021 /* Support */ = {isa = PBXGroup; children = (J10000000000000000000011 /* AppMetadata.swift */, J10000000000000000000012 /* DiagnosticsReport.swift */, T50000000000000000000011 /* AboutView.swift */); path = Support; sourceTree = "<group>"; };
-		L40000000000000000000021 /* Diagnostics */ = {isa = PBXGroup; children = (L40000000000000000000013 /* SetupDiagnostics.swift */, L40000000000000000000014 /* BackendConnectionController.swift */); path = Diagnostics; sourceTree = "<group>"; };
+		L40000000000000000000021 /* Diagnostics */ = {isa = PBXGroup; children = (L40000000000000000000013 /* SetupDiagnostics.swift */, L40000000000000000000014 /* BackendConnectionController.swift */, M60000000000000000000011 /* SetupDiagnosticsView.swift */); path = Diagnostics; sourceTree = "<group>"; };
 		G70000000000000000000022 /* AI Neural GaugeUITests */ = {isa = PBXGroup; children = (G7000000000000000000001A /* AINeuralGaugeUITests.swift */); path = "AI Neural GaugeUITests"; sourceTree = "<group>"; };
 		S40000000000000000000041 /* AI Neural Gauge Sandbox Probe */ = {isa = PBXGroup; children = (S40000000000000000000013 /* AppSandboxProbeApp.swift */, S40000000000000000000014 /* SandboxProbeRunner.swift */, S40000000000000000000042 /* Resources */); path = "AI Neural Gauge Sandbox Probe"; sourceTree = "<group>"; };
 		S40000000000000000000042 /* Resources */ = {isa = PBXGroup; children = (S40000000000000000000015 /* Info.plist */, S40000000000000000000016 /* AI-Neural-Gauge-Sandbox.entitlements */); path = Resources; sourceTree = "<group>"; };
@@ -268,6 +270,7 @@
 				F60000000000000000000008 /* NotificationController.swift in Sources */,
 				L40000000000000000000003 /* SetupDiagnostics.swift in Sources */,
 				L40000000000000000000004 /* BackendConnectionController.swift in Sources */,
+				M60000000000000000000001 /* SetupDiagnosticsView.swift in Sources */,
 				B20000000000000000000001 /* Models.swift in Sources */,
 				B20000000000000000000002 /* ProcessParser.swift in Sources */,
 				B20000000000000000000003 /* AIProcessClassifier.swift in Sources */,

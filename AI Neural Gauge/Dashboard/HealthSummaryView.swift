@@ -55,7 +55,7 @@ struct HealthSummaryView: View {
 
     private var explanation: String {
         if case .paused = state {
-            return "Monitoring is paused. The dashboard is showing the last collected sample."
+            return OperationalStatusPresentation.pausedMonitoring
         }
         return assessment.primaryExplanation
     }

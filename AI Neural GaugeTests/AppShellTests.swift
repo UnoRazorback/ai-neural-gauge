@@ -4,6 +4,31 @@ import UserNotifications
 
 @MainActor
 final class AppShellTests: XCTestCase {
+    func testAbsentOptionalBackendIsNeutral() {
+        let item = SetupDiagnosticItem.backend(.ollama, diagnostic: .notRunning)
+
+        XCTAssertEqual(item.severity, .neutral)
+        XCTAssertEqual(item.detail, "Ollama is not running. Core monitoring still works.")
+    }
+
+    func testUnavailableCoreMonitoringRequiresAttentionWithoutZeroValues() {
+        let item = SetupDiagnosticItem.core(.unavailable)
+
+        XCTAssertEqual(item.severity, .attention)
+        XCTAssertFalse(item.detail.contains("0%"))
+    }
+
+    func testOptionalNotificationAndLaunchAtLoginStatesRemainNeutral() {
+        XCTAssertEqual(
+            SetupDiagnosticItem.notifications(.blocked).severity,
+            .neutral
+        )
+        XCTAssertEqual(
+            SetupDiagnosticItem.launchAtLogin(.requiresApproval).severity,
+            .neutral
+        )
+    }
+
     func testBlockedNotificationActionsExposeOnlyRecovery() {
         let state = NotificationSettingsPresentation(
             authorization: .blocked,

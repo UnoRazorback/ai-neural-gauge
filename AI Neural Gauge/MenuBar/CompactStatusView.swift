@@ -56,7 +56,10 @@ struct CompactStatusView: View {
 
     private var explanation: String {
         if case .paused = state {
-            return "Monitoring is paused. Showing the last collected sample."
+            return OperationalStatusPresentation.pausedMonitoring
+        }
+        if case .unavailable = snapshot.processMetricAvailability {
+            return OperationalStatusPresentation.unavailableProcessMetrics
         }
         return assessment.primaryExplanation
     }
@@ -115,23 +118,33 @@ struct CompactStatusView: View {
                             .foregroundStyle(.secondary)
                         ProvenanceBadge(provenance: backendState.provenance)
                     }
-                    Text(backendState.displayText(now: snapshot.timestamp))
+                    Text(OperationalStatusPresentation.backendDetail(backendState))
                         .font(.callout.weight(.medium))
                         .lineLimit(2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(backendState.accessibilityDescription(now: snapshot.timestamp))
+            .accessibilityLabel(OperationalStatusPresentation.backendAccessibilityDescription(backendState))
             .accessibilityIdentifier("menu.backendState")
         } else if !snapshot.localBackendStates.isEmpty,
                   snapshot.localBackendStates.allSatisfy({ $0.status == .disconnected }) {
-            Label("Local backends disconnected", systemImage: "desktopcomputer.trianglebadge.exclamationmark")
-                .font(.callout.weight(.medium))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("menu.backendState")
+            backendEmptyState
+        } else if snapshot.localBackendStates.isEmpty {
+            backendEmptyState
         }
+    }
+
+    private var backendEmptyState: some View {
+        HStack(alignment: .top, spacing: 6) {
+            Label(OperationalStatusPresentation.noSupportedLocalBackend, systemImage: "desktopcomputer")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            ProvenanceBadge(provenance: .backendReported)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("menu.backendState")
     }
 
     private func compactMetric(_ title: String, value: String) -> some View {

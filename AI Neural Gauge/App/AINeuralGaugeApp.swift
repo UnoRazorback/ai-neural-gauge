@@ -47,8 +47,8 @@ struct AINeuralGaugeApp: App {
         }
 
         Window("AI Neural Gauge Setup", id: "setup") {
-            MonitoringSettingsView(model: model)
-                .frame(minWidth: 560, maxWidth: 560, minHeight: 440)
+            SetupDiagnosticsView(model: model)
+                .frame(minWidth: 560, maxWidth: 560, minHeight: 520)
                 .task {
                     await model.refreshNotificationAuthorization()
                 }
