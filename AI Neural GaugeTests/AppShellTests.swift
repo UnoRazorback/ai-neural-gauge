@@ -4,6 +4,76 @@ import UserNotifications
 
 @MainActor
 final class AppShellTests: XCTestCase {
+    func testBlockedNotificationActionsExposeOnlyRecovery() {
+        let state = NotificationSettingsPresentation(
+            authorization: .blocked,
+            preferenceEnabled: true
+        )
+
+        XCTAssertEqual(state.primaryAction, .openSystemSettings)
+        XCTAssertFalse(state.showsDeliveryToggle)
+        XCTAssertFalse(state.showsTestAction)
+    }
+
+    func testAuthorizedEnabledShowsToggleAndTest() {
+        let state = NotificationSettingsPresentation(
+            authorization: .authorized,
+            preferenceEnabled: true
+        )
+
+        XCTAssertNil(state.primaryAction)
+        XCTAssertTrue(state.showsDeliveryToggle)
+        XCTAssertTrue(state.showsTestAction)
+    }
+
+    func testSuccessfulDiagnosticsCopyReplacesClipboardWithCompleteReport() {
+        let previous = ClipboardItemSnapshot(representations: [
+            "public.utf8-plain-text": Data("previous".utf8)
+        ])
+        let pasteboard = TestDiagnosticsPasteboard(
+            items: [previous],
+            replacementSucceeds: true
+        )
+
+        let copied = DiagnosticsClipboardWriter.write(
+            "AI Neural Gauge: 0.3.2 (5)\nReview this text before sharing it.",
+            to: pasteboard
+        )
+
+        XCTAssertTrue(copied)
+        XCTAssertEqual(pasteboard.currentString, "AI Neural Gauge: 0.3.2 (5)\nReview this text before sharing it.")
+        XCTAssertEqual(pasteboard.restoreCount, 0)
+    }
+
+    func testFailedDiagnosticsCopyRestoresEveryPriorClipboardRepresentation() {
+        let previous = ClipboardItemSnapshot(representations: [
+            "public.utf8-plain-text": Data("keep me".utf8),
+            "public.html": Data("<strong>keep me</strong>".utf8)
+        ])
+        let pasteboard = TestDiagnosticsPasteboard(
+            items: [previous],
+            replacementSucceeds: false
+        )
+
+        let copied = DiagnosticsClipboardWriter.write("replacement", to: pasteboard)
+
+        XCTAssertFalse(copied)
+        XCTAssertEqual(pasteboard.items, [previous])
+        XCTAssertEqual(pasteboard.restoreCount, 1)
+    }
+
+    func testBalancedPresetConfirmationNamesEveryValueThatWillChange() {
+        let values = AlertPresetCalculator.values(
+            for: .balanced,
+            physicalMemoryBytes: 16_000_000_000
+        )
+
+        XCTAssertEqual(
+            AlertPresetConfirmationText.message(for: values),
+            "AI CPU: 80%\nAI memory: 4 GB\nSustained duration: 1 minute\nCooldown: 15 minutes"
+        )
+    }
+
     func testInitialModelIsUnavailableAndDoesNotRequestDashboard() {
         let model = AppModel()
         XCTAssertEqual(model.presentationState, .unavailable)
@@ -338,6 +408,41 @@ final class AppShellTests: XCTestCase {
             )
         )
         XCTAssertEqual(model.lastAlert?.kind, .aiCPU)
+    }
+}
+
+@MainActor
+private final class TestDiagnosticsPasteboard: DiagnosticsPasteboard {
+    var items: [ClipboardItemSnapshot]
+    let replacementSucceeds: Bool
+    private(set) var restoreCount = 0
+
+    init(items: [ClipboardItemSnapshot], replacementSucceeds: Bool) {
+        self.items = items
+        self.replacementSucceeds = replacementSucceeds
+    }
+
+    var currentString: String? {
+        guard let data = items.first?.representations["public.utf8-plain-text"] else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    func snapshot() -> [ClipboardItemSnapshot] {
+        items
+    }
+
+    func replace(with string: String) -> Bool {
+        items = []
+        guard replacementSucceeds else { return false }
+        items = [ClipboardItemSnapshot(representations: [
+            "public.utf8-plain-text": Data(string.utf8)
+        ])]
+        return true
+    }
+
+    func restore(_ snapshot: [ClipboardItemSnapshot]) {
+        restoreCount += 1
+        items = snapshot
     }
 }
 

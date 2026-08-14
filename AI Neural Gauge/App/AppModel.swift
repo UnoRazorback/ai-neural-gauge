@@ -25,6 +25,7 @@ final class AppModel: ObservableObject {
     let launchAtLoginController: any LaunchAtLoginControlling
     let notificationController: NotificationController
     let backendConnectionController: BackendConnectionController
+    let metadata: AppMetadata
     private var subscriptions = Set<AnyCancellable>()
     private var alertState = AlertState()
 
@@ -33,13 +34,15 @@ final class AppModel: ObservableObject {
         settings: AppSettings = AppSettings(),
         launchAtLoginController: any LaunchAtLoginControlling = LaunchAtLoginController(),
         notificationController: NotificationController = NotificationController(),
-        backendConnectionController: BackendConnectionController = BackendConnectionController()
+        backendConnectionController: BackendConnectionController = BackendConnectionController(),
+        metadataProvider: any AppMetadataProviding = SystemAppMetadataProvider()
     ) {
         self.monitoringService = monitoringService
         self.settings = settings
         self.launchAtLoginController = launchAtLoginController
         self.notificationController = notificationController
         self.backendConnectionController = backendConnectionController
+        self.metadata = metadataProvider.metadata
         self.launchAtLoginStatus = launchAtLoginController.status
         monitoringService.updateSettings(settings.refreshSettings)
         monitoringService.updateThresholds(settings.alertThresholds)
@@ -170,6 +173,42 @@ final class AppModel: ObservableObject {
         await notificationController.refreshAuthorizationStatus()
     }
 
+    func diagnosticsReport(at now: Date = Date()) -> String {
+        let snapshot = monitoringService.latestSnapshot
+        let monitoringState: DiagnosticsMonitoringState = if monitoringService.isPaused {
+            .paused
+        } else if snapshot.isAvailable {
+            .active
+        } else {
+            .unavailable
+        }
+        let processSample: DiagnosticsProcessSample
+        switch snapshot.processMetricAvailability {
+        case .available, .stale:
+            if let sampledAt = snapshot.processMetricsSampledAt {
+                processSample = .available(age: .seconds(max(0, Int(now.timeIntervalSince(sampledAt)))))
+            } else {
+                processSample = .unavailable
+            }
+        case .unavailable:
+            processSample = .unavailable
+        }
+
+        return DiagnosticsReport.render(context: DiagnosticsContext(
+            metadata: metadata,
+            displayMode: settings.menuBarDisplayMode,
+            compactMetric: settings.menuBarMetric,
+            monitoringState: monitoringState,
+            processSample: processSample,
+            notificationAuthorization: diagnosticsNotificationAuthorization,
+            notificationPreferenceEnabled: settings.notificationsEnabled,
+            backendStates: DiagnosticsBackendStates(
+                ollama: diagnosticsBackend(.ollama, in: snapshot),
+                lmStudio: diagnosticsBackend(.lmStudio, in: snapshot)
+            )
+        ))
+    }
+
     func evaluateAlert(after snapshot: DashboardSnapshot) {
         let suppressedKinds = Set(
             settings.activeAlertSuppressions(at: snapshot.timestamp).map(\.kind)
@@ -196,5 +235,25 @@ final class AppModel: ObservableObject {
         case .elevated: .elevated(assessment.primaryExplanation)
         case .heavy: .heavy(assessment.primaryExplanation)
         }
+    }
+
+    private var diagnosticsNotificationAuthorization: DiagnosticsNotificationAuthorization {
+        switch notificationController.authorizationStatus {
+        case .authorized, .ephemeral: .authorized
+        case .provisional: .provisional
+        case .denied: .blocked
+        case .notDetermined: .notRequested
+        @unknown default: .unavailable
+        }
+    }
+
+    private func diagnosticsBackend(
+        _ backend: LocalBackendKind,
+        in snapshot: DashboardSnapshot
+    ) -> DiagnosticsBackendAvailability {
+        guard let state = snapshot.localBackendStates.first(where: { $0.backend == backend }) else {
+            return .unavailable
+        }
+        return DiagnosticsBackendAvailability(status: state.status)
     }
 }

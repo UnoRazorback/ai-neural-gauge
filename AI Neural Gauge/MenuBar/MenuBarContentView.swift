@@ -53,6 +53,16 @@ struct MenuBarContentView: View {
 
                 SettingsActionButton()
 
+                actionButton("Open Setup", systemImage: "checklist") {
+                    openAppWindow(id: "setup")
+                }
+                .accessibilityIdentifier("menu.openSetup")
+
+                actionButton("About AI Neural Gauge", systemImage: "info.circle") {
+                    openAppWindow(id: "about")
+                }
+                .accessibilityIdentifier("menu.about")
+
                 Divider()
                     .padding(.vertical, 4)
 
@@ -69,6 +79,11 @@ struct MenuBarContentView: View {
     private func openDashboard() {
         model.requestDashboard()
         openWindow(id: "dashboard")
+        NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+
+    private func openAppWindow(id: String) {
+        openWindow(id: id)
         NSApplication.shared.activate(ignoringOtherApps: true)
     }
 

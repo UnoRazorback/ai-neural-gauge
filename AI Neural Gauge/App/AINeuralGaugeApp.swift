@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct AINeuralGaugeApp: App {
     @StateObject private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
 
     @MainActor
     init() {
@@ -31,6 +32,10 @@ struct AINeuralGaugeApp: App {
             MenuBarLabelView(model: model)
         }
         .menuBarExtraStyle(.window)
+        .onChange(of: scenePhase) { phase in
+            guard phase == .active else { return }
+            Task { await model.refreshNotificationAuthorization() }
+        }
 
         Window("AI Neural Gauge Dashboard", id: "dashboard") {
             DashboardView(model: model)
@@ -40,6 +45,24 @@ struct AINeuralGaugeApp: App {
         Settings {
             SettingsView(model: model)
         }
+
+        Window("AI Neural Gauge Setup", id: "setup") {
+            MonitoringSettingsView(model: model)
+                .frame(minWidth: 560, maxWidth: 560, minHeight: 440)
+                .task {
+                    await model.refreshNotificationAuthorization()
+                }
+        }
+        .defaultSize(width: 560, height: 520)
+
+        Window("About AI Neural Gauge", id: "about") {
+            AboutView(
+                metadata: model.metadata,
+                diagnostics: { model.diagnosticsReport() }
+            )
+            .frame(minWidth: 520, maxWidth: 520, minHeight: 500)
+        }
+        .defaultSize(width: 520, height: 560)
     }
 
     private static func dashboardFixture(at timestamp: Date = .now) -> DashboardSnapshot {
