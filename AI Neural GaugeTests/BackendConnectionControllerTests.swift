@@ -4,21 +4,56 @@ import XCTest
 final class BackendConnectionControllerTests: XCTestCase {
     func testConcurrentTestsForSameBackendShareOneRequest() async {
         let probe = BlockingBackendProbe(result: .activeFixture(backend: .ollama))
+        let joinGate = BackendCleanupGate()
         let controller = BackendConnectionController(
             ollamaProbe: probe.call,
-            lmStudioProbe: probe.call
+            lmStudioProbe: probe.call,
+            joinObserver: { backend in await joinGate.didJoin(backend) }
         )
 
         let first = Task { await controller.test(.ollama) }
         await probe.waitForCallCount(1)
         let second = Task { await controller.test(.ollama) }
-        await Task.yield()
+        await joinGate.waitForJoin()
         await probe.release()
         let results = await (first.value, second.value)
 
         XCTAssertEqual(results.0, results.1)
         let callCount = await probe.currentCallCount()
         XCTAssertEqual(callCount, 1)
+    }
+
+    func testCoalescedWaiterReturningAllowsImmediateThirdTestToStartNewProbe() async {
+        let probe = BlockingBackendProbe(result: .activeFixture(backend: .ollama))
+        let cleanupGate = BackendCleanupGate()
+        let controller = BackendConnectionController(
+            ollamaProbe: probe.call,
+            lmStudioProbe: probe.call,
+            joinObserver: { backend in await cleanupGate.didJoin(backend) },
+            postAwaitObserver: { backend, isCreator in
+                await cleanupGate.didAwaitResult(backend, isCreator: isCreator)
+            }
+        )
+
+        let creator = Task { await controller.test(.ollama) }
+        await probe.waitForCallCount(1)
+        let waiter = Task { await controller.test(.ollama) }
+        await cleanupGate.waitForJoin()
+
+        await probe.release()
+        await cleanupGate.waitForFirstCreatorToBlockAfterAwait()
+        _ = await waiter.value
+
+        let third = Task { await controller.test(.ollama) }
+        let thirdStartedNewProbe = await waitForProbeCallCount(2, probe: probe)
+
+        await cleanupGate.releaseFirstCreator()
+        _ = await creator.value
+        _ = await third.value
+
+        XCTAssertTrue(thirdStartedNewProbe)
+        let callCount = await probe.currentCallCount()
+        XCTAssertEqual(callCount, 2)
     }
 
     func testDifferentBackendsCanProbeIndependently() async {
@@ -67,6 +102,59 @@ final class BackendConnectionControllerTests: XCTestCase {
 
         XCTAssertEqual(ollama.backend, .ollama)
         XCTAssertEqual(lmStudio.backend, .lmStudio)
+    }
+}
+
+private func waitForProbeCallCount(
+    _ expected: Int,
+    probe: BlockingBackendProbe
+) async -> Bool {
+    for _ in 0 ..< 100 {
+        if await probe.currentCallCount() >= expected { return true }
+        try? await Task.sleep(for: .milliseconds(1))
+    }
+    return await probe.currentCallCount() >= expected
+}
+
+private actor BackendCleanupGate {
+    private var didJoinRequest = false
+    private var joinWaiters: [CheckedContinuation<Void, Never>] = []
+    private var didBlockFirstCreator = false
+    private var creatorBlockedWaiters: [CheckedContinuation<Void, Never>] = []
+    private var creatorReleaseWaiter: CheckedContinuation<Void, Never>?
+    private var isFirstCreatorReleased = false
+
+    func didJoin(_ backend: LocalBackendKind) {
+        didJoinRequest = true
+        let waiters = joinWaiters
+        joinWaiters.removeAll()
+        waiters.forEach { $0.resume() }
+    }
+
+    func waitForJoin() async {
+        guard !didJoinRequest else { return }
+        await withCheckedContinuation { joinWaiters.append($0) }
+    }
+
+    func didAwaitResult(_ backend: LocalBackendKind, isCreator: Bool) async {
+        guard isCreator, !didBlockFirstCreator else { return }
+        didBlockFirstCreator = true
+        let waiters = creatorBlockedWaiters
+        creatorBlockedWaiters.removeAll()
+        waiters.forEach { $0.resume() }
+        guard !isFirstCreatorReleased else { return }
+        await withCheckedContinuation { creatorReleaseWaiter = $0 }
+    }
+
+    func waitForFirstCreatorToBlockAfterAwait() async {
+        guard !didBlockFirstCreator else { return }
+        await withCheckedContinuation { creatorBlockedWaiters.append($0) }
+    }
+
+    func releaseFirstCreator() {
+        isFirstCreatorReleased = true
+        creatorReleaseWaiter?.resume()
+        creatorReleaseWaiter = nil
     }
 }
 
