@@ -16,10 +16,15 @@ final class AppModel: ObservableObject {
     @Published private(set) var launchAtLoginStatus: LaunchAtLoginStatus
     @Published private(set) var launchAtLoginError: String?
     @Published private(set) var lastAlert: GaugeAlert?
+    @Published private(set) var explicitOllamaDiagnostic: BackendDiagnostic?
+    @Published private(set) var explicitLMStudioDiagnostic: BackendDiagnostic?
+    @Published private(set) var isTestingOllama = false
+    @Published private(set) var isTestingLMStudio = false
     let monitoringService: MonitoringService
     let settings: AppSettings
     let launchAtLoginController: any LaunchAtLoginControlling
     let notificationController: NotificationController
+    let backendConnectionController: BackendConnectionController
     private var subscriptions = Set<AnyCancellable>()
     private var alertState = AlertState()
 
@@ -27,12 +32,14 @@ final class AppModel: ObservableObject {
         monitoringService: MonitoringService = MonitoringService(),
         settings: AppSettings = AppSettings(),
         launchAtLoginController: any LaunchAtLoginControlling = LaunchAtLoginController(),
-        notificationController: NotificationController = NotificationController()
+        notificationController: NotificationController = NotificationController(),
+        backendConnectionController: BackendConnectionController = BackendConnectionController()
     ) {
         self.monitoringService = monitoringService
         self.settings = settings
         self.launchAtLoginController = launchAtLoginController
         self.notificationController = notificationController
+        self.backendConnectionController = backendConnectionController
         self.launchAtLoginStatus = launchAtLoginController.status
         monitoringService.updateSettings(settings.refreshSettings)
         monitoringService.updateThresholds(settings.alertThresholds)
@@ -54,9 +61,16 @@ final class AppModel: ObservableObject {
             }
             .store(in: &subscriptions)
 
+        notificationController.objectWillChange
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }
+            .store(in: &subscriptions)
+
         settings.objectWillChange
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
+                self?.objectWillChange.send()
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.monitoringService.updateSettings(self.settings.refreshSettings)
@@ -73,6 +87,43 @@ final class AppModel: ObservableObject {
     func pause() { monitoringService.pause() }
     func resume() { monitoringService.resume() }
     func refreshNow() async { await monitoringService.refreshNow() }
+
+    var setupDiagnostics: SetupDiagnosticState {
+        SetupDiagnosticState(
+            snapshot: monitoringService.latestSnapshot,
+            isPaused: monitoringService.isPaused,
+            notificationPresentation: notificationController.presentation,
+            notificationsEnabled: settings.notificationsEnabled,
+            launchAtLoginStatus: launchAtLoginStatus,
+            explicitOllama: explicitOllamaDiagnostic,
+            explicitLMStudio: explicitLMStudioDiagnostic
+        )
+    }
+
+    func refreshSetupDiagnostics() async {
+        await monitoringService.refreshNow()
+        await notificationController.refreshAuthorizationStatus()
+    }
+
+    func testBackend(_ backend: LocalBackendKind) async {
+        switch backend {
+        case .ollama:
+            isTestingOllama = true
+            defer { isTestingOllama = false }
+            explicitOllamaDiagnostic = await backendConnectionController.test(.ollama)
+        case .lmStudio:
+            isTestingLMStudio = true
+            defer { isTestingLMStudio = false }
+            explicitLMStudioDiagnostic = await backendConnectionController.test(.lmStudio)
+        }
+    }
+
+    func isTestingBackend(_ backend: LocalBackendKind) -> Bool {
+        switch backend {
+        case .ollama: isTestingOllama
+        case .lmStudio: isTestingLMStudio
+        }
+    }
 
     func muteAlert(_ kind: GaugeAlertKind, until expiration: Date) {
         settings.muteAlert(kind, until: expiration)

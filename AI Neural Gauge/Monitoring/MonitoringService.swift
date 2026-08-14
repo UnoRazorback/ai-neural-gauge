@@ -77,6 +77,10 @@ public final class MonitoringService: ObservableObject {
         await refresh(rescheduleAfterward: !isPaused, forceWorkloads: true)
     }
 
+    var coreMonitoringDiagnostic: CoreMonitoringDiagnostic {
+        CoreMonitoringDiagnostic(snapshot: latestSnapshot, isPaused: isPaused)
+    }
+
     public func updateSettings(_ settings: RefreshSettings) {
         self.settings = settings
         replaceScheduledInterval()

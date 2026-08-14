@@ -206,6 +206,22 @@ final class MonitoringServiceTests: XCTestCase {
         XCTAssertEqual(service.latestSnapshot.history.first?.timestamp, Date(timeIntervalSince1970: 1_000))
         XCTAssertEqual(service.assessment.primaryExplanationCategory, .processMetricsStale)
     }
+
+    func testCoreMonitoringDiagnosticUsesPublishedSnapshotAndPauseState() async {
+        let service = MonitoringService(
+            collector: FixtureCollector(snapshot: .fixture()),
+            clock: TestMonitoringClock(),
+            automaticallyStarts: false
+        )
+
+        XCTAssertEqual(service.coreMonitoringDiagnostic, .unavailable)
+
+        await service.refreshNow()
+        XCTAssertEqual(service.coreMonitoringDiagnostic, .available)
+
+        service.pause()
+        XCTAssertEqual(service.coreMonitoringDiagnostic, .paused)
+    }
 }
 
 private actor FixtureCollector: SnapshotCollecting {

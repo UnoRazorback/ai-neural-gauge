@@ -24,6 +24,27 @@ final class SourceAvailabilityTests: XCTestCase {
         XCTAssertEqual(counter.valueSynchronously(), 2)
     }
 
+    func testLocalModelPollingFloorCannotBeConfiguredBelowFifteenSeconds() async {
+        let counter = InvocationCounter()
+        let sampler = WorkloadSourceSampler(
+            browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
+            ollamaSample: {
+                counter.incrementSynchronously()
+                return .idle(backend: .ollama, sampledAt: Date(timeIntervalSince1970: 0))
+            },
+            lmStudioSample: {
+                .idle(backend: .lmStudio, sampledAt: Date(timeIntervalSince1970: 0))
+            },
+            localModelInterval: 1
+        )
+
+        _ = await sampler.sample(now: Date(timeIntervalSince1970: 0))
+        _ = await sampler.sample(now: Date(timeIntervalSince1970: 14))
+        _ = await sampler.sample(now: Date(timeIntervalSince1970: 15))
+
+        XCTAssertEqual(counter.valueSynchronously(), 2)
+    }
+
     func testForcedLocalModelRefreshBypassesElapsedInterval() async {
         let counter = InvocationCounter()
         let sampler = WorkloadSourceSampler(

@@ -1,5 +1,13 @@
 import Foundation
 
+public enum BackendFailureCategory: String, Equatable, Sendable {
+    case notRunning = "not running"
+    case connectionFailed = "connection failed"
+    case responseInvalid = "response invalid"
+    case timedOut = "timed out"
+    case activityUnavailable = "activity unavailable"
+}
+
 public struct ProcessRecord: Equatable, Identifiable, Sendable {
     public let pid: Int
     public let ppid: Int
