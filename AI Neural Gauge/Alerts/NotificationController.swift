@@ -6,6 +6,14 @@ protocol NotificationServicing: AnyObject {
     func authorizationStatus() async -> UNAuthorizationStatus
     func requestAuthorization() async throws -> Bool
     func send(_ alert: GaugeAlert) async throws
+    func sendTestNotification() async throws
+}
+
+enum NotificationAuthorizationPresentation: Equatable, Sendable {
+    case notRequested
+    case blocked
+    case authorized
+    case unavailable
 }
 
 @MainActor
@@ -31,6 +39,14 @@ private final class SystemNotificationService: NotificationServicing {
         content.sound = .default
         try await center.add(UNNotificationRequest(identifier: "gauge-alert-\(alert.kind.rawValue)-\(UUID().uuidString)", content: content, trigger: nil))
     }
+
+    func sendTestNotification() async throws {
+        let content = UNMutableNotificationContent()
+        content.title = "AI Neural Gauge"
+        content.body = "Notifications are working."
+        content.sound = .default
+        try await center.add(UNNotificationRequest(identifier: "gauge-test-\(UUID().uuidString)", content: content, trigger: nil))
+    }
 }
 
 @MainActor
@@ -44,15 +60,32 @@ final class NotificationController: ObservableObject {
         self.service = service
     }
 
-    var authorizationMessage: String {
+    var presentation: NotificationAuthorizationPresentation {
         switch authorizationStatus {
-        case .authorized, .provisional:
-            "Authorized"
-        case .denied:
-            "Notifications are denied in System Settings."
         case .notDetermined:
-            "Not requested"
+            .notRequested
+        case .denied:
+            .blocked
+        case .authorized, .provisional, .ephemeral:
+            .authorized
         @unknown default:
+            .unavailable
+        }
+    }
+
+    var isSystemAuthorized: Bool {
+        presentation == .authorized
+    }
+
+    var authorizationMessage: String {
+        switch presentation {
+        case .authorized:
+            "Authorized"
+        case .blocked:
+            "Notifications are denied in System Settings."
+        case .notRequested:
+            "Not requested"
+        case .unavailable:
             "Notification authorization is unavailable."
         }
     }
@@ -61,7 +94,7 @@ final class NotificationController: ObservableObject {
         authorizationStatus = await service.authorizationStatus()
     }
 
-    func requestAuthorizationAfterUserOptIn() async -> Bool {
+    func requestAuthorization() async -> Bool {
         do {
             await refreshAuthorizationStatus()
 
@@ -70,9 +103,8 @@ final class NotificationController: ObservableObject {
                 await refreshAuthorizationStatus()
             }
 
-            let isAuthorized = authorizationStatus == .authorized || authorizationStatus == .provisional
-            errorMessage = isAuthorized ? nil : "Notifications are not authorized. Enable them in System Settings to receive alerts."
-            return isAuthorized
+            errorMessage = isSystemAuthorized ? nil : recoveryMessage
+            return isSystemAuthorized
         } catch {
             errorMessage = error.localizedDescription
             return false
@@ -81,12 +113,37 @@ final class NotificationController: ObservableObject {
 
     func send(_ alert: GaugeAlert) async {
         await refreshAuthorizationStatus()
-        guard authorizationStatus == .authorized || authorizationStatus == .provisional else { return }
+        guard isSystemAuthorized else {
+            errorMessage = recoveryMessage
+            return
+        }
 
         do {
             try await service.send(alert)
+            errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    func sendTestNotification() async -> Bool {
+        await refreshAuthorizationStatus()
+        guard isSystemAuthorized else {
+            errorMessage = recoveryMessage
+            return false
+        }
+
+        do {
+            try await service.sendTestNotification()
+            errorMessage = nil
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    private var recoveryMessage: String {
+        "Notifications are not authorized. Enable them in System Settings to receive alerts."
     }
 }

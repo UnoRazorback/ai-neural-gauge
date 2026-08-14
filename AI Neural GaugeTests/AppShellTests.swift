@@ -16,6 +16,74 @@ final class AppShellTests: XCTestCase {
         XCTAssertTrue(model.isDashboardRequested)
     }
 
+    func testEffectiveNotificationDeliveryRequiresAppIntentAndSystemAuthorization() async {
+        let settings = AppSettings(store: AppModelTestDefaults(["notificationsEnabled": true]))
+        let model = AppModel(
+            monitoringService: MonitoringService(automaticallyStarts: false),
+            settings: settings,
+            notificationController: NotificationController(
+                service: AppModelNotificationService(status: .denied)
+            )
+        )
+
+        await model.refreshNotificationAuthorization()
+
+        XCTAssertFalse(model.effectiveNotificationDelivery)
+        XCTAssertTrue(settings.notificationsEnabled)
+    }
+
+    func testDeclinedFirstAuthorizationDoesNotEnableDeliveryPreference() async {
+        let settings = AppSettings(store: AppModelTestDefaults(["notificationsEnabled": false]))
+        let service = AppModelNotificationService(status: .notDetermined, requestResult: false)
+        service.statusAfterRequest = .denied
+        let model = AppModel(
+            monitoringService: MonitoringService(automaticallyStarts: false),
+            settings: settings,
+            notificationController: NotificationController(service: service)
+        )
+
+        await model.requestNotificationAuthorization()
+
+        XCTAssertFalse(settings.notificationsEnabled)
+        XCTAssertFalse(model.effectiveNotificationDelivery)
+    }
+
+    func testNotificationSettingsUsesSpecificPaneWithoutSystemSettingsFallback() {
+        var openedURL: URL?
+
+        let opened = PermissionSettingsLink.openNotifications(
+            open: { url in
+                openedURL = url
+                return true
+            },
+            openSystemSettings: {
+                XCTFail("System Settings fallback should not be used when the deep link opens")
+                return false
+            }
+        )
+
+        XCTAssertTrue(opened)
+        XCTAssertEqual(
+            openedURL?.absoluteString,
+            "x-apple.systempreferences:com.apple.Notifications-Settings.extension"
+        )
+    }
+
+    func testNotificationSettingsFallsBackThroughInjectedOpener() {
+        var fallbackCount = 0
+
+        let opened = PermissionSettingsLink.openNotifications(
+            open: { _ in false },
+            openSystemSettings: {
+                fallbackCount += 1
+                return true
+            }
+        )
+
+        XCTAssertTrue(opened)
+        XCTAssertEqual(fallbackCount, 1)
+    }
+
     func testEnablingNotificationsDuringAPersistentConditionDeliversItsFirstAlert() async {
         let settings = AppSettings(store: AppModelTestDefaults([
             "notificationsEnabled": false,
@@ -29,6 +97,8 @@ final class AppShellTests: XCTestCase {
             notificationController: notificationController
         )
         let start = Date(timeIntervalSinceReferenceDate: 1_000)
+
+        await model.refreshNotificationAuthorization()
 
         model.evaluateAlert(after: .appModelFixture(aiCPUPercent: 90, timestamp: start))
         model.evaluateAlert(after: .appModelFixture(aiCPUPercent: 90, timestamp: start.addingTimeInterval(1)))
@@ -54,6 +124,8 @@ final class AppShellTests: XCTestCase {
         )
         let start = Date(timeIntervalSinceReferenceDate: 1_000)
 
+        await model.refreshNotificationAuthorization()
+
         model.evaluateAlert(after: .appModelFixture(aiCPUPercent: 90, timestamp: start))
         model.evaluateAlert(after: .appModelFixture(aiCPUPercent: 90, timestamp: start.addingTimeInterval(1)))
         await Task.yield()
@@ -75,6 +147,8 @@ final class AppShellTests: XCTestCase {
             notificationController: NotificationController(service: service)
         )
         let start = Date(timeIntervalSinceReferenceDate: 1_000)
+
+        await model.refreshNotificationAuthorization()
 
         model.evaluateAlert(after: .appModelFixture(aiCPUPercent: 90, timestamp: start))
         model.evaluateAlert(after: .appModelFixture(aiCPUPercent: 90, timestamp: start.addingTimeInterval(1)))
@@ -99,6 +173,8 @@ final class AppShellTests: XCTestCase {
             notificationController: NotificationController(service: service)
         )
         let timestamp = Date(timeIntervalSinceReferenceDate: 1_000)
+
+        await model.refreshNotificationAuthorization()
 
         model.evaluateAlert(after: .appModelFixture(
             aiCPUPercent: 0,
@@ -126,6 +202,8 @@ final class AppShellTests: XCTestCase {
             notificationController: NotificationController(service: service)
         )
         model.muteAlert(.aiCPU, until: start.addingTimeInterval(3_600))
+
+        await model.refreshNotificationAuthorization()
 
         model.evaluateAlert(after: .appModelFixture(
             aiCPUPercent: 90,
@@ -158,6 +236,8 @@ final class AppShellTests: XCTestCase {
         )
         let expiration = start.addingTimeInterval(3_600)
         model.muteAlert(.aiCPU, until: expiration)
+
+        await model.refreshNotificationAuthorization()
 
         model.evaluateAlert(after: .appModelFixture(aiCPUPercent: 90, timestamp: start))
         model.evaluateAlert(after: .appModelFixture(
@@ -274,16 +354,23 @@ private final class AppModelTestDefaults: AppSettingsStore {
 
 @MainActor
 private final class AppModelNotificationService: NotificationServicing {
-    let status: UNAuthorizationStatus
+    var status: UNAuthorizationStatus
+    var statusAfterRequest: UNAuthorizationStatus?
+    var requestResult: Bool
     private(set) var sentAlerts: [GaugeAlert] = []
 
-    init(status: UNAuthorizationStatus) {
+    init(status: UNAuthorizationStatus, requestResult: Bool? = nil) {
         self.status = status
+        self.requestResult = requestResult ?? (status == .authorized)
     }
 
     func authorizationStatus() async -> UNAuthorizationStatus { status }
-    func requestAuthorization() async throws -> Bool { status == .authorized }
+    func requestAuthorization() async throws -> Bool {
+        if let statusAfterRequest { status = statusAfterRequest }
+        return requestResult
+    }
     func send(_ alert: GaugeAlert) async throws { sentAlerts.append(alert) }
+    func sendTestNotification() async throws {}
 }
 
 private extension DashboardSnapshot {

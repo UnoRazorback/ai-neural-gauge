@@ -2,6 +2,23 @@ import AppKit
 import Foundation
 
 public enum PermissionSettingsLink {
+    @discardableResult
+    public static func openNotifications() -> Bool {
+        openNotifications(
+            open: { NSWorkspace.shared.open($0) },
+            openSystemSettings: openSystemSettings
+        )
+    }
+
+    @discardableResult
+    static func openNotifications(
+        open: (URL) -> Bool,
+        openSystemSettings: () -> Bool
+    ) -> Bool {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else { return false }
+        return open(url) || openSystemSettings()
+    }
+
     /// Opens Privacy & Security, the stable System Settings pane applicable to
     /// Automation. It intentionally does not claim to select an undocumented
     /// per-application Automation row.

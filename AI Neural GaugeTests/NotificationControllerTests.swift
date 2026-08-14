@@ -45,16 +45,54 @@ final class NotificationControllerTests: XCTestCase {
         XCTAssertEqual(controller.authorizationStatus, .authorized)
         XCTAssertEqual(service.authorizationRequestCount, 0)
     }
+
+    func testDeniedStatusPresentsRecoveryInsteadOfEnableToggle() async {
+        let controller = NotificationController(service: TestNotificationService(status: .denied))
+
+        await controller.refreshAuthorizationStatus()
+
+        XCTAssertEqual(controller.presentation, .blocked)
+        XCTAssertFalse(controller.isSystemAuthorized)
+    }
+
+    func testAllowRequestsOnceAndReportsAuthorized() async {
+        let service = TestNotificationService(status: .notDetermined, requestResult: true)
+        service.statusAfterRequest = .authorized
+        let controller = NotificationController(service: service)
+
+        let allowed = await controller.requestAuthorization()
+
+        XCTAssertTrue(allowed)
+        XCTAssertEqual(service.authorizationRequestCount, 1)
+        XCTAssertEqual(controller.presentation, .authorized)
+    }
+
+    func testTestNotificationUsesDedicatedPath() async {
+        let service = TestNotificationService(status: .authorized)
+        let controller = NotificationController(service: service)
+
+        let sent = await controller.sendTestNotification()
+
+        XCTAssertTrue(sent)
+        XCTAssertEqual(service.testNotificationCount, 1)
+        XCTAssertTrue(service.sentAlerts.isEmpty)
+    }
 }
 
 @MainActor
 private final class TestNotificationService: NotificationServicing {
     var status: UNAuthorizationStatus
+    var statusAfterRequest: UNAuthorizationStatus?
+    var requestResult: Bool
+    var requestError: Error?
+    var sendError: Error?
     private(set) var authorizationRequestCount = 0
     private(set) var sentAlerts: [GaugeAlert] = []
+    private(set) var testNotificationCount = 0
 
-    init(status: UNAuthorizationStatus) {
+    init(status: UNAuthorizationStatus, requestResult: Bool? = nil) {
         self.status = status
+        self.requestResult = requestResult ?? (status == .authorized)
     }
 
     func authorizationStatus() async -> UNAuthorizationStatus {
@@ -63,10 +101,18 @@ private final class TestNotificationService: NotificationServicing {
 
     func requestAuthorization() async throws -> Bool {
         authorizationRequestCount += 1
-        return status == .authorized
+        if let requestError { throw requestError }
+        if let statusAfterRequest { status = statusAfterRequest }
+        return requestResult
     }
 
     func send(_ alert: GaugeAlert) async throws {
+        if let sendError { throw sendError }
         sentAlerts.append(alert)
+    }
+
+    func sendTestNotification() async throws {
+        if let sendError { throw sendError }
+        testNotificationCount += 1
     }
 }

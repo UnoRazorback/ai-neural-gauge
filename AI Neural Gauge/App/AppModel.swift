@@ -93,11 +93,30 @@ final class AppModel: ObservableObject {
     }
 
     func setNotificationsEnabled(_ enabled: Bool) async {
-        guard enabled else {
-            settings.notificationsEnabled = false
-            return
+        if enabled {
+            await requestNotificationAuthorization()
+        } else {
+            setNotificationDeliveryEnabled(false)
         }
-        settings.notificationsEnabled = await notificationController.requestAuthorizationAfterUserOptIn()
+    }
+
+    var effectiveNotificationDelivery: Bool {
+        settings.notificationsEnabled && notificationController.isSystemAuthorized
+    }
+
+    func requestNotificationAuthorization() async {
+        let allowed = await notificationController.requestAuthorization()
+        if allowed {
+            settings.notificationsEnabled = true
+        }
+    }
+
+    func setNotificationDeliveryEnabled(_ enabled: Bool) {
+        settings.notificationsEnabled = enabled
+    }
+
+    func refreshNotificationAuthorization() async {
+        await notificationController.refreshAuthorizationStatus()
     }
 
     func evaluateAlert(after snapshot: DashboardSnapshot) {
@@ -108,7 +127,7 @@ final class AppModel: ObservableObject {
             snapshot: snapshot,
             now: snapshot.timestamp,
             thresholds: settings.alertThresholds,
-            notificationsEnabled: settings.notificationsEnabled,
+            notificationsEnabled: effectiveNotificationDelivery,
             suppressedKinds: suppressedKinds,
             state: &alertState
         )
