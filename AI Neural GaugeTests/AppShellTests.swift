@@ -40,12 +40,32 @@ final class AppShellTests: XCTestCase {
             to: pasteboard
         )
 
-        XCTAssertTrue(copied)
+        XCTAssertEqual(copied, .copied)
         XCTAssertEqual(pasteboard.currentString, "AI Neural Gauge: 0.3.2 (5)\nReview this text before sharing it.")
         XCTAssertEqual(pasteboard.restoreCount, 0)
     }
 
-    func testFailedDiagnosticsCopyRestoresEveryPriorClipboardRepresentation() {
+    func testIncompleteClipboardSnapshotRefusesMutation() {
+        let previous = ClipboardItemSnapshot(representations: [
+            "public.utf8-plain-text": Data("keep me".utf8)
+        ])
+        let pasteboard = TestDiagnosticsPasteboard(
+            items: [previous],
+            snapshotSucceeds: false
+        )
+
+        let result = DiagnosticsClipboardWriter.write("replacement", to: pasteboard)
+
+        XCTAssertEqual(result, .currentClipboardUnavailable)
+        XCTAssertEqual(pasteboard.items, [previous])
+        XCTAssertEqual(pasteboard.replaceCount, 0)
+        XCTAssertEqual(
+            result.userMessage,
+            "Diagnostics could not be copied because the current clipboard could not be safely preserved."
+        )
+    }
+
+    func testDestructiveCopyFailureWithSuccessfulRestoreReportsRestored() {
         let previous = ClipboardItemSnapshot(representations: [
             "public.utf8-plain-text": Data("keep me".utf8),
             "public.html": Data("<strong>keep me</strong>".utf8)
@@ -57,21 +77,90 @@ final class AppShellTests: XCTestCase {
 
         let copied = DiagnosticsClipboardWriter.write("replacement", to: pasteboard)
 
-        XCTAssertFalse(copied)
+        XCTAssertEqual(copied, .writeFailedAndRestored)
         XCTAssertEqual(pasteboard.items, [previous])
         XCTAssertEqual(pasteboard.restoreCount, 1)
+        XCTAssertEqual(
+            copied.userMessage,
+            "Diagnostics could not be copied. Your previous clipboard contents were restored."
+        )
     }
 
-    func testBalancedPresetConfirmationNamesEveryValueThatWillChange() {
-        let values = AlertPresetCalculator.values(
-            for: .balanced,
-            physicalMemoryBytes: 16_000_000_000
+    func testDestructiveCopyFailureWithFailedRestoreReportsClipboardLoss() {
+        let previous = ClipboardItemSnapshot(representations: [
+            "public.utf8-plain-text": Data("keep me".utf8)
+        ])
+        let pasteboard = TestDiagnosticsPasteboard(
+            items: [previous],
+            replacementSucceeds: false,
+            restorationSucceeds: false
         )
 
+        let result = DiagnosticsClipboardWriter.write("replacement", to: pasteboard)
+
+        XCTAssertEqual(result, .writeFailedAndRestoreFailed)
+        XCTAssertTrue(pasteboard.items.isEmpty)
+        XCTAssertEqual(pasteboard.restoreCount, 1)
         XCTAssertEqual(
-            AlertPresetConfirmationText.message(for: values),
-            "AI CPU: 80%\nAI memory: 4 GB\nSustained duration: 1 minute\nCooldown: 15 minutes"
+            result.userMessage,
+            "Diagnostics could not be copied, and the previous clipboard contents could not be restored."
         )
+    }
+
+    func testEveryPresetAndResetConfirmationNamesEveryPreferenceChanged() {
+        let cases: [(name: String, preset: AlertPreset, expected: String)] = [
+            (
+                "Quiet preset",
+                .quiet,
+                "AI CPU: 90%\nAI memory: 7 GB\nAI CPU sustained for: 5 minutes\nAI memory sustained for: 5 minutes\nNotify for serious thermal state: On\nNotify for critical memory pressure: On\nCooldown: 30 minutes"
+            ),
+            (
+                "Balanced preset",
+                .balanced,
+                "AI CPU: 80%\nAI memory: 4 GB\nAI CPU sustained for: 1 minute\nAI memory sustained for: 1 minute\nNotify for serious thermal state: On\nNotify for critical memory pressure: On\nCooldown: 15 minutes"
+            ),
+            (
+                "Sensitive preset",
+                .sensitive,
+                "AI CPU: 60%\nAI memory: 4 GB\nAI CPU sustained for: 30 seconds\nAI memory sustained for: 30 seconds\nNotify for serious thermal state: On\nNotify for critical memory pressure: On\nCooldown: 5 minutes"
+            ),
+            (
+                "Balanced reset",
+                .balanced,
+                "AI CPU: 80%\nAI memory: 4 GB\nAI CPU sustained for: 1 minute\nAI memory sustained for: 1 minute\nNotify for serious thermal state: On\nNotify for critical memory pressure: On\nCooldown: 15 minutes"
+            )
+        ]
+
+        for testCase in cases {
+            let values = AlertPresetCalculator.values(
+                for: testCase.preset,
+                physicalMemoryBytes: 16_000_000_000
+            )
+            XCTAssertEqual(
+                AlertPresetConfirmationText.message(for: values),
+                testCase.expected,
+                testCase.name
+            )
+        }
+    }
+
+    func testPresetConfirmationDisclosesWhenAdditionalPreferencesWillBeDisabled() {
+        let values = AlertPresetValues(
+            cpuPercent: 70,
+            memoryBytes: 3_000_000_000,
+            cpuSustainedSeconds: 30,
+            memorySustainedSeconds: 60,
+            notifySeriousThermal: false,
+            notifyCriticalMemoryPressure: false,
+            cooldownSeconds: 300
+        )
+
+        let message = AlertPresetConfirmationText.message(for: values)
+
+        XCTAssertTrue(message.contains("AI CPU sustained for: 30 seconds"))
+        XCTAssertTrue(message.contains("AI memory sustained for: 1 minute"))
+        XCTAssertTrue(message.contains("Notify for serious thermal state: Off"))
+        XCTAssertTrue(message.contains("Notify for critical memory pressure: Off"))
     }
 
     func testInitialModelIsUnavailableAndDoesNotRequestDashboard() {
@@ -414,12 +503,22 @@ final class AppShellTests: XCTestCase {
 @MainActor
 private final class TestDiagnosticsPasteboard: DiagnosticsPasteboard {
     var items: [ClipboardItemSnapshot]
+    let snapshotSucceeds: Bool
     let replacementSucceeds: Bool
+    let restorationSucceeds: Bool
+    private(set) var replaceCount = 0
     private(set) var restoreCount = 0
 
-    init(items: [ClipboardItemSnapshot], replacementSucceeds: Bool) {
+    init(
+        items: [ClipboardItemSnapshot],
+        snapshotSucceeds: Bool = true,
+        replacementSucceeds: Bool = true,
+        restorationSucceeds: Bool = true
+    ) {
         self.items = items
+        self.snapshotSucceeds = snapshotSucceeds
         self.replacementSucceeds = replacementSucceeds
+        self.restorationSucceeds = restorationSucceeds
     }
 
     var currentString: String? {
@@ -427,11 +526,12 @@ private final class TestDiagnosticsPasteboard: DiagnosticsPasteboard {
         return String(data: data, encoding: .utf8)
     }
 
-    func snapshot() -> [ClipboardItemSnapshot] {
-        items
+    func snapshot() -> [ClipboardItemSnapshot]? {
+        snapshotSucceeds ? items : nil
     }
 
     func replace(with string: String) -> Bool {
+        replaceCount += 1
         items = []
         guard replacementSucceeds else { return false }
         items = [ClipboardItemSnapshot(representations: [
@@ -440,9 +540,11 @@ private final class TestDiagnosticsPasteboard: DiagnosticsPasteboard {
         return true
     }
 
-    func restore(_ snapshot: [ClipboardItemSnapshot]) {
+    func restore(_ snapshot: [ClipboardItemSnapshot]) -> Bool {
         restoreCount += 1
+        guard restorationSucceeds else { return false }
         items = snapshot
+        return true
     }
 }
 

@@ -7,9 +7,9 @@ struct ClipboardItemSnapshot: Equatable {
 
 @MainActor
 protocol DiagnosticsPasteboard: AnyObject {
-    func snapshot() -> [ClipboardItemSnapshot]
+    func snapshot() -> [ClipboardItemSnapshot]?
     func replace(with string: String) -> Bool
-    func restore(_ snapshot: [ClipboardItemSnapshot])
+    func restore(_ snapshot: [ClipboardItemSnapshot]) -> Bool
 }
 
 @MainActor
@@ -20,13 +20,17 @@ final class SystemDiagnosticsPasteboard: DiagnosticsPasteboard {
         self.pasteboard = pasteboard
     }
 
-    func snapshot() -> [ClipboardItemSnapshot] {
-        (pasteboard.pasteboardItems ?? []).map { item in
-            let representations = Dictionary(uniqueKeysWithValues: item.types.compactMap { type in
-                item.data(forType: type).map { (type.rawValue, $0) }
-            })
-            return ClipboardItemSnapshot(representations: representations)
+    func snapshot() -> [ClipboardItemSnapshot]? {
+        var snapshot: [ClipboardItemSnapshot] = []
+        for item in pasteboard.pasteboardItems ?? [] {
+            var representations: [String: Data] = [:]
+            for type in item.types {
+                guard let data = item.data(forType: type) else { return nil }
+                representations[type.rawValue] = data
+            }
+            snapshot.append(ClipboardItemSnapshot(representations: representations))
         }
+        return snapshot
     }
 
     func replace(with string: String) -> Bool {
@@ -34,40 +38,62 @@ final class SystemDiagnosticsPasteboard: DiagnosticsPasteboard {
         return pasteboard.setString(string, forType: .string)
     }
 
-    func restore(_ snapshot: [ClipboardItemSnapshot]) {
-        pasteboard.clearContents()
-        let items = snapshot.map { snapshotItem in
+    func restore(_ snapshot: [ClipboardItemSnapshot]) -> Bool {
+        var items: [NSPasteboardItem] = []
+        for snapshotItem in snapshot {
             let item = NSPasteboardItem()
             for (rawType, data) in snapshotItem.representations {
-                item.setData(data, forType: NSPasteboard.PasteboardType(rawType))
+                guard item.setData(data, forType: NSPasteboard.PasteboardType(rawType)) else {
+                    return false
+                }
             }
-            return item
+            items.append(item)
         }
-        if !items.isEmpty {
-            _ = pasteboard.writeObjects(items)
+        pasteboard.clearContents()
+        return items.isEmpty || pasteboard.writeObjects(items)
+    }
+}
+
+enum DiagnosticsClipboardWriteResult: Equatable {
+    case copied
+    case currentClipboardUnavailable
+    case writeFailedAndRestored
+    case writeFailedAndRestoreFailed
+
+    var userMessage: String {
+        switch self {
+        case .copied:
+            "Diagnostics copied."
+        case .currentClipboardUnavailable:
+            "Diagnostics could not be copied because the current clipboard could not be safely preserved."
+        case .writeFailedAndRestored:
+            "Diagnostics could not be copied. Your previous clipboard contents were restored."
+        case .writeFailedAndRestoreFailed:
+            "Diagnostics could not be copied, and the previous clipboard contents could not be restored."
         }
     }
 }
 
 @MainActor
 enum DiagnosticsClipboardWriter {
-    static func write(_ report: String, to pasteboard: any DiagnosticsPasteboard) -> Bool {
-        let previousContents = pasteboard.snapshot()
-        guard pasteboard.replace(with: report) else {
-            pasteboard.restore(previousContents)
-            return false
+    static func write(
+        _ report: String,
+        to pasteboard: any DiagnosticsPasteboard
+    ) -> DiagnosticsClipboardWriteResult {
+        guard let previousContents = pasteboard.snapshot() else {
+            return .currentClipboardUnavailable
         }
-        return true
+        guard pasteboard.replace(with: report) else {
+            return pasteboard.restore(previousContents)
+                ? .writeFailedAndRestored
+                : .writeFailedAndRestoreFailed
+        }
+        return .copied
     }
 }
 
 @MainActor
 struct AboutView: View {
-    enum CopyStatus: Equatable {
-        case copied
-        case failed(String)
-    }
-
     private enum Links {
         static let releases = URL(string: "https://github.com/UnoRazorback/ai-neural-gauge/releases")!
         static let feedback = URL(string: "https://github.com/UnoRazorback/ai-neural-gauge/issues/2")!
@@ -77,7 +103,7 @@ struct AboutView: View {
     let metadata: AppMetadata
     let diagnostics: () -> String
     private let pasteboard: any DiagnosticsPasteboard
-    @State private var copyStatus: CopyStatus?
+    @State private var copyResult: DiagnosticsClipboardWriteResult?
 
     init(
         metadata: AppMetadata,
@@ -134,8 +160,8 @@ struct AboutView: View {
                 }
                 .accessibilityIdentifier("about.copyDiagnostics")
 
-                if let copyStatus {
-                    statusView(copyStatus)
+                if let copyResult {
+                    statusView(copyResult)
                 }
             }
         }
@@ -143,22 +169,20 @@ struct AboutView: View {
     }
 
     @ViewBuilder
-    private func statusView(_ status: CopyStatus) -> some View {
-        switch status {
+    private func statusView(_ result: DiagnosticsClipboardWriteResult) -> some View {
+        switch result {
         case .copied:
-            Label("Diagnostics copied.", systemImage: "checkmark.circle")
+            Label(result.userMessage, systemImage: "checkmark.circle")
                 .foregroundStyle(.secondary)
-        case let .failed(message):
-            Label(message, systemImage: "exclamationmark.triangle")
+        case .currentClipboardUnavailable, .writeFailedAndRestored, .writeFailedAndRestoreFailed:
+            Label(result.userMessage, systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.red)
         }
     }
 
     private func copyDiagnostics() {
         let completeReport = diagnostics()
-        copyStatus = DiagnosticsClipboardWriter.write(completeReport, to: pasteboard)
-            ? .copied
-            : .failed("Diagnostics could not be copied. Your previous clipboard contents were restored.")
+        copyResult = DiagnosticsClipboardWriter.write(completeReport, to: pasteboard)
     }
 
     private func open(_ url: URL) {

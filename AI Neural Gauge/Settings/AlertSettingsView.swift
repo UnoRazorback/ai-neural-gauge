@@ -39,7 +39,10 @@ enum AlertPresetConfirmationText {
         [
             "AI CPU: \(Int(values.cpuPercent))%",
             "AI memory: \(values.memoryBytes / 1_000_000_000) GB",
-            "Sustained duration: \(duration(values.cpuSustainedSeconds))",
+            "AI CPU sustained for: \(duration(values.cpuSustainedSeconds))",
+            "AI memory sustained for: \(duration(values.memorySustainedSeconds))",
+            "Notify for serious thermal state: \(enabledTitle(values.notifySeriousThermal))",
+            "Notify for critical memory pressure: \(enabledTitle(values.notifyCriticalMemoryPressure))",
             "Cooldown: \(duration(values.cooldownSeconds))"
         ].joined(separator: "\n")
     }
@@ -50,6 +53,10 @@ enum AlertPresetConfirmationText {
             return minutes == 1 ? "1 minute" : "\(minutes) minutes"
         }
         return seconds == 1 ? "1 second" : "\(seconds) seconds"
+    }
+
+    private static func enabledTitle(_ enabled: Bool) -> String {
+        enabled ? "On" : "Off"
     }
 }
 
