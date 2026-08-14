@@ -1,0 +1,63 @@
+import XCTest
+@testable import AI_Neural_Gauge
+
+final class DiagnosticsReportTests: XCTestCase {
+    func testDiagnosticsContainOnlyApprovedFields() {
+        let report = DiagnosticsReport.render(context: .fixture)
+
+        XCTAssertTrue(report.contains("AI Neural Gauge: 0.3.2 (5)"))
+        XCTAssertTrue(report.contains("Notification authorization: blocked"))
+        XCTAssertFalse(report.contains("qwen-secret-model"))
+        XCTAssertFalse(report.contains("/Users/scott"))
+        XCTAssertFalse(report.contains("https://"))
+        XCTAssertTrue(report.hasSuffix("Review this text before sharing it."))
+    }
+
+    func testUnavailableProcessSampleDoesNotRenderNumericZero() {
+        let context = DiagnosticsContext.fixture(
+            processSample: .unavailable
+        )
+
+        XCTAssertTrue(DiagnosticsReport.render(context: context).contains("Process sample: unavailable"))
+        XCTAssertFalse(DiagnosticsReport.render(context: context).contains("Process sample: 0"))
+    }
+
+    func testLoadedBackendRemainsLoadedRatherThanActive() {
+        let context = DiagnosticsContext.fixture(ollama: .loaded)
+
+        let report = DiagnosticsReport.render(context: context)
+
+        XCTAssertTrue(report.contains("Ollama: loaded"))
+        XCTAssertFalse(report.contains("Ollama: active"))
+    }
+}
+
+private extension DiagnosticsContext {
+    static var fixture: DiagnosticsContext {
+        fixture()
+    }
+
+    static func fixture(
+        processSample: DiagnosticsProcessSample = .available(age: .seconds(42)),
+        ollama: DiagnosticsBackendAvailability = .loaded,
+        lmStudio: DiagnosticsBackendAvailability = .unavailable
+    ) -> DiagnosticsContext {
+        DiagnosticsContext(
+            metadata: AppMetadata(
+                version: "0.3.2",
+                build: "5",
+                macOSVersion: "27.0",
+                macOSBuild: "26A000",
+                modelIdentifier: "Mac17,3",
+                architecture: "arm64"
+            ),
+            displayMode: .compact,
+            compactMetric: .aiCPU,
+            monitoringState: .active,
+            processSample: processSample,
+            notificationAuthorization: .blocked,
+            notificationPreferenceEnabled: true,
+            backendStates: DiagnosticsBackendStates(ollama: ollama, lmStudio: lmStudio)
+        )
+    }
+}
