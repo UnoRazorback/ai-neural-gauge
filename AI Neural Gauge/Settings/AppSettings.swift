@@ -171,6 +171,19 @@ final class AppSettings: ObservableObject {
             .sorted { $0.kind.rawValue < $1.kind.rawValue }
     }
 
+    func apply(_ preset: AlertPreset, physicalMemoryBytes: Int64) {
+        guard preset != .custom else { return }
+        let values = AlertPresetCalculator.values(for: preset, physicalMemoryBytes: physicalMemoryBytes)
+
+        aiCPUThresholdPercent = values.cpuPercent
+        aiMemoryThresholdBytes = values.memoryBytes
+        cpuSustainedSeconds = values.cpuSustainedSeconds
+        memorySustainedSeconds = values.memorySustainedSeconds
+        notifySeriousThermal = values.notifySeriousThermal
+        notifyCriticalMemoryPressure = values.notifyCriticalMemoryPressure
+        notificationCooldownSeconds = values.cooldownSeconds
+    }
+
     private func persist(_ value: Any, key: String) {
         store.set(value, forKey: key)
     }

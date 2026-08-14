@@ -223,6 +223,69 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.alertThresholds.aiCPUSustainedSeconds, 90)
         XCTAssertEqual(settings.alertThresholds.cooldownSeconds, 30 * 60)
     }
+
+    func testApplyPresetPersistsEveryControlledFieldAndPreservesUncontrolledSettingsAndMutes() {
+        let settings = AppSettings(store: TestDefaults())
+        settings.notificationsEnabled = true
+        settings.acRefreshSeconds = 30
+        settings.batteryRefreshSeconds = 5
+        settings.adaptOnBattery = false
+        settings.adaptForLowPowerMode = false
+        settings.muteAlert(.aiCPU, until: .distantFuture)
+
+        settings.apply(.quiet, physicalMemoryBytes: 16_000_000_000)
+
+        XCTAssertEqual(settings.alertThresholds, AlertThresholds(
+            aiCPUPercent: 90,
+            aiMemoryBytes: 7_000_000_000,
+            aiCPUSustainedSeconds: 300,
+            aiMemorySustainedSeconds: 300,
+            notifySeriousThermal: true,
+            notifyCriticalMemoryPressure: true,
+            cooldownSeconds: 1_800
+        ))
+        XCTAssertTrue(settings.notificationsEnabled)
+        XCTAssertEqual(settings.acRefreshSeconds, 30)
+        XCTAssertEqual(settings.batteryRefreshSeconds, 5)
+        XCTAssertFalse(settings.adaptOnBattery)
+        XCTAssertFalse(settings.adaptForLowPowerMode)
+        XCTAssertTrue(settings.isAlertSuppressed(.aiCPU, at: .now))
+    }
+
+    func testApplyingCustomLeavesExistingSettingsUnchanged() {
+        let settings = AppSettings(store: TestDefaults())
+        settings.aiCPUThresholdPercent = 85
+        let existingThresholds = settings.alertThresholds
+
+        settings.apply(.custom, physicalMemoryBytes: 16_000_000_000)
+
+        XCTAssertEqual(settings.alertThresholds, existingThresholds)
+    }
+
+    func testApplyingBalancedResetsPresetControlsForCurrentPhysicalMemoryAndPreservesMutes() {
+        let settings = AppSettings(store: TestDefaults())
+        settings.aiCPUThresholdPercent = 90
+        settings.aiMemoryThresholdBytes = 1_000_000_000
+        settings.cpuSustainedSeconds = 300
+        settings.memorySustainedSeconds = 300
+        settings.notifySeriousThermal = false
+        settings.notifyCriticalMemoryPressure = false
+        settings.notificationCooldownSeconds = 1_800
+        settings.muteAlert(.criticalMemoryPressure, until: .distantFuture)
+
+        settings.apply(.balanced, physicalMemoryBytes: 24_000_000_000)
+
+        XCTAssertEqual(settings.alertThresholds, AlertThresholds(
+            aiCPUPercent: 80,
+            aiMemoryBytes: 6_000_000_000,
+            aiCPUSustainedSeconds: 60,
+            aiMemorySustainedSeconds: 60,
+            notifySeriousThermal: true,
+            notifyCriticalMemoryPressure: true,
+            cooldownSeconds: 900
+        ))
+        XCTAssertTrue(settings.isAlertSuppressed(.criticalMemoryPressure, at: .now))
+    }
 }
 
 private final class TestDefaults: AppSettingsStore {
