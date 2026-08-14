@@ -412,7 +412,6 @@ struct DashboardView: View {
     }
 
     private var hasNoSupportedLocalBackend: Bool {
-        snapshot.localBackendStates.isEmpty ||
-            snapshot.localBackendStates.allSatisfy { $0.status == .disconnected }
+        OperationalStatusPresentation.hasNoSupportedLocalBackend(snapshot.localBackendStates)
     }
 }

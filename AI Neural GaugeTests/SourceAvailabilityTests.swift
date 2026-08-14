@@ -2,6 +2,67 @@ import XCTest
 @testable import AI_Neural_Gauge
 
 final class SourceAvailabilityTests: XCTestCase {
+    func testMixedBackendSnapshotKeepsDisconnectedDetailIndividualAndAggregateFalse() {
+        let disconnected = LocalBackendState(
+            backend: .ollama,
+            status: .disconnected,
+            model: nil,
+            provenance: .backendReported,
+            sampledAt: Date(timeIntervalSince1970: 100),
+            isStale: false,
+            failureMessage: "GET http://127.0.0.1/private/path"
+        )
+        let loaded = LocalBackendState(
+            backend: .lmStudio,
+            status: .loaded,
+            model: "private-model-name",
+            provenance: .backendReported,
+            sampledAt: Date(timeIntervalSince1970: 100),
+            isStale: false,
+            failureMessage: nil
+        )
+
+        let detail = OperationalStatusPresentation.backendDetail(disconnected)
+
+        XCTAssertEqual(detail, "Ollama is unavailable. Core monitoring still works.")
+        XCTAssertFalse(detail.contains(OperationalStatusPresentation.noSupportedLocalBackend))
+        XCTAssertFalse(
+            OperationalStatusPresentation.hasNoSupportedLocalBackend([disconnected, loaded])
+        )
+    }
+
+    func testAggregateBackendEmptyStateRequiresEveryKnownBackendDisconnectedOrAbsent() {
+        let disconnected = LocalBackendState(
+            backend: .ollama,
+            status: .disconnected,
+            model: nil,
+            provenance: .backendReported,
+            sampledAt: Date(timeIntervalSince1970: 100),
+            isStale: false,
+            failureMessage: nil
+        )
+
+        XCTAssertTrue(OperationalStatusPresentation.hasNoSupportedLocalBackend([]))
+        XCTAssertTrue(
+            OperationalStatusPresentation.hasNoSupportedLocalBackend([disconnected])
+        )
+        XCTAssertEqual(
+            OperationalStatusPresentation.noSupportedLocalBackend,
+            "No supported local backend detected. Core AI process and system-health monitoring remain available."
+        )
+    }
+
+    func testFailedOptionalSourceWordingNamesOnlyThatBackend() {
+        let detail = OperationalStatusPresentation.sourceDetail(
+            "ollama",
+            availability: .failed(message: "response body at /private/path")
+        )
+
+        XCTAssertEqual(detail, "Ollama is unavailable. Core monitoring still works.")
+        XCTAssertFalse(detail.contains(OperationalStatusPresentation.noSupportedLocalBackend))
+        XCTAssertFalse(detail.contains("private/path"))
+    }
+
     func testSafeLoadedPresentationNeverClaimsActivityOrExposesModelName() {
         let state = LocalBackendState(
             backend: .ollama,

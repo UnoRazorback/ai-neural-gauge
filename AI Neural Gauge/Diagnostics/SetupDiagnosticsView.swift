@@ -224,6 +224,10 @@ enum OperationalStatusPresentation {
     static let unavailableProcessMetrics = "macOS process metrics are unavailable for this sample."
     static let pausedMonitoring = "Monitoring is paused. Values are from the last completed sample."
 
+    static func hasNoSupportedLocalBackend(_ states: [LocalBackendState]) -> Bool {
+        states.allSatisfy { $0.status == .disconnected }
+    }
+
     static func processMetricsDetail(_ availability: ProcessMetricAvailability) -> String {
         switch availability {
         case .available: "Live process sample"
@@ -237,7 +241,7 @@ enum OperationalStatusPresentation {
         case .active: "The backend reports current inference activity."
         case .loaded: loadedModelActivity
         case .idle: "The backend reports no active work."
-        case .disconnected: noSupportedLocalBackend
+        case .disconnected: "\(state.backend.rawValue) is unavailable. Core monitoring still works."
         case .activityUnavailable: "The backend is reachable; activity is unavailable."
         }
         return state.isStale
@@ -257,8 +261,10 @@ enum OperationalStatusPresentation {
             "Permission is required for this local source."
         case .unsupported:
             "This local source is unsupported."
-        case .failed where source == "ollama" || source == "lmStudio":
-            noSupportedLocalBackend
+        case .failed where source == "ollama":
+            "Ollama is unavailable. Core monitoring still works."
+        case .failed where source == "lmStudio":
+            "LM Studio is unavailable. Core monitoring still works."
         case .failed where source == SamplingSource.processList.rawValue:
             unavailableProcessMetrics
         case .failed:

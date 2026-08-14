@@ -116,3 +116,64 @@ The new view has unique `M600...` PBX file/build identifiers, appears once in th
 
 - Signed UI automation and deterministic Setup window fixtures remain Task 7 scope and were not run or edited.
 - Existing Xcode beta warnings remain: `String(cString:)` deprecation in unchanged `AppMetadata.swift`, macOS 13 linking against newer XCTest libraries, and the unit-scheme preferred-buildable lookup warning. They did not fail focused tests, the fresh full unit target, or the clean app build.
+
+## Fix Round 1 — Individual versus aggregate backend absence
+
+### Finding and root cause
+
+The review finding was verified. `backendDetail` and failed optional-source presentation returned the aggregate “No supported local backend detected” sentence from an individual backend branch. A mixed snapshot could therefore render that false aggregate claim beside a connected peer. The fix separates individual safe detail from a collection-level aggregate predicate.
+
+### Deterministic RED
+
+After adding the missing aggregate predicate contract, the unchanged individual wording was exercised with:
+
+```sh
+task6_fix1_red2_artifacts="$(mktemp -d /tmp/ai-neural-gauge-task6-fix1-red2.XXXXXX)"
+DEVELOPER_DIR='/Users/scott/Downloads/Xcode-beta.app/Contents/Developer' xcodebuild test -quiet -project 'AI Neural Gauge.xcodeproj' -scheme 'AI Neural Gauge' -destination 'platform=macOS,arch=arm64' -derivedDataPath "$task6_fix1_red2_artifacts/DerivedData" -resultBundlePath "$task6_fix1_red2_artifacts/Result.xcresult" -only-testing:'AI Neural GaugeTests/SourceAvailabilityTests' CODE_SIGNING_ALLOWED=NO
+DEVELOPER_DIR='/Users/scott/Downloads/Xcode-beta.app/Contents/Developer' xcrun xcresulttool get test-results summary --path "$task6_fix1_red2_artifacts/Result.xcresult"
+```
+
+Result: **Failed as intended, 17 tests, 15 passed, 2 failed.** Both failures showed the aggregate sentence where `Ollama is unavailable. Core monitoring still works.` was required: one mixed-backend row test and one failed optional-source test. Result bundle: `/tmp/ai-neural-gauge-task6-fix1-red2.8GEEiz/Result.xcresult`.
+
+The first RED compile also proved the collection-level contract did not preexist: `OperationalStatusPresentation` had no `hasNoSupportedLocalBackend` member.
+
+### Source GREEN
+
+```sh
+task6_fix1_source_green_artifacts="$(mktemp -d /tmp/ai-neural-gauge-task6-fix1-source-green.XXXXXX)"
+DEVELOPER_DIR='/Users/scott/Downloads/Xcode-beta.app/Contents/Developer' xcodebuild test -quiet -project 'AI Neural Gauge.xcodeproj' -scheme 'AI Neural Gauge' -destination 'platform=macOS,arch=arm64' -derivedDataPath "$task6_fix1_source_green_artifacts/DerivedData" -resultBundlePath "$task6_fix1_source_green_artifacts/Result.xcresult" -only-testing:'AI Neural GaugeTests/SourceAvailabilityTests' CODE_SIGNING_ALLOWED=NO
+DEVELOPER_DIR='/Users/scott/Downloads/Xcode-beta.app/Contents/Developer' xcrun xcresulttool get test-results summary --path "$task6_fix1_source_green_artifacts/Result.xcresult"
+```
+
+Result: **Passed, 17/17 tests, 0 failures, 0 skipped, 0 runtime warnings.**
+
+### Task 6 focused GREEN
+
+```sh
+task6_fix1_focused_artifacts="$(mktemp -d /tmp/ai-neural-gauge-task6-fix1-focused.XXXXXX)"
+DEVELOPER_DIR='/Users/scott/Downloads/Xcode-beta.app/Contents/Developer' xcodebuild test -quiet -project 'AI Neural Gauge.xcodeproj' -scheme 'AI Neural Gauge' -destination 'platform=macOS,arch=arm64' -derivedDataPath "$task6_fix1_focused_artifacts/DerivedData" -resultBundlePath "$task6_fix1_focused_artifacts/Result.xcresult" -only-testing:'AI Neural GaugeTests/SetupDiagnosticsTests' -only-testing:'AI Neural GaugeTests/BackendConnectionControllerTests' -only-testing:'AI Neural GaugeTests/MonitoringServiceTests' -only-testing:'AI Neural GaugeTests/AppShellTests' -only-testing:'AI Neural GaugeTests/SourceAvailabilityTests' -only-testing:'AI Neural GaugeTests/GaugeFormatterTests' CODE_SIGNING_ALLOWED=NO
+DEVELOPER_DIR='/Users/scott/Downloads/Xcode-beta.app/Contents/Developer' xcrun xcresulttool get test-results summary --path "$task6_fix1_focused_artifacts/Result.xcresult"
+```
+
+Result: **Passed, 81/81 tests, 0 failures, 0 skipped, 0 runtime warnings.**
+
+### Fresh full unit target
+
+```sh
+task6_fix1_full_artifacts="$(mktemp -d /tmp/ai-neural-gauge-task6-fix1-full.XXXXXX)"
+DEVELOPER_DIR='/Users/scott/Downloads/Xcode-beta.app/Contents/Developer' xcodebuild test -quiet -project 'AI Neural Gauge.xcodeproj' -scheme 'AI Neural GaugeTests' -destination 'platform=macOS,arch=arm64' -derivedDataPath "$task6_fix1_full_artifacts/DerivedData" -resultBundlePath "$task6_fix1_full_artifacts/Result.xcresult" CODE_SIGNING_ALLOWED=NO
+DEVELOPER_DIR='/Users/scott/Downloads/Xcode-beta.app/Contents/Developer' xcrun xcresulttool get test-results summary --path "$task6_fix1_full_artifacts/Result.xcresult"
+```
+
+Result: **Passed, 215/215 tests, 0 failures, 0 skipped, 0 runtime warnings.** Result bundle: `/tmp/ai-neural-gauge-task6-fix1-full.bB8Ge3/Result.xcresult`.
+
+### Exact change and self-review
+
+- Individual disconnected backend rows now say `<backend> is unavailable. Core monitoring still works.` and never claim every backend is absent.
+- Failed optional source rows use fixed backend-specific Ollama/LM Studio wording and ignore the raw failure message.
+- `hasNoSupportedLocalBackend` evaluates the complete backend-state collection. Dashboard uses it before showing the exact aggregate phrase; empty and all-disconnected collections remain aggregate-empty, while a mixed disconnected/loaded collection does not.
+- Advanced Diagnostics already consumes `backendDetail` and `sourceDetail`, so it receives the corrected individual wording without a separate view change.
+- Tests cover a mixed disconnected Ollama plus loaded LM Studio collection, empty/all-disconnected aggregate cases, individual wording, absence of the aggregate substring, and raw path suppression.
+- `git diff --check` passes. No setup IDs, action behavior, help text, Task 5 surface, Task 7 fixture, or deferred Custom-picker code changed.
+
+Existing Xcode beta warnings are unchanged and did not fail either GREEN gate.
