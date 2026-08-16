@@ -241,6 +241,10 @@ enum UITestWindowRequest: Equatable {
         case .alertFixture: "dashboard"
         }
     }
+
+    static func requestedWindowID(arguments: [String]) -> String? {
+        UITestWindowRequest(arguments: arguments)?.windowID
+    }
 }
 
 private struct UITestLaunchWindowOpener: View {
@@ -253,12 +257,15 @@ private struct UITestLaunchWindowOpener: View {
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
             .task {
+                let arguments = ProcessInfo.processInfo.arguments
                 guard !didOpenRequestedWindow,
-                      let request = UITestWindowRequest(arguments: ProcessInfo.processInfo.arguments),
-                      request != .dashboard
+                      let windowID = UITestWindowRequest.requestedWindowID(arguments: arguments)
                 else { return }
                 didOpenRequestedWindow = true
-                openWindow(id: request.windowID)
+                if arguments.contains("--ui-test-open-dashboard") {
+                    model.requestDashboard()
+                }
+                openWindow(id: windowID)
                 NSApplication.shared.activate(ignoringOtherApps: true)
             }
     }

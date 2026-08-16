@@ -190,12 +190,35 @@ final class AINeuralGaugeUITests: XCTestCase {
         let preview = app.staticTexts["about.diagnosticsPreview"]
         XCTAssertTrue(preview.waitForExistence(timeout: 5))
         let report = accessibilityText(of: preview)
-        XCTAssertTrue(report.contains("AI Neural Gauge:"))
-        XCTAssertTrue(report.contains("Architecture: arm64"))
-        XCTAssertTrue(report.hasSuffix("Review this text before sharing it."))
-        XCTAssertFalse(report.contains("qwen-ui-fixture"))
-        XCTAssertFalse(report.contains("/Users/"))
-        XCTAssertFalse(report.contains("https://"))
+        let lines = report.components(separatedBy: "\n")
+        let exactPrefixes = [
+            "AI Neural Gauge: ",
+            "macOS: ",
+            "Mac model: ",
+            "Architecture: ",
+            "Menu-bar mode: ",
+            "Compact metric: ",
+            "Monitoring: ",
+            "Process sample: ",
+            "Notification authorization: ",
+            "App notifications: ",
+            "Ollama: ",
+            "LM Studio: "
+        ]
+        XCTAssertEqual(lines.count, 13, "Diagnostics preview must contain only the 13 allowlisted lines: \(report)")
+        for (line, prefix) in zip(lines.dropLast(), exactPrefixes) {
+            XCTAssertTrue(line.hasPrefix(prefix), "Expected diagnostics prefix \(prefix.debugDescription), got \(line.debugDescription)")
+            XCTAssertGreaterThan(line.count, prefix.count, "Allowlisted diagnostics field must have a value: \(line)")
+        }
+        XCTAssertNotNil(
+            lines[0].range(
+                of: #"^AI Neural Gauge: [0-9]+\.[0-9]+\.[0-9]+ \([0-9]+\)$"#,
+                options: .regularExpression
+            ),
+            "Diagnostics version/build must be runtime bundle-derived semantic metadata: \(lines[0])"
+        )
+        XCTAssertEqual(lines[3], "Architecture: arm64")
+        XCTAssertEqual(lines[12], "Review this text before sharing it.")
     }
 
     func testDeniedNotificationsOfferSystemSettingsRecoveryWithoutToggle() async {

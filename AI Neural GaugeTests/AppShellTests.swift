@@ -545,6 +545,24 @@ final class AppShellTests: XCTestCase {
         XCTAssertEqual(UITestWindowRequest(arguments: ["app", "--ui-test-open-about"]), .about)
         XCTAssertEqual(UITestWindowRequest(arguments: ["app", "--ui-test-open-setup"]), .setup)
         XCTAssertEqual(UITestWindowRequest(arguments: ["app", "--ui-test-alert-fixture"]), .alertFixture)
+
+        XCTAssertNil(UITestWindowRequest.requestedWindowID(arguments: ["app"]))
+        XCTAssertEqual(
+            UITestWindowRequest.requestedWindowID(arguments: ["app", "--ui-test-open-dashboard"]),
+            "dashboard"
+        )
+        XCTAssertEqual(
+            UITestWindowRequest.requestedWindowID(arguments: ["app", "--ui-test-open-about"]),
+            "about"
+        )
+        XCTAssertEqual(
+            UITestWindowRequest.requestedWindowID(arguments: ["app", "--ui-test-open-setup"]),
+            "setup"
+        )
+        XCTAssertEqual(
+            UITestWindowRequest.requestedWindowID(arguments: ["app", "--ui-test-alert-fixture"]),
+            "dashboard"
+        )
     }
 
     func testInjectedNotificationActionsStayInMemoryAndExposeFixtureConfirmation() async {

@@ -4,8 +4,6 @@ struct MenuBarLabelView: View {
     @ObservedObject private var model: AppModel
     @ObservedObject private var monitoringService: MonitoringService
     @ObservedObject private var settings: AppSettings
-    @Environment(\.openWindow) private var openWindow
-    @State private var handledUITestLaunch = false
 
     init(model: AppModel) {
         _model = ObservedObject(wrappedValue: model)
@@ -29,13 +27,6 @@ struct MenuBarLabelView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier("menu.statusItem")
         .accessibilityLabel(accessibilityDescription)
-        .task {
-            guard !handledUITestLaunch,
-                  ProcessInfo.processInfo.arguments.contains("--ui-test-open-dashboard")
-            else { return }
-            handledUITestLaunch = true
-            openDashboard()
-        }
     }
 
     private var title: String {
@@ -114,11 +105,5 @@ struct MenuBarLabelView: View {
         case .elevated: .orange
         case .heavy: .red
         }
-    }
-
-    private func openDashboard() {
-        model.requestDashboard()
-        openWindow(id: "dashboard")
-        NSApplication.shared.activate(ignoringOtherApps: true)
     }
 }
