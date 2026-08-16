@@ -470,6 +470,114 @@ final class AppShellTests: XCTestCase {
         )
     }
 
+    func testUITestNotificationStatusParsesOnlyExactLaunchValues() {
+        XCTAssertEqual(
+            NotificationController.uiTestAuthorizationStatus(
+                arguments: ["app", "--ui-test-notification-status", "notDetermined"]
+            ),
+            .notDetermined
+        )
+        XCTAssertEqual(
+            NotificationController.uiTestAuthorizationStatus(
+                arguments: ["app", "--ui-test-notification-status", "denied"]
+            ),
+            .denied
+        )
+        XCTAssertEqual(
+            NotificationController.uiTestAuthorizationStatus(
+                arguments: ["app", "--ui-test-notification-status", "authorized"]
+            ),
+            .authorized
+        )
+        XCTAssertNil(
+            NotificationController.uiTestAuthorizationStatus(arguments: ["app"]),
+            "Production launches without the fixture argument must continue using the system notification service."
+        )
+    }
+
+    func testUnknownOrMissingUITestNotificationValueFailsSafeToNotDetermined() {
+        XCTAssertEqual(
+            NotificationController.uiTestAuthorizationStatus(
+                arguments: ["app", "--ui-test-notification-status", "provisional"]
+            ),
+            .notDetermined
+        )
+        XCTAssertEqual(
+            NotificationController.uiTestAuthorizationStatus(
+                arguments: ["app", "--ui-test-notification-status"]
+            ),
+            .notDetermined
+        )
+    }
+
+    func testUITestSettingsSuiteSelectsDeterministicPresetMemoryWithoutChangingProductionMemory() {
+        let productionMemory: Int64 = 25_769_803_776
+        XCTAssertEqual(
+            AppSettings.physicalMemoryBytes(
+                arguments: ["app"],
+                productionValue: productionMemory
+            ),
+            productionMemory
+        )
+        XCTAssertEqual(
+            AppSettings.physicalMemoryBytes(
+                arguments: [
+                    "app",
+                    "--ui-test-settings-suite",
+                    "com.scottray.ai-neural-gauge.uitests.00000000-0000-0000-0000-000000000000"
+                ],
+                productionValue: productionMemory
+            ),
+            16_000_000_000
+        )
+        XCTAssertEqual(
+            AppSettings.physicalMemoryBytes(
+                arguments: ["app", "--ui-test-settings-suite", "not-approved"],
+                productionValue: productionMemory
+            ),
+            productionMemory
+        )
+    }
+
+    func testUITestWindowRequestsAreExplicitAndDeterministic() {
+        XCTAssertNil(UITestWindowRequest(arguments: ["app"]))
+        XCTAssertEqual(UITestWindowRequest(arguments: ["app", "--ui-test-open-dashboard"]), .dashboard)
+        XCTAssertEqual(UITestWindowRequest(arguments: ["app", "--ui-test-open-about"]), .about)
+        XCTAssertEqual(UITestWindowRequest(arguments: ["app", "--ui-test-open-setup"]), .setup)
+        XCTAssertEqual(UITestWindowRequest(arguments: ["app", "--ui-test-alert-fixture"]), .alertFixture)
+    }
+
+    func testInjectedNotificationActionsStayInMemoryAndExposeFixtureConfirmation() async {
+        let service = UITestNotificationService(status: .authorized)
+        var openCount = 0
+        let controller = NotificationController(
+            service: service,
+            openNotificationSettings: {
+                openCount += 1
+                return true
+            },
+            fixtureMessages: .init(
+                openedSettings: "Notification Settings opening was handled by the UI test fixture.",
+                sentTestNotification: "Test notification was handled by the UI test fixture."
+            )
+        )
+
+        controller.openNotificationSettings()
+        XCTAssertEqual(openCount, 1)
+        XCTAssertEqual(
+            controller.actionConfirmationMessage,
+            "Notification Settings opening was handled by the UI test fixture."
+        )
+
+        let sent = await controller.sendTestNotification()
+        XCTAssertTrue(sent)
+        XCTAssertEqual(service.testNotificationCount, 1)
+        XCTAssertEqual(
+            controller.actionConfirmationMessage,
+            "Test notification was handled by the UI test fixture."
+        )
+    }
+
     private func assertInvalidProcessSampleRestartsSustainedAlertTiming(
         _ processMetricAvailability: ProcessMetricAvailability
     ) {

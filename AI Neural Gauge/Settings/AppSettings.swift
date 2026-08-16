@@ -38,6 +38,7 @@ public enum MenuBarDisplayMode: String, CaseIterable, Equatable, Sendable {
 final class AppSettings: ObservableObject {
     static let uiTestSettingsSuiteArgument = "--ui-test-settings-suite"
     static let uiTestSettingsSuitePrefix = "com.scottray.ai-neural-gauge.uitests."
+    static let uiTestPhysicalMemoryBytes: Int64 = 16_000_000_000
 
     @Published var menuBarDisplayMode: MenuBarDisplayMode { didSet { persist(menuBarDisplayMode.rawValue, key: Keys.menuBarDisplayMode) } }
     @Published var menuBarMetric: MenuBarMetric { didSet { persist(menuBarMetric.rawValue, key: Keys.menuBarMetric) } }
@@ -54,6 +55,7 @@ final class AppSettings: ObservableObject {
     @Published var notifyCriticalMemoryPressure: Bool { didSet { persist(notifyCriticalMemoryPressure, key: Keys.notifyCriticalMemoryPressure) } }
     @Published var notificationCooldownSeconds: Int { didSet { persist(notificationCooldownSeconds, key: Keys.notificationCooldownSeconds) } }
     @Published private(set) var alertSuppressionExpirations: [GaugeAlertKind: Date]
+    let physicalMemoryBytes: Int64
 
     var refreshSettings: RefreshSettings {
         RefreshSettings(
@@ -90,6 +92,10 @@ final class AppSettings: ObservableObject {
         )
         self.store = store
         self.now = now
+        physicalMemoryBytes = Self.physicalMemoryBytes(
+            arguments: ProcessInfo.processInfo.arguments,
+            productionValue: Int64(clamping: ProcessInfo.processInfo.physicalMemory)
+        )
         menuBarDisplayMode = Self.menuBarDisplayMode(from: store.object(forKey: Keys.menuBarDisplayMode))
         menuBarMetric = Self.menuBarMetric(from: store.object(forKey: Keys.menuBarMetric))
         acRefreshSeconds = Self.interval(
@@ -122,19 +128,36 @@ final class AppSettings: ObservableObject {
         standardStore: any AppSettingsStore,
         suiteStore: (String) -> (any AppSettingsStore)?
     ) -> any AppSettingsStore {
-        guard let argumentIndex = arguments.firstIndex(of: uiTestSettingsSuiteArgument) else {
-            return standardStore
-        }
-        let suiteIndex = arguments.index(after: argumentIndex)
-        guard arguments.indices.contains(suiteIndex) else { return standardStore }
-        let suiteName = arguments[suiteIndex]
-        guard suiteName.hasPrefix(uiTestSettingsSuitePrefix),
-              suiteName.count > uiTestSettingsSuitePrefix.count,
+        guard let suiteName = uiTestSettingsSuiteName(arguments: arguments),
               let store = suiteStore(suiteName)
         else {
             return standardStore
         }
         return store
+    }
+
+    static func physicalMemoryBytes(
+        arguments: [String],
+        productionValue: Int64
+    ) -> Int64 {
+        uiTestSettingsSuiteName(arguments: arguments) == nil
+            ? productionValue
+            : uiTestPhysicalMemoryBytes
+    }
+
+    private static func uiTestSettingsSuiteName(arguments: [String]) -> String? {
+        guard let argumentIndex = arguments.firstIndex(of: uiTestSettingsSuiteArgument) else {
+            return nil
+        }
+        let suiteIndex = arguments.index(after: argumentIndex)
+        guard arguments.indices.contains(suiteIndex) else { return nil }
+        let suiteName = arguments[suiteIndex]
+        guard suiteName.hasPrefix(uiTestSettingsSuitePrefix),
+              suiteName.count > uiTestSettingsSuitePrefix.count
+        else {
+            return nil
+        }
+        return suiteName
     }
 
     func muteAlert(_ kind: GaugeAlertKind, until expiration: Date) {

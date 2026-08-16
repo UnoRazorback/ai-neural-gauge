@@ -77,16 +77,20 @@ final class AINeuralGaugeUITests: XCTestCase {
     @MainActor
     private static func assertSettingsWireMinimalAndCompactCPUAndMemoryChoices() {
         let app = makeApplication(settingsSuiteName: freshSettingsSuiteName())
-        app.launchArguments += ["--ui-test-menu-fixture"]
+        app.launchArguments += ["--ui-test-menu-fixture", "--ui-test-open-dashboard"]
         app.launch()
 
         let statusItem = app.menuBars.statusItems["menu.statusItem"]
         XCTAssertTrue(statusItem.waitForExistence(timeout: 5))
-        statusItem.click()
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(identifier: "dashboard.healthSummary").firstMatch
+                .waitForExistence(timeout: 10)
+        )
+        app.typeKey(",", modifierFlags: .command)
 
-        let settingsButton = app.buttons["menu.settings"]
-        XCTAssertTrue(settingsButton.waitForExistence(timeout: 5))
-        settingsButton.click()
+        let generalTab = app.buttons["General"]
+        XCTAssertTrue(generalTab.waitForExistence(timeout: 10))
+        generalTab.click()
 
         XCTAssertTrue(
             app.descendants(matching: .any)
@@ -158,21 +162,244 @@ final class AINeuralGaugeUITests: XCTestCase {
         await Self.assertAdjustSettingsAndMuteActionsAreWired()
     }
 
+    func testAboutShowsVersionAndCopiesSafeDiagnostics() async {
+        await Self.assertAboutShowsVersionAndCopiesSafeDiagnostics()
+    }
+
+    @MainActor
+    private static func assertAboutShowsVersionAndCopiesSafeDiagnostics() {
+        let app = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        app.launchArguments += ["--ui-test-open-about"]
+        app.launch()
+
+        let version = app.descendants(matching: .any)
+            .matching(identifier: "about.version")
+            .firstMatch
+        XCTAssertTrue(version.waitForExistence(timeout: 10))
+        let versionText = accessibilityText(of: version)
+        XCTAssertNotNil(
+            versionText.range(of: #"^Version [0-9]+\.[0-9]+\.[0-9]+ \([0-9]+\)$"#, options: .regularExpression),
+            "About version must expose the bundle-derived version and build. AX: \(accessibilityDescription(of: version))"
+        )
+
+        let copyButton = app.buttons["about.copyDiagnostics"]
+        XCTAssertTrue(copyButton.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["about.diagnosticsPreview"].exists)
+        copyButton.click()
+
+        let preview = app.staticTexts["about.diagnosticsPreview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        let report = accessibilityText(of: preview)
+        XCTAssertTrue(report.contains("AI Neural Gauge:"))
+        XCTAssertTrue(report.contains("Architecture: arm64"))
+        XCTAssertTrue(report.hasSuffix("Review this text before sharing it."))
+        XCTAssertFalse(report.contains("qwen-ui-fixture"))
+        XCTAssertFalse(report.contains("/Users/"))
+        XCTAssertFalse(report.contains("https://"))
+    }
+
+    func testDeniedNotificationsOfferSystemSettingsRecoveryWithoutToggle() async {
+        await Self.assertDeniedNotificationsOfferSystemSettingsRecoveryWithoutToggle()
+    }
+
+    @MainActor
+    private static func assertDeniedNotificationsOfferSystemSettingsRecoveryWithoutToggle() {
+        let app = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        app.launchArguments += ["--ui-test-notification-status", "denied"]
+        app.launch()
+        openAlertSettings(in: app)
+
+        XCTAssertTrue(app.staticTexts["Notifications are denied in System Settings."].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.switches["notifications.enable"].exists)
+        XCTAssertFalse(app.buttons["notifications.test"].exists)
+
+        let recovery = app.buttons["notifications.openSettings"]
+        XCTAssertTrue(recovery.waitForExistence(timeout: 5))
+        recovery.click()
+        let result = app.staticTexts["notifications.actionResult"]
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertEqual(accessibilityText(of: result), "Notification Settings opening was handled by the UI test fixture.")
+    }
+
+    func testAuthorizedNotificationsExposePreferenceAndTestAction() async {
+        await Self.assertAuthorizedNotificationsExposePreferenceAndTestAction()
+    }
+
+    @MainActor
+    private static func assertAuthorizedNotificationsExposePreferenceAndTestAction() {
+        let app = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        app.launchArguments += ["--ui-test-notification-status", "authorized"]
+        app.launch()
+        openAlertSettings(in: app)
+
+        XCTAssertTrue(app.staticTexts["Authorized"].waitForExistence(timeout: 5))
+        let preference = app.switches["notifications.enable"]
+        XCTAssertTrue(preference.waitForExistence(timeout: 5))
+        XCTAssertEqual(preference.value as? Int, 0)
+        XCTAssertFalse(app.buttons["notifications.test"].exists)
+
+        preference.click()
+        XCTAssertTrue(waitForValue(1, of: preference, timeout: 5))
+
+        let testButton = app.buttons["notifications.test"]
+        XCTAssertTrue(testButton.waitForExistence(timeout: 5))
+        testButton.click()
+        let result = app.staticTexts["notifications.actionResult"]
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertEqual(accessibilityText(of: result), "Test notification was handled by the UI test fixture.")
+    }
+
+    func testPresetConfirmationAppliesBalancedValues() async {
+        await Self.assertPresetConfirmationAppliesBalancedValues()
+    }
+
+    @MainActor
+    private static func assertPresetConfirmationAppliesBalancedValues() {
+        let app = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        app.launchArguments += ["--ui-test-notification-status", "authorized"]
+        app.launch()
+        openAlertSettings(in: app)
+
+        assertBalancedAlertValues(in: app)
+        choosePreset("Quiet", in: app)
+        let cancel = app.sheets.firstMatch.buttons["Cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        cancel.click()
+        assertBalancedAlertValues(in: app)
+
+        choosePreset("Quiet", in: app)
+        assertConfirmationText(
+            "AI CPU: 90%\nAI memory: 7 GB\nAI CPU sustained for: 5 minutes\nAI memory sustained for: 5 minutes\nNotify for serious thermal state: On\nNotify for critical memory pressure: On\nCooldown: 30 minutes",
+            in: app
+        )
+        let applyQuiet = app.sheets.firstMatch.buttons["Apply Quiet"]
+        XCTAssertTrue(applyQuiet.waitForExistence(timeout: 5))
+        applyQuiet.click()
+        assertStepperValue(90, displayedText: "AI CPU threshold: 90%", identifier: "alerts.cpuThreshold", in: app)
+        assertStepperValue(7, displayedText: "AI memory threshold: 7 GB", identifier: "alerts.memoryThreshold", in: app)
+        XCTAssertEqual(app.popUpButtons["alerts.cpuDuration"].value as? String, "5 minutes")
+        XCTAssertEqual(app.popUpButtons["alerts.memoryDuration"].value as? String, "5 minutes")
+        XCTAssertEqual(app.popUpButtons["alerts.cooldown"].value as? String, "30 minutes")
+
+        let reset = app.buttons["alerts.reset"]
+        XCTAssertTrue(reset.waitForExistence(timeout: 5))
+        reset.click()
+        assertConfirmationText(
+            "AI CPU: 80%\nAI memory: 4 GB\nAI CPU sustained for: 1 minute\nAI memory sustained for: 1 minute\nNotify for serious thermal state: On\nNotify for critical memory pressure: On\nCooldown: 15 minutes",
+            in: app
+        )
+        let applyReset = app.sheets.firstMatch.buttons["Reset to Balanced"]
+        XCTAssertTrue(applyReset.waitForExistence(timeout: 5))
+        applyReset.click()
+        assertBalancedAlertValues(in: app)
+    }
+
+    func testSetupShowsNeutralAbsentBackendAndRefreshActions() async {
+        await Self.assertSetupShowsNeutralAbsentBackendAndRefreshActions()
+    }
+
+    @MainActor
+    private static func assertSetupShowsNeutralAbsentBackendAndRefreshActions() {
+        let app = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        app.launchArguments += [
+            "--ui-test-open-setup",
+            "--ui-test-notification-status", "notDetermined"
+        ]
+        app.launch()
+
+        let rowIdentifiers = [
+            "setup.core",
+            "setup.backend.Ollama",
+            "setup.backend.LM Studio",
+            "setup.notifications",
+            "setup.launchAtLogin"
+        ]
+        for identifier in rowIdentifiers {
+            XCTAssertTrue(
+                app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+                    .waitForExistence(timeout: 10),
+                "Missing setup row \(identifier)"
+            )
+        }
+        XCTAssertEqual(
+            app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'setup.'")).allElementsBoundByIndex
+                .filter { rowIdentifiers.contains($0.identifier) }.count,
+            5
+        )
+
+        let ollama = app.descendants(matching: .any).matching(identifier: "setup.backend.Ollama").firstMatch
+        let lmStudio = app.descendants(matching: .any).matching(identifier: "setup.backend.LM Studio").firstMatch
+        XCTAssertEqual(
+            ollama.label,
+            "Ollama, Not detected. Ollama is not running. Core monitoring still works. Reported by the local AI backend"
+        )
+        XCTAssertEqual(
+            lmStudio.label,
+            "LM Studio, Not detected. LM Studio is not running. Core monitoring still works. Reported by the local AI backend"
+        )
+
+        let refresh = app.buttons["setup.refreshAll"]
+        XCTAssertTrue(refresh.waitForExistence(timeout: 5))
+        refresh.click()
+        let core = app.descendants(matching: .any).matching(identifier: "setup.core").firstMatch
+        XCTAssertTrue(
+            waitForLabel(
+                "Core monitoring, Available. Core monitoring has a current local macOS sample. Sampled locally from macOS",
+                of: core,
+                timeout: 5
+            )
+        )
+
+        let ollamaTest = app.buttons["setup.test.Ollama"]
+        XCTAssertTrue(ollamaTest.waitForExistence(timeout: 5))
+        ollamaTest.click()
+        XCTAssertTrue(
+            waitForLabel(
+                "Ollama, Idle. Ollama is available and reports no active work. Reported by the local AI backend",
+                of: ollama,
+                timeout: 5
+            )
+        )
+
+        let lmStudioTest = app.buttons["setup.test.LM Studio"]
+        XCTAssertTrue(lmStudioTest.waitForExistence(timeout: 5))
+        lmStudioTest.click()
+        XCTAssertTrue(
+            waitForLabel(
+                "LM Studio, Idle. LM Studio is available and reports no active work. Reported by the local AI backend",
+                of: lmStudio,
+                timeout: 5
+            )
+        )
+
+        let help = app.buttons["setup.help.Ollama"]
+        XCTAssertTrue(help.waitForExistence(timeout: 5))
+        help.click()
+        XCTAssertTrue(
+            waitForStaticTextValue(
+                "Ollama: Start Ollama, then confirm its local service is available on 127.0.0.1. AI Neural Gauge never searches the network.",
+                in: app,
+                timeout: 5
+            )
+        )
+    }
+
     @MainActor
     private static func assertAdjustSettingsAndMuteActionsAreWired() {
         let adjustApp = makeApplication(settingsSuiteName: freshSettingsSuiteName())
         adjustApp.launchArguments += ["--ui-test-alert-fixture"]
         adjustApp.launch()
 
-        let adjustStatusItem = adjustApp.menuBars.statusItems["menu.statusItem"]
-        XCTAssertTrue(adjustStatusItem.waitForExistence(timeout: 5))
-        adjustStatusItem.click()
         let adjustButton = adjustApp.buttons["alert.adjustSettings"]
         XCTAssertTrue(adjustButton.waitForExistence(timeout: 5))
         adjustButton.click()
+
+        let alertsTab = adjustApp.buttons["Alerts"]
+        XCTAssertTrue(alertsTab.waitForExistence(timeout: 10))
+        alertsTab.click()
         XCTAssertTrue(
             adjustApp.descendants(matching: .any)
-                .matching(identifier: "settings.general")
+                .matching(identifier: "settings.alerts")
                 .firstMatch
                 .waitForExistence(timeout: 10)
         )
@@ -182,25 +409,122 @@ final class AINeuralGaugeUITests: XCTestCase {
         muteApp.launchArguments += ["--ui-test-alert-fixture"]
         muteApp.launch()
 
-        let muteStatusItem = muteApp.menuBars.statusItems["menu.statusItem"]
-        XCTAssertTrue(muteStatusItem.waitForExistence(timeout: 5))
-        muteStatusItem.click()
         let muteButton = muteApp.buttons["alert.muteOneHour"]
         XCTAssertTrue(muteButton.waitForExistence(timeout: 5))
         muteButton.click()
         XCTAssertFalse(muteButton.waitForExistence(timeout: 1))
 
-        if !muteApp.buttons["menu.settings"].exists {
-            muteStatusItem.click()
-        }
-        let settingsButton = muteApp.buttons["menu.settings"]
-        XCTAssertTrue(settingsButton.waitForExistence(timeout: 5))
-        settingsButton.click()
+        openAlertSettings(in: muteApp)
         let suppressions = muteApp.descendants(matching: .any)
             .matching(identifier: "settings.alertSuppressions")
             .firstMatch
         XCTAssertTrue(suppressions.waitForExistence(timeout: 10))
         XCTAssertTrue(muteApp.staticTexts["Memory pressure"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private static func openAlertSettings(in app: XCUIApplication) {
+        app.typeKey(",", modifierFlags: .command)
+        let alertsTab = app.buttons["Alerts"]
+        XCTAssertTrue(alertsTab.waitForExistence(timeout: 10))
+        alertsTab.click()
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(identifier: "settings.alerts").firstMatch
+                .waitForExistence(timeout: 5)
+        )
+    }
+
+    @MainActor
+    private static func choosePreset(_ title: String, in app: XCUIApplication) {
+        let preset = app.popUpButtons["alerts.preset"]
+        XCTAssertTrue(preset.waitForExistence(timeout: 5))
+        preset.click()
+        let choice = app.menuItems[title]
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        choice.click()
+    }
+
+    @MainActor
+    private static func assertBalancedAlertValues(in app: XCUIApplication) {
+        assertStepperValue(80, displayedText: "AI CPU threshold: 80%", identifier: "alerts.cpuThreshold", in: app)
+        assertStepperValue(4, displayedText: "AI memory threshold: 4 GB", identifier: "alerts.memoryThreshold", in: app)
+        XCTAssertEqual(app.popUpButtons["alerts.cpuDuration"].value as? String, "1 minute")
+        XCTAssertEqual(app.popUpButtons["alerts.memoryDuration"].value as? String, "1 minute")
+        XCTAssertEqual(app.popUpButtons["alerts.cooldown"].value as? String, "15 minutes")
+        XCTAssertEqual(app.switches["alerts.seriousThermal"].value as? Int, 1)
+        XCTAssertEqual(app.switches["alerts.criticalMemoryPressure"].value as? Int, 1)
+    }
+
+    @MainActor
+    private static func assertStepperValue(
+        _ expectedValue: Int,
+        displayedText: String,
+        identifier: String,
+        in app: XCUIApplication
+    ) {
+        let stepper = app.steppers[identifier]
+        XCTAssertTrue(stepper.waitForExistence(timeout: 5))
+        XCTAssertEqual(stepper.value as? Int, expectedValue)
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "value == %@", displayedText)).firstMatch
+                .waitForExistence(timeout: 5)
+        )
+    }
+
+    @MainActor
+    private static func assertConfirmationText(_ expected: String, in app: XCUIApplication) {
+        let firstLine = expected.components(separatedBy: "\n")[0]
+        let message = app.staticTexts.matching(
+            NSPredicate(format: "value CONTAINS %@", firstLine)
+        ).firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertEqual(message.value as? String, expected)
+    }
+
+    @MainActor
+    private static func accessibilityText(of element: XCUIElement) -> String {
+        if let value = element.value as? String, !value.isEmpty { return value }
+        if !element.label.isEmpty { return element.label }
+        return element.title
+    }
+
+    @MainActor
+    private static func accessibilityDescription(of element: XCUIElement) -> String {
+        "title=\(element.title.debugDescription), label=\(element.label.debugDescription), value=\(String(describing: element.value))"
+    }
+
+    @MainActor
+    private static func waitForValue(_ value: Int, of element: XCUIElement, timeout: TimeInterval) -> Bool {
+        XCTWaiter.wait(
+            for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %d", value), object: element)],
+            timeout: timeout
+        ) == .completed
+    }
+
+    @MainActor
+    private static func waitForStaticTextValue(
+        _ value: String,
+        in app: XCUIApplication,
+        timeout: TimeInterval
+    ) -> Bool {
+        app.staticTexts.matching(NSPredicate(format: "value == %@", value)).firstMatch
+            .waitForExistence(timeout: timeout)
+    }
+
+    @MainActor
+    private static func waitForLabel(_ label: String, of element: XCUIElement, timeout: TimeInterval) -> Bool {
+        XCTWaiter.wait(
+            for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: element)],
+            timeout: timeout
+        ) == .completed
+    }
+
+    @MainActor
+    private static func waitForText(_ text: String, inValueOf element: XCUIElement, timeout: TimeInterval) -> Bool {
+        XCTWaiter.wait(
+            for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", text), object: element)],
+            timeout: timeout
+        ) == .completed
     }
 
     @MainActor

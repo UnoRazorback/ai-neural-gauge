@@ -69,9 +69,9 @@ struct AlertSettingsView: View {
 
     private let physicalMemoryBytes: Int64
 
-    init(model: AppModel, physicalMemoryBytes: Int64 = Int64(clamping: ProcessInfo.processInfo.physicalMemory)) {
+    init(model: AppModel, physicalMemoryBytes: Int64? = nil) {
         self.model = model
-        self.physicalMemoryBytes = physicalMemoryBytes
+        self.physicalMemoryBytes = physicalMemoryBytes ?? model.settings.physicalMemoryBytes
         _settings = ObservedObject(wrappedValue: model.settings)
         _notificationController = ObservedObject(wrappedValue: model.notificationController)
     }
@@ -85,6 +85,13 @@ struct AlertSettingsView: View {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(.footnote)
                         .foregroundStyle(.red)
+                }
+
+                if let confirmation = notificationController.actionConfirmationMessage {
+                    Text(confirmation)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("notifications.actionResult")
                 }
             } header: {
                 Text("Alerts")
@@ -116,25 +123,32 @@ struct AlertSettingsView: View {
                     in: 1 ... 100,
                     step: 5
                 )
+                .accessibilityIdentifier("alerts.cpuThreshold")
                 Picker("AI CPU sustained for", selection: binding(\.cpuSustainedSeconds)) {
                     sustainedDurations
                 }
+                .accessibilityIdentifier("alerts.cpuDuration")
                 Stepper(
                     "AI memory threshold: \(memoryThresholdGigabytes) GB",
                     value: memoryThresholdGigabytesBinding,
                     in: 1 ... 64,
                     step: 1
                 )
+                .accessibilityIdentifier("alerts.memoryThreshold")
                 Picker("AI memory sustained for", selection: binding(\.memorySustainedSeconds)) {
                     sustainedDurations
                 }
+                .accessibilityIdentifier("alerts.memoryDuration")
                 Toggle("Notify for serious thermal state", isOn: binding(\.notifySeriousThermal))
+                    .accessibilityIdentifier("alerts.seriousThermal")
                 Toggle("Notify for critical memory pressure", isOn: binding(\.notifyCriticalMemoryPressure))
+                    .accessibilityIdentifier("alerts.criticalMemoryPressure")
                 Picker("Cooldown", selection: binding(\.notificationCooldownSeconds)) {
                     Text("5 minutes").tag(5 * 60)
                     Text("15 minutes").tag(15 * 60)
                     Text("30 minutes").tag(30 * 60)
                 }
+                .accessibilityIdentifier("alerts.cooldown")
             }
 
             Section {
@@ -205,7 +219,7 @@ struct AlertSettingsView: View {
             .disabled(notificationActionInFlight)
         case .openSystemSettings:
             Button("Open Notification Settings") {
-                PermissionSettingsLink.openNotifications()
+                notificationController.openNotificationSettings()
             }
             .accessibilityIdentifier("notifications.openSettings")
         case .refresh:

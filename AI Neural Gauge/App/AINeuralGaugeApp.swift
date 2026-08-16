@@ -8,21 +8,65 @@ struct AINeuralGaugeApp: App {
     @MainActor
     init() {
         let arguments = ProcessInfo.processInfo.arguments
+        let windowRequest = UITestWindowRequest(arguments: arguments)
+        let notificationStatus = NotificationController.uiTestAuthorizationStatus(arguments: arguments)
         let monitoringService: MonitoringService
         if arguments.contains("--ui-test-alert-fixture") {
             monitoringService = MonitoringService(
                 collector: UITestSnapshotCollector(snapshot: Self.alertFixture()),
-                automaticallyStarts: true
+                automaticallyStarts: false
             )
         } else if arguments.contains("--ui-test-dashboard-fixture") {
             monitoringService = MonitoringService(
                 collector: UITestSnapshotCollector(snapshot: Self.dashboardFixture()),
                 automaticallyStarts: true
             )
+        } else if windowRequest == .about || windowRequest == .setup || notificationStatus != nil {
+            monitoringService = MonitoringService(
+                collector: UITestSnapshotCollector(snapshot: Self.setupFixture()),
+                automaticallyStarts: false
+            )
         } else {
             monitoringService = MonitoringService()
         }
-        _model = StateObject(wrappedValue: AppModel(monitoringService: monitoringService))
+
+        let notificationController: NotificationController
+        if let notificationStatus {
+            notificationController = NotificationController(
+                service: UITestNotificationService(status: notificationStatus),
+                openNotificationSettings: { true },
+                fixtureMessages: NotificationFixtureMessages(
+                    openedSettings: "Notification Settings opening was handled by the UI test fixture.",
+                    sentTestNotification: "Test notification was handled by the UI test fixture."
+                )
+            )
+        } else {
+            notificationController = NotificationController()
+        }
+
+        let backendConnectionController: BackendConnectionController
+        let launchAtLoginController: any LaunchAtLoginControlling
+        if windowRequest == .setup {
+            backendConnectionController = BackendConnectionController(
+                ollamaProbe: { Self.backendFixture(.ollama) },
+                lmStudioProbe: { Self.backendFixture(.lmStudio) }
+            )
+            launchAtLoginController = UITestLaunchAtLoginController()
+        } else {
+            backendConnectionController = BackendConnectionController()
+            launchAtLoginController = LaunchAtLoginController()
+        }
+
+        let appModel = AppModel(
+            monitoringService: monitoringService,
+            launchAtLoginController: launchAtLoginController,
+            notificationController: notificationController,
+            backendConnectionController: backendConnectionController
+        )
+        if arguments.contains("--ui-test-alert-fixture") {
+            appModel.evaluateAlert(after: Self.alertFixture())
+        }
+        _model = StateObject(wrappedValue: appModel)
     }
 
     var body: some Scene {
@@ -30,6 +74,7 @@ struct AINeuralGaugeApp: App {
             MenuBarContentView(model: model)
         } label: {
             MenuBarLabelView(model: model)
+                .background(UITestLaunchWindowOpener(model: model))
         }
         .menuBarExtraStyle(.window)
         .onChange(of: scenePhase) { phase in
@@ -38,7 +83,11 @@ struct AINeuralGaugeApp: App {
         }
 
         Window("AI Neural Gauge Dashboard", id: "dashboard") {
-            DashboardView(model: model)
+            if UITestWindowRequest(arguments: ProcessInfo.processInfo.arguments) == .alertFixture {
+                MenuBarContentView(model: model)
+            } else {
+                DashboardView(model: model)
+            }
         }
         .defaultSize(width: 920, height: 760)
 
@@ -56,13 +105,17 @@ struct AINeuralGaugeApp: App {
         .defaultSize(width: 560, height: 520)
 
         Window("About AI Neural Gauge", id: "about") {
-            AboutView(
-                metadata: model.metadata,
-                diagnostics: { model.diagnosticsReport() }
-            )
-            .frame(minWidth: 520, maxWidth: 520, minHeight: 500)
+            if UITestWindowRequest(arguments: ProcessInfo.processInfo.arguments) == .about {
+                UITestAboutView(model: model)
+            } else {
+                AboutView(
+                    metadata: model.metadata,
+                    diagnostics: { model.diagnosticsReport() }
+                )
+            }
         }
         .defaultSize(width: 520, height: 560)
+
     }
 
     private static func dashboardFixture(at timestamp: Date = .now) -> DashboardSnapshot {
@@ -125,6 +178,139 @@ struct AINeuralGaugeApp: App {
             processMetricAvailability: .unavailable(message: "UI fixture process metrics unavailable"),
             processMetricsSampledAt: nil
         )
+    }
+
+    private static func setupFixture(at timestamp: Date = .now) -> DashboardSnapshot {
+        DashboardSnapshot(
+            timestamp: timestamp,
+            isAvailable: true,
+            health: DashboardSnapshot.unavailable.health,
+            aiCPUPercent: 0,
+            aiMemoryBytes: 0,
+            leadingAIApplicationName: nil,
+            hasActiveLocalModel: false,
+            localBackendStates: [],
+            processMetricAvailability: .available,
+            processMetricsSampledAt: timestamp
+        )
+    }
+
+    nonisolated private static func backendFixture(_ backend: LocalBackendKind) -> LocalModelSourceSample {
+        let timestamp = Date(timeIntervalSince1970: 1_000)
+        return LocalModelSourceSample(
+            activities: [],
+            availability: .available,
+            backendState: LocalBackendState(
+                backend: backend,
+                status: .idle,
+                model: nil,
+                provenance: .backendReported,
+                sampledAt: timestamp,
+                isStale: false,
+                failureMessage: nil
+            )
+        )
+    }
+}
+
+enum UITestWindowRequest: Equatable {
+    case dashboard
+    case about
+    case setup
+    case alertFixture
+
+    init?(arguments: [String]) {
+        if arguments.contains("--ui-test-open-dashboard") {
+            self = .dashboard
+        } else if arguments.contains("--ui-test-open-about") {
+            self = .about
+        } else if arguments.contains("--ui-test-open-setup") {
+            self = .setup
+        } else if arguments.contains("--ui-test-alert-fixture") {
+            self = .alertFixture
+        } else {
+            return nil
+        }
+    }
+
+    var windowID: String {
+        switch self {
+        case .dashboard: "dashboard"
+        case .about: "about"
+        case .setup: "setup"
+        case .alertFixture: "dashboard"
+        }
+    }
+}
+
+private struct UITestLaunchWindowOpener: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+    @State private var didOpenRequestedWindow = false
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            .task {
+                guard !didOpenRequestedWindow,
+                      let request = UITestWindowRequest(arguments: ProcessInfo.processInfo.arguments),
+                      request != .dashboard
+                else { return }
+                didOpenRequestedWindow = true
+                openWindow(id: request.windowID)
+                NSApplication.shared.activate(ignoringOtherApps: true)
+            }
+    }
+}
+
+@MainActor
+private final class UITestLaunchAtLoginController: LaunchAtLoginControlling {
+    private(set) var status: LaunchAtLoginStatus = .disabled
+
+    func setEnabled(_ enabled: Bool) throws {
+        status = enabled ? .enabled : .disabled
+    }
+}
+
+@MainActor
+private final class UITestDiagnosticsPasteboard: ObservableObject, DiagnosticsPasteboard {
+    @Published private(set) var preview: String?
+
+    func snapshot() -> [ClipboardItemSnapshot]? { [] }
+
+    func replace(with string: String) -> Bool {
+        preview = string
+        return true
+    }
+
+    func restore(_ snapshot: [ClipboardItemSnapshot]) -> Bool { true }
+}
+
+private struct UITestAboutView: View {
+    @ObservedObject var model: AppModel
+    @StateObject private var pasteboard = UITestDiagnosticsPasteboard()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            AboutView(
+                metadata: model.metadata,
+                diagnostics: { model.diagnosticsReport() },
+                pasteboard: pasteboard
+            )
+            if let preview = pasteboard.preview {
+                Divider()
+                ScrollView {
+                    Text(preview)
+                        .font(.system(.caption, design: .monospaced))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .accessibilityIdentifier("about.diagnosticsPreview")
+                }
+                .frame(height: 150)
+            }
+        }
+        .frame(minWidth: 520, maxWidth: 520, minHeight: 500)
     }
 }
 

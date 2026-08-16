@@ -16,6 +16,40 @@ enum NotificationAuthorizationPresentation: Equatable, Sendable {
     case unavailable
 }
 
+struct NotificationFixtureMessages: Equatable, Sendable {
+    let openedSettings: String
+    let sentTestNotification: String
+}
+
+@MainActor
+final class UITestNotificationService: NotificationServicing {
+    private(set) var status: UNAuthorizationStatus
+    private(set) var sentAlertCount = 0
+    private(set) var testNotificationCount = 0
+
+    init(status: UNAuthorizationStatus) {
+        self.status = status
+    }
+
+    func authorizationStatus() async -> UNAuthorizationStatus {
+        status
+    }
+
+    func requestAuthorization() async throws -> Bool {
+        guard status == .notDetermined else { return status == .authorized }
+        status = .authorized
+        return true
+    }
+
+    func send(_ alert: GaugeAlert) async throws {
+        sentAlertCount += 1
+    }
+
+    func sendTestNotification() async throws {
+        testNotificationCount += 1
+    }
+}
+
 @MainActor
 private final class SystemNotificationService: NotificationServicing {
     private let center: UNUserNotificationCenter
@@ -53,11 +87,35 @@ private final class SystemNotificationService: NotificationServicing {
 final class NotificationController: ObservableObject {
     @Published private(set) var authorizationStatus: UNAuthorizationStatus = .notDetermined
     @Published private(set) var errorMessage: String?
+    @Published private(set) var actionConfirmationMessage: String?
 
     private let service: any NotificationServicing
+    private let openNotificationSettingsAction: () -> Bool
+    private let fixtureMessages: NotificationFixtureMessages?
 
-    init(service: any NotificationServicing = SystemNotificationService()) {
+    init(
+        service: any NotificationServicing = SystemNotificationService(),
+        openNotificationSettings: @escaping () -> Bool = {
+            PermissionSettingsLink.openNotifications()
+        },
+        fixtureMessages: NotificationFixtureMessages? = nil
+    ) {
         self.service = service
+        openNotificationSettingsAction = openNotificationSettings
+        self.fixtureMessages = fixtureMessages
+    }
+
+    static func uiTestAuthorizationStatus(arguments: [String]) -> UNAuthorizationStatus? {
+        let argument = "--ui-test-notification-status"
+        guard let argumentIndex = arguments.firstIndex(of: argument) else { return nil }
+        let valueIndex = arguments.index(after: argumentIndex)
+        guard arguments.indices.contains(valueIndex) else { return .notDetermined }
+        return switch arguments[valueIndex] {
+        case "notDetermined": .notDetermined
+        case "denied": .denied
+        case "authorized": .authorized
+        default: .notDetermined
+        }
     }
 
     var presentation: NotificationAuthorizationPresentation {
@@ -92,6 +150,16 @@ final class NotificationController: ObservableObject {
 
     func refreshAuthorizationStatus() async {
         authorizationStatus = await service.authorizationStatus()
+    }
+
+    func openNotificationSettings() {
+        if openNotificationSettingsAction() {
+            errorMessage = nil
+            actionConfirmationMessage = fixtureMessages?.openedSettings
+        } else {
+            actionConfirmationMessage = nil
+            errorMessage = "Notification Settings could not be opened."
+        }
     }
 
     func requestAuthorization() async -> Bool {
@@ -136,8 +204,10 @@ final class NotificationController: ObservableObject {
         do {
             try await service.sendTestNotification()
             errorMessage = nil
+            actionConfirmationMessage = fixtureMessages?.sentTestNotification
             return true
         } catch {
+            actionConfirmationMessage = nil
             errorMessage = error.localizedDescription
             return false
         }

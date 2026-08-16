@@ -250,7 +250,7 @@ enum OperationalStatusPresentation {
     }
 
     static func backendAccessibilityDescription(_ state: LocalBackendState) -> String {
-        "\(state.backend.rawValue), \(backendDetail(state)), \(state.provenance.accessibilityDescription)"
+        "\(state.backend.rawValue), \(state.displayTitle), \(backendDetail(state)), \(state.provenance.accessibilityDescription)"
     }
 
     static func sourceDetail(_ source: String, availability: SourceAvailability) -> String {
@@ -402,9 +402,9 @@ private struct SetupStatusRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(item.name)
-        .accessibilityValue(
-            [item.accessibilityValue, provenance?.accessibilityDescription]
+        .accessibilityLabel(
+            "\(item.name), " +
+                [item.accessibilityValue, provenance?.accessibilityDescription]
                 .compactMap { $0 }
                 .joined(separator: " ")
         )
