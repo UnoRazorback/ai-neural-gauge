@@ -2,6 +2,23 @@ import XCTest
 @testable import AI_Neural_Gauge
 
 final class AIProcessClassifierTests: XCTestCase {
+    func testClassifiesExactLocalOCRTargetsWithoutCreatingGenericMatches() {
+        let records = [
+            record(pid: 201, ppid: 1, commandName: "LocalOCR Studio", arguments: "/Applications/LocalOCR Studio.app/Contents/MacOS/LocalOCR Studio"),
+            record(pid: 202, ppid: 1, commandName: "localocr-mcp", arguments: "/Applications/LocalOCR Studio.app/Contents/Helpers/localocr-mcp"),
+            record(pid: 203, ppid: 1, commandName: "localocr", arguments: "/Applications/LocalOCR Studio.app/Contents/Helpers/localocr"),
+            record(pid: 204, ppid: 1, commandName: "localocr-backup", arguments: "/tmp/localocr-backup"),
+            record(pid: 205, ppid: 1, commandName: "python3", arguments: "python3 /tmp/localocr-mcp-notes.py")
+        ]
+
+        let names = Dictionary(uniqueKeysWithValues: AIProcessClassifier().classify(records).map { ($0.record.pid, $0.rootName) })
+        XCTAssertEqual(names[201], "LocalOCR Studio")
+        XCTAssertEqual(names[202], "LocalOCR MCP")
+        XCTAssertEqual(names[203], "LocalOCR CLI")
+        XCTAssertNil(names[204])
+        XCTAssertNil(names[205])
+    }
+
     func testClassifiesKnownAIProcesses() {
         let records = [
             record(pid: 10, ppid: 1, commandName: "Claude", arguments: "Claude"),

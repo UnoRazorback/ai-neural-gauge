@@ -1,6 +1,12 @@
 import Foundation
 
 public struct AIProcessClassifier: Sendable {
+    private enum ExactKnownProcess: String {
+        case localOCRStudio = "LocalOCR Studio"
+        case localOCRMCP = "LocalOCR MCP"
+        case localOCRCLI = "LocalOCR CLI"
+    }
+
     private let knownTokens: [String]
     private let weakArgumentTokens: [String]
     private let helperNames: Set<String>
@@ -73,10 +79,22 @@ public struct AIProcessClassifier: Sendable {
     }
 
     private func knownMatch(for record: ProcessRecord) -> String? {
+        if let exactProcess = exactKnownProcess(for: record) {
+            return exactProcess.rawValue
+        }
+
         let executableToken = record.arguments.split(separator: " ").first.map(String.init) ?? ""
         let executableName = URL(fileURLWithPath: executableToken).lastPathComponent
         let haystack = "\(record.commandName) \(executableName)".lowercased()
         return knownTokens.first { haystack.contains($0) }
+    }
+
+    private func exactKnownProcess(for record: ProcessRecord) -> ExactKnownProcess? {
+        let executable = URL(fileURLWithPath: record.arguments.split(separator: " ").first.map(String.init) ?? "").lastPathComponent
+        if record.commandName == "LocalOCR Studio" || executable == "LocalOCR Studio" { return .localOCRStudio }
+        if record.commandName == "localocr-mcp" || executable == "localocr-mcp" { return .localOCRMCP }
+        if record.commandName == "localocr" || executable == "localocr" { return .localOCRCLI }
+        return nil
     }
 
     private func hasWeakArgumentMatch(_ record: ProcessRecord) -> Bool {
@@ -135,6 +153,9 @@ public struct AIProcessClassifier: Sendable {
     private func canonicalName(for token: String) -> String {
         switch token.lowercased() {
         case "chatgpt classic": "ChatGPT Classic"
+        case "localocr studio": "LocalOCR Studio"
+        case "localocr mcp": "LocalOCR MCP"
+        case "localocr cli": "LocalOCR CLI"
         case "claude": "Claude"
         case "codex": "Codex"
         case "chatgpt": "ChatGPT"
