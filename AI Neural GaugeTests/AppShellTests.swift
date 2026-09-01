@@ -200,6 +200,58 @@ final class AppShellTests: XCTestCase {
         XCTAssertTrue(model.isDashboardRequested)
     }
 
+    func testLocalAIActivityPreferenceUpdatesSharedControllerAndWakeObservation() async {
+        let settings = AppSettings(store: AppModelTestDefaults(["localAIActivityEnabled": true]))
+        let reader = AppModelLocalAIActivityReader()
+        let controller = LocalAIActivitySourceController(reader: reader, enabled: true)
+        let observer = AppModelWakeObserver()
+        let model = AppModel(
+            monitoringService: MonitoringService(automaticallyStarts: false),
+            settings: settings,
+            localAIActivityController: controller,
+            localAIActivityWakeObserver: observer,
+            localAIActivityConfigurationEnabled: true
+        )
+        await observer.waitForStarts(1)
+
+        XCTAssertTrue(model.localAIActivityController === controller)
+        let initiallyEnabled = await controller.isWakeObservationEnabled()
+        XCTAssertTrue(initiallyEnabled)
+
+        settings.localAIActivityEnabled = false
+        await observer.waitForStops(1)
+        let disabledSnapshot = await controller.sample(now: .now)
+        XCTAssertEqual(disabledSnapshot, .disabled)
+
+        settings.localAIActivityEnabled = true
+        await observer.waitForStarts(2)
+        let reenabled = await controller.isWakeObservationEnabled()
+        XCTAssertTrue(reenabled)
+        XCTAssertEqual(observer.startCount, 2)
+    }
+
+    func testExplicitConfigurationDisableStopsWakeAndReaderDespiteEnabledPreference() async {
+        let settings = AppSettings(store: AppModelTestDefaults(["localAIActivityEnabled": true]))
+        let reader = AppModelLocalAIActivityReader()
+        let controller = LocalAIActivitySourceController(reader: reader, enabled: true)
+        let observer = AppModelWakeObserver()
+        let model = AppModel(
+            monitoringService: MonitoringService(automaticallyStarts: false),
+            settings: settings,
+            localAIActivityController: controller,
+            localAIActivityWakeObserver: observer,
+            localAIActivityConfigurationEnabled: false
+        )
+
+        await observer.waitForStops(1)
+
+        XCTAssertTrue(model.localAIActivityController === controller)
+        let snapshot = await controller.sample(now: .now)
+        XCTAssertEqual(snapshot, .disabled)
+        XCTAssertEqual(reader.scanCount, 0)
+        XCTAssertEqual(observer.startCount, 0)
+    }
+
     func testEffectiveNotificationDeliveryRequiresAppIntentAndSystemAuthorization() async {
         let settings = AppSettings(store: AppModelTestDefaults(["notificationsEnabled": true]))
         let model = AppModel(
@@ -708,6 +760,71 @@ private final class AppModelTestDefaults: AppSettingsStore {
 
     func object(forKey key: String) -> Any? { values[key] }
     func set(_ value: Any?, forKey key: String) { values[key] = value }
+}
+
+private final class AppModelLocalAIActivityReader: LocalAIActivityLedgerReading, @unchecked Sendable {
+    private let lock = NSLock()
+    private var storedScanCount = 0
+    var scanCount: Int { lock.withLock { storedScanCount } }
+
+    func scan(now: Date) -> LocalAIActivityLedgerSnapshot {
+        lock.withLock { storedScanCount += 1 }
+        return .init(
+            active: [],
+            recent: [],
+            state: .available(activeCount: 0, recentCount: 0, rejectedCount: 0),
+            validationCounts: [:]
+        )
+    }
+
+    func clearRecent(now: Date) -> LocalAIActivityClearResult {
+        .init(removedCount: 0, failedCount: 0)
+    }
+}
+
+private final class AppModelWakeObserver: LocalAIActivityWakeObserving, @unchecked Sendable {
+    private let lock = NSLock()
+    private var storedStartCount = 0
+    private var storedStopCount = 0
+    private var startWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    private var stopWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+
+    var startCount: Int { lock.withLock { storedStartCount } }
+
+    func start(onWake: @escaping @Sendable () -> Void) {
+        let continuations = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+            storedStartCount += 1
+            let ready = startWaiters.filter { $0.count <= storedStartCount }.map(\.continuation)
+            startWaiters.removeAll { $0.count <= storedStartCount }
+            return ready
+        }
+        continuations.forEach { $0.resume() }
+    }
+
+    func stop() {
+        let continuations = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+            storedStopCount += 1
+            let ready = stopWaiters.filter { $0.count <= storedStopCount }.map(\.continuation)
+            stopWaiters.removeAll { $0.count <= storedStopCount }
+            return ready
+        }
+        continuations.forEach { $0.resume() }
+    }
+
+    func waitForStarts(_ count: Int) async {
+        guard startCount < count else { return }
+        await withCheckedContinuation { continuation in
+            lock.withLock { startWaiters.append((count, continuation)) }
+        }
+    }
+
+    func waitForStops(_ count: Int) async {
+        let current = lock.withLock { storedStopCount }
+        guard current < count else { return }
+        await withCheckedContinuation { continuation in
+            lock.withLock { stopWaiters.append((count, continuation)) }
+        }
+    }
 }
 
 @MainActor

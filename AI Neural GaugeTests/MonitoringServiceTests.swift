@@ -35,6 +35,71 @@ final class MonitoringServiceTests: XCTestCase {
         XCTAssertEqual(forceWorkloadArguments, [true])
     }
 
+    func testWakeWhilePausedForcesOneCollectionWithoutRestartingSchedule() async {
+        let clock = TestMonitoringClock()
+        let collector = FixtureCollector(snapshot: .fixture())
+        let service = MonitoringService(
+            collector: collector,
+            clock: clock,
+            automaticallyStarts: false
+        )
+        service.pause()
+
+        await service.localAIActivityWakeHintReceived()
+
+        let forceArguments = await collector.forceWorkloadArguments()
+        let requestedIntervals = await clock.requestedIntervals()
+        XCTAssertTrue(service.isPaused)
+        XCTAssertEqual(forceArguments, [true])
+        XCTAssertTrue(requestedIntervals.isEmpty)
+    }
+
+    func testDuplicateWakeHintsInsideOneSecondAreDropped() async {
+        let clock = TestMonitoringClock(now: Date(timeIntervalSince1970: 2_000))
+        let collector = FixtureCollector(snapshot: .fixture())
+        let service = MonitoringService(
+            collector: collector,
+            clock: clock,
+            automaticallyStarts: false
+        )
+
+        await service.localAIActivityWakeHintReceived()
+        await service.localAIActivityWakeHintReceived()
+        await clock.setNow(Date(timeIntervalSince1970: 2_001))
+        await service.localAIActivityWakeHintReceived()
+
+        let forceArguments = await collector.forceWorkloadArguments()
+        XCTAssertEqual(forceArguments, [true, true])
+    }
+
+    func testWakeDuringNonForcedRefreshQueuesExactlyOneForcedFollowUp() async {
+        let collector = BlockingCollector()
+        let service = MonitoringService(
+            collector: collector,
+            clock: TestMonitoringClock(now: Date(timeIntervalSince1970: 2_000)),
+            automaticallyStarts: false
+        )
+
+        service.start()
+        let initialStarted = await collector.waitForCollectionCount(1)
+        XCTAssertTrue(initialStarted)
+        let firstWake = Task { await service.localAIActivityWakeHintReceived() }
+        await Task.yield()
+        let duplicateWake = Task { await service.localAIActivityWakeHintReceived() }
+        await Task.yield()
+
+        await collector.releaseCollection(at: 0)
+        let followUpStarted = await collector.waitForCollectionCount(2)
+        XCTAssertTrue(followUpStarted)
+        await collector.releaseCollection(at: 1)
+        _ = await firstWake.value
+        _ = await duplicateWake.value
+
+        let forceArguments = await collector.forceWorkloadArguments()
+        XCTAssertEqual(forceArguments, [false, true])
+        service.pause()
+    }
+
     func testManualRefreshDuringNonForcedCollectionRunsOneForcedFollowUpForAllManualCallers() async {
         let collector = BlockingCollector()
         let service = MonitoringService(
@@ -293,12 +358,18 @@ private actor BlockingCollector: SnapshotCollecting {
 }
 
 private actor TestMonitoringClock: MonitoringClock {
+    private var currentDate: Date
     private var intervals: [Duration] = []
     private var cancellationCount = 0
     private var sleepRequestWaiters: [CheckedContinuation<Void, Never>] = []
     private var cancellationWaiters: [CheckedContinuation<Void, Never>] = []
 
-    func now() -> Date { Date(timeIntervalSince1970: 2_000) }
+    init(now: Date = Date(timeIntervalSince1970: 2_000)) {
+        currentDate = now
+    }
+
+    func now() -> Date { currentDate }
+    func setNow(_ date: Date) { currentDate = date }
 
     func sleep(for duration: Duration) async throws {
         intervals.append(duration)

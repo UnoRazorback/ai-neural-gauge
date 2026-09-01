@@ -10,6 +10,26 @@ struct AINeuralGaugeApp: App {
         let arguments = ProcessInfo.processInfo.arguments
         let windowRequest = UITestWindowRequest(arguments: arguments)
         let notificationStatus = NotificationController.uiTestAuthorizationStatus(arguments: arguments)
+        let settings = AppSettings()
+        let localAIActivityConfiguration = LocalAIActivityConfiguration(bundle: .main)
+        let localAIActivityReader: (any LocalAIActivityLedgerReading)?
+        if localAIActivityConfiguration.groupIdentifier != nil {
+            let container = ConfiguredLocalAIActivityContainer(
+                configuration: localAIActivityConfiguration,
+                fileManager: .default
+            )
+            localAIActivityReader = LocalAIActivityLedgerReader(containerLocator: container)
+        } else {
+            localAIActivityReader = nil
+        }
+        let localAIActivityController = LocalAIActivitySourceController(
+            reader: localAIActivityReader,
+            enabled: localAIActivityConfiguration.isEnabled && settings.localAIActivityEnabled
+        )
+        let localAIActivityWakeObserver = LocalAIActivityWakeObserver(
+            center: DistributedLocalAIActivityNotificationCenter(),
+            name: localAIActivityConfiguration.wakeNotificationName
+        )
         let monitoringService: MonitoringService
         if arguments.contains("--ui-test-alert-fixture") {
             monitoringService = MonitoringService(
@@ -27,7 +47,11 @@ struct AINeuralGaugeApp: App {
                 automaticallyStarts: false
             )
         } else {
-            monitoringService = MonitoringService()
+            monitoringService = MonitoringService(
+                collector: SnapshotCollector(
+                    localAIActivityController: localAIActivityController
+                )
+            )
         }
 
         let notificationController: NotificationController
@@ -59,6 +83,10 @@ struct AINeuralGaugeApp: App {
 
         let appModel = AppModel(
             monitoringService: monitoringService,
+            settings: settings,
+            localAIActivityController: localAIActivityController,
+            localAIActivityWakeObserver: localAIActivityWakeObserver,
+            localAIActivityConfigurationEnabled: localAIActivityConfiguration.isEnabled,
             launchAtLoginController: launchAtLoginController,
             notificationController: notificationController,
             backendConnectionController: backendConnectionController

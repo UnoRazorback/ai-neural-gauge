@@ -116,7 +116,19 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertTrue(settings.adaptOnBattery)
         XCTAssertTrue(settings.adaptForLowPowerMode)
         XCTAssertFalse(settings.notificationsEnabled)
+        XCTAssertTrue(settings.localAIActivityEnabled)
         XCTAssertEqual(settings.alertThresholds.cooldownSeconds, 15 * 60)
+    }
+
+    func testExplicitLocalAIActivityDisablePersistsAcrossReload() {
+        let store = TestDefaults()
+        var settings = AppSettings(store: store)
+
+        settings.localAIActivityEnabled = false
+        settings = AppSettings(store: store)
+
+        XCTAssertFalse(settings.localAIActivityEnabled)
+        XCTAssertEqual(store.object(forKey: "localAIActivityEnabled") as? Bool, false)
     }
 
     func testMenuBarDefaultsToCompactMemory() {

@@ -22,16 +22,25 @@ final class AppModel: ObservableObject {
     @Published private(set) var isTestingLMStudio = false
     let monitoringService: MonitoringService
     let settings: AppSettings
+    let localAIActivityController: LocalAIActivitySourceController
     let launchAtLoginController: any LaunchAtLoginControlling
     let notificationController: NotificationController
     let backendConnectionController: BackendConnectionController
     let metadata: AppMetadata
+    private let localAIActivityWakeObserver: (any LocalAIActivityWakeObserving)?
+    private let localAIActivityConfigurationEnabled: Bool
     private var subscriptions = Set<AnyCancellable>()
     private var alertState = AlertState()
 
     init(
         monitoringService: MonitoringService = MonitoringService(),
         settings: AppSettings = AppSettings(),
+        localAIActivityController: LocalAIActivitySourceController = LocalAIActivitySourceController(
+            reader: nil,
+            enabled: true
+        ),
+        localAIActivityWakeObserver: (any LocalAIActivityWakeObserving)? = nil,
+        localAIActivityConfigurationEnabled: Bool = true,
         launchAtLoginController: any LaunchAtLoginControlling = LaunchAtLoginController(),
         notificationController: NotificationController = NotificationController(),
         backendConnectionController: BackendConnectionController = BackendConnectionController(),
@@ -39,6 +48,9 @@ final class AppModel: ObservableObject {
     ) {
         self.monitoringService = monitoringService
         self.settings = settings
+        self.localAIActivityController = localAIActivityController
+        self.localAIActivityWakeObserver = localAIActivityWakeObserver
+        self.localAIActivityConfigurationEnabled = localAIActivityConfigurationEnabled
         self.launchAtLoginController = launchAtLoginController
         self.notificationController = notificationController
         self.backendConnectionController = backendConnectionController
@@ -78,6 +90,15 @@ final class AppModel: ObservableObject {
                     guard let self else { return }
                     self.monitoringService.updateSettings(self.settings.refreshSettings)
                     self.monitoringService.updateThresholds(self.settings.alertThresholds)
+                }
+            }
+            .store(in: &subscriptions)
+
+        settings.$localAIActivityEnabled
+            .removeDuplicates()
+            .sink { [weak self] enabled in
+                Task { @MainActor [weak self] in
+                    await self?.synchronizeLocalAIActivitySharing(preferenceEnabled: enabled)
                 }
             }
             .store(in: &subscriptions)
@@ -173,6 +194,24 @@ final class AppModel: ObservableObject {
         await notificationController.refreshAuthorizationStatus()
     }
 
+    private func synchronizeLocalAIActivitySharing(preferenceEnabled: Bool) async {
+        let enabled = localAIActivityConfigurationEnabled && preferenceEnabled
+        await localAIActivityController.setEnabled(enabled)
+        guard enabled,
+              await localAIActivityController.isWakeObservationEnabled(),
+              let localAIActivityWakeObserver
+        else {
+            localAIActivityWakeObserver?.stop()
+            return
+        }
+        let monitoringService = monitoringService
+        localAIActivityWakeObserver.start {
+            Task { @MainActor in
+                await monitoringService.localAIActivityWakeHintReceived()
+            }
+        }
+    }
+
     func diagnosticsReport(at now: Date = Date()) -> String {
         let snapshot = monitoringService.latestSnapshot
         let monitoringState: DiagnosticsMonitoringState = if monitoringService.isPaused {
@@ -255,5 +294,9 @@ final class AppModel: ObservableObject {
             return .unavailable
         }
         return DiagnosticsBackendAvailability(status: state.status)
+    }
+
+    deinit {
+        localAIActivityWakeObserver?.stop()
     }
 }

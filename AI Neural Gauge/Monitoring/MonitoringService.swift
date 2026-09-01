@@ -37,6 +37,7 @@ public final class MonitoringService: ObservableObject {
     private var nextRefreshID: UInt = 0
     private var forcedRefreshPending = false
     private var refreshNeedsReschedule = false
+    private var lastLocalAIActivityWakeAt: Date?
 
     public init(
         collector: any SnapshotCollecting = SnapshotCollector(),
@@ -74,6 +75,16 @@ public final class MonitoringService: ObservableObject {
     }
 
     public func refreshNow() async {
+        await refresh(rescheduleAfterward: !isPaused, forceWorkloads: true)
+    }
+
+    public func localAIActivityWakeHintReceived() async {
+        let receivedAt = await clock.now()
+        if let lastLocalAIActivityWakeAt,
+           receivedAt.timeIntervalSince(lastLocalAIActivityWakeAt) < 1 {
+            return
+        }
+        lastLocalAIActivityWakeAt = receivedAt
         await refresh(rescheduleAfterward: !isPaused, forceWorkloads: true)
     }
 

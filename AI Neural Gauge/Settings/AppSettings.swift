@@ -47,6 +47,7 @@ final class AppSettings: ObservableObject {
     @Published var adaptOnBattery: Bool { didSet { persist(adaptOnBattery, key: Keys.adaptOnBattery) } }
     @Published var adaptForLowPowerMode: Bool { didSet { persist(adaptForLowPowerMode, key: Keys.adaptForLowPowerMode) } }
     @Published var notificationsEnabled: Bool { didSet { persist(notificationsEnabled, key: Keys.notificationsEnabled) } }
+    @Published var localAIActivityEnabled: Bool { didSet { persist(localAIActivityEnabled, key: Keys.localAIActivityEnabled) } }
     @Published var aiCPUThresholdPercent: Double { didSet { persist(aiCPUThresholdPercent, key: Keys.aiCPUThresholdPercent) } }
     @Published var aiMemoryThresholdBytes: Int64 { didSet { persist(aiMemoryThresholdBytes, key: Keys.aiMemoryThresholdBytes) } }
     @Published var cpuSustainedSeconds: Int { didSet { persist(cpuSustainedSeconds, key: Keys.cpuSustainedSeconds) } }
@@ -107,6 +108,10 @@ final class AppSettings: ObservableObject {
         adaptOnBattery = Self.bool(from: store.object(forKey: Keys.adaptOnBattery), defaultValue: true)
         adaptForLowPowerMode = Self.bool(from: store.object(forKey: Keys.adaptForLowPowerMode), defaultValue: true)
         notificationsEnabled = Self.bool(from: store.object(forKey: Keys.notificationsEnabled), defaultValue: false)
+        localAIActivityEnabled = Self.bool(
+            from: store.object(forKey: Keys.localAIActivityEnabled),
+            defaultValue: true
+        )
         aiCPUThresholdPercent = Self.positiveDouble(from: store.object(forKey: Keys.aiCPUThresholdPercent), defaultValue: 80)
         aiMemoryThresholdBytes = Self.positiveInt64(from: store.object(forKey: Keys.aiMemoryThresholdBytes), defaultValue: 4_000_000_000)
         cpuSustainedSeconds = Self.positiveInt(from: store.object(forKey: Keys.cpuSustainedSeconds), defaultValue: 60)
@@ -291,6 +296,7 @@ final class AppSettings: ObservableObject {
         static let adaptOnBattery = "adaptOnBattery"
         static let adaptForLowPowerMode = "adaptForLowPowerMode"
         static let notificationsEnabled = "notificationsEnabled"
+        static let localAIActivityEnabled = "localAIActivityEnabled"
         static let aiCPUThresholdPercent = "aiCPUThresholdPercent"
         static let aiMemoryThresholdBytes = "aiMemoryThresholdBytes"
         static let cpuSustainedSeconds = "cpuSustainedSeconds"
