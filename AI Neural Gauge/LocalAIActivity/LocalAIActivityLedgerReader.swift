@@ -73,6 +73,11 @@ protocol LocalAIActivityLedgerReading: Sendable {
     func clearRecent(now: Date) -> LocalAIActivityClearResult
 }
 
+struct LocalAIActivityLedgerRecordCandidate: Sendable {
+    let filename: String
+    let record: LocalAIActivityRecord
+}
+
 struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sendable {
     let containerLocator: any LocalAIActivityContainerLocating
     let decoder: LocalAIActivityDecoder
@@ -193,6 +198,25 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
             }
         }
         return .init(removedCount: removedCount, failedCount: failedCount)
+    }
+
+    static func deduplicatedRecords(
+        _ candidates: [LocalAIActivityLedgerRecordCandidate],
+        validationCounts: inout [LocalAIActivityValidationError.Category: Int]
+    ) -> [LocalAIActivityRecord] {
+        let sortedCandidates = candidates.sorted { $0.filename < $1.filename }
+        let groups = Dictionary(grouping: sortedCandidates, by: { $0.record.activityID })
+        var records: [LocalAIActivityRecord] = []
+
+        for candidate in sortedCandidates {
+            guard let group = groups[candidate.record.activityID] else { continue }
+            guard group.count == 1 else { continue }
+            records.append(candidate.record)
+        }
+        for group in groups.values where group.count > 1 {
+            validationCounts[.invalidIdentifier, default: 0] += group.count
+        }
+        return records
     }
 
     private func ledgerPaths(containerURL: URL) -> LedgerPaths? {
@@ -316,7 +340,7 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
         now: Date,
         validationCounts: inout [LocalAIActivityValidationError.Category: Int]
     ) -> [LocalAIActivityRecord] {
-        var result: [LocalAIActivityRecord] = []
+        var candidates: [LocalAIActivityLedgerRecordCandidate] = []
         for entry in entries {
             guard let filenameID = activityID(from: entry.url) else {
                 increment(.invalidIdentifier, in: &validationCounts)
@@ -356,9 +380,12 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
                 )
                 continue
             }
-            result.append(record)
+            candidates.append(.init(filename: entry.name, record: record))
         }
-        return result
+        return Self.deduplicatedRecords(
+            candidates,
+            validationCounts: &validationCounts
+        )
     }
 
     private func activityID(from url: URL) -> UUID? {

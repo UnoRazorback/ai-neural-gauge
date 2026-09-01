@@ -97,6 +97,63 @@ final class LocalAIActivityLedgerReaderTests: XCTestCase {
         XCTAssertEqual(snapshot.recent.map(\.activityID), [LedgerIDs.fourth, LedgerIDs.third])
     }
 
+    // Catches case-variant filenames inflating one semantic UUID into multiple active rows.
+    func testCaseVariantActiveDuplicatesAreRejectedFailClosedRegardlessOfEnumerationOrder() {
+        let id = LedgerIDs.caseVariant
+        let lowercase = LocalAIActivityLedgerRecordCandidate(
+            filename: "\(id.uuidString.lowercased()).json",
+            record: ledgerRecord(
+                id: id,
+                state: .active,
+                startedAt: ledgerDate("2026-08-31T14:00:00Z")
+            )
+        )
+        let uppercase = LocalAIActivityLedgerRecordCandidate(
+            filename: "\(id.uuidString.uppercased()).json",
+            record: ledgerRecord(
+                id: id,
+                state: .active,
+                startedAt: ledgerDate("2026-08-31T14:00:10Z")
+            )
+        )
+
+        for candidates in [[lowercase, uppercase], [uppercase, lowercase]] {
+            var counts: [LocalAIActivityValidationError.Category: Int] = [:]
+
+            let records = LocalAIActivityLedgerReader.deduplicatedRecords(
+                candidates,
+                validationCounts: &counts
+            )
+
+            XCTAssertTrue(records.isEmpty)
+            XCTAssertEqual(counts, [.invalidIdentifier: 2])
+        }
+    }
+
+    // Catches a case-variant recent collision choosing an attacker-controlled outcome by directory order.
+    func testCaseVariantRecentDuplicatesWithDifferentOutcomesAreRejectedFailClosed() {
+        let id = LedgerIDs.caseVariant
+        let candidates = [
+            LocalAIActivityLedgerRecordCandidate(
+                filename: "\(id.uuidString.lowercased()).json",
+                record: ledgerRecord(id: id, state: .ended, outcome: .success)
+            ),
+            LocalAIActivityLedgerRecordCandidate(
+                filename: "\(id.uuidString.uppercased()).json",
+                record: ledgerRecord(id: id, state: .ended, outcome: .failure)
+            )
+        ]
+        var counts: [LocalAIActivityValidationError.Category: Int] = [:]
+
+        let records = LocalAIActivityLedgerReader.deduplicatedRecords(
+            candidates,
+            validationCounts: &counts
+        )
+
+        XCTAssertTrue(records.isEmpty)
+        XCTAssertEqual(counts, [.invalidIdentifier: 2])
+    }
+
     func testExpiredActiveAndRecentAreExcludedAndUnlinkedOnlyAfterValidation() throws {
         let fixture = try TemporaryLedger()
         try fixture.writeActive(id: LedgerIDs.first)
@@ -350,6 +407,7 @@ private enum LedgerIDs {
     static let third = UUID(uuidString: "33333333-3333-4333-8333-333333333333")!
     static let fourth = UUID(uuidString: "44444444-4444-4444-8444-444444444444")!
     static let fifth = UUID(uuidString: "55555555-5555-4555-8555-555555555555")!
+    static let caseVariant = UUID(uuidString: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")!
 }
 
 private struct InjectedLedgerContainer: LocalAIActivityContainerLocating {
@@ -568,4 +626,34 @@ private func ledgerData(_ object: [String: Any]) -> Data {
 
 private func ledgerDate(_ value: String) -> Date {
     ISO8601DateFormatter().date(from: value)!
+}
+
+private func ledgerRecord(
+    id: UUID,
+    state: LocalAIState,
+    startedAt: Date = ledgerDate("2026-08-31T14:00:00Z"),
+    outcome: LocalAIOutcome? = nil
+) -> LocalAIActivityRecord {
+    let endedAt = state == .ended ? ledgerDate("2026-08-31T14:00:40Z") : nil
+    return LocalAIActivityRecord(
+        schemaVersion: 1,
+        activityID: id,
+        producerID: "com.rayconsulting.localocr",
+        producerRole: .studio,
+        platform: .macos,
+        runtimeFamily: .foundationModels,
+        runtimeIdentifier: "SystemLanguageModel.default",
+        route: .onDevice,
+        operation: .generation,
+        productTask: .summarize,
+        state: state,
+        startedAt: startedAt,
+        heartbeatAt: ledgerDate("2026-08-31T14:00:30Z"),
+        expiresAt: state == .ended
+            ? ledgerDate("2026-09-01T14:00:40Z")
+            : ledgerDate("2026-08-31T14:01:15Z"),
+        endedAt: endedAt,
+        outcome: outcome,
+        evidence: .participatingAppReported
+    )
 }
