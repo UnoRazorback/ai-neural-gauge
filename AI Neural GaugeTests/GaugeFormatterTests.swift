@@ -11,6 +11,11 @@ final class GaugeFormatterTests: XCTestCase {
 
     func testProvenanceHasConciseAndAccessibleDescriptions() {
         XCTAssertEqual(MetricProvenance.backendReported.title, "Backend reported")
+        XCTAssertEqual(MetricProvenance.appReported.title, "App reported")
+        XCTAssertEqual(
+            MetricProvenance.appReported.accessibilityDescription,
+            "Reported by a participating app"
+        )
         XCTAssertEqual(
             MetricProvenance.macOSSampled.helpText,
             "Sampled locally from macOS APIs or system tools."
@@ -32,12 +37,14 @@ final class GaugeFormatterTests: XCTestCase {
         XCTAssertEqual(DiagnosticSource.provenance(forRawValue: "gpu"), .macOSSampled)
         XCTAssertEqual(DiagnosticSource.provenance(forRawValue: "systemHealth"), .macOSSampled)
         XCTAssertEqual(DiagnosticSource.provenance(forRawValue: "workloads"), .estimated)
+        XCTAssertEqual(DiagnosticSource.provenance(forRawValue: "localAIActivity"), .appReported)
         XCTAssertEqual(DiagnosticSource.provenance(forRawValue: "future-source"), .estimated)
     }
 
     func testWorkloadKindsExposeBackendProvenanceOnlyForLocalModelResponses() {
         XCTAssertEqual(WorkloadActivity.Kind.ollama.provenance, .backendReported)
         XCTAssertEqual(WorkloadActivity.Kind.lmStudio.provenance, .backendReported)
+        XCTAssertEqual(WorkloadActivity.Kind.localAIActivity.provenance, .appReported)
         XCTAssertEqual(WorkloadActivity.Kind.codex.provenance, .estimated)
         XCTAssertEqual(WorkloadActivity.Kind.claudeCode.provenance, .estimated)
         XCTAssertEqual(WorkloadActivity.Kind.chatGPTWeb.provenance, .estimated)

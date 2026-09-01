@@ -141,6 +141,90 @@ final class SourceAvailabilityTests: XCTestCase {
         XCTAssertEqual(counter.valueSynchronously(), 2)
     }
 
+    func testLocalAIActivitySamplesEveryNormalWorkloadSampleWithoutChangingBackendPolling() async {
+        let backendCounter = InvocationCounter()
+        let activityCounter = InvocationCounter()
+        let sampler = WorkloadSourceSampler(
+            browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
+            ollamaSample: {
+                backendCounter.incrementSynchronously()
+                return .idle(backend: .ollama, sampledAt: Date(timeIntervalSince1970: 0))
+            },
+            lmStudioSample: {
+                .idle(backend: .lmStudio, sampledAt: Date(timeIntervalSince1970: 0))
+            },
+            localAIActivitySample: { _ in
+                activityCounter.incrementSynchronously()
+                return .notConfigured
+            },
+            localModelInterval: 15
+        )
+
+        _ = await sampler.sample(now: Date(timeIntervalSince1970: 0))
+        _ = await sampler.sample(now: Date(timeIntervalSince1970: 5))
+        _ = await sampler.sample(now: Date(timeIntervalSince1970: 10))
+        _ = await sampler.sample(now: Date(timeIntervalSince1970: 15))
+
+        XCTAssertEqual(activityCounter.valueSynchronously(), 4)
+        XCTAssertEqual(backendCounter.valueSynchronously(), 2)
+    }
+
+    func testLocalAIActivityIsMappedIndependentlyOfBackendRefreshAndCarriesSafeState() async throws {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let activityID = UUID(uuidString: "44444444-4444-4444-8444-444444444444")!
+        let record = LocalAIActivityRecord(
+            schemaVersion: 1,
+            activityID: activityID,
+            producerID: "com.rayconsulting.localocr",
+            producerRole: .mcp,
+            platform: .macos,
+            runtimeFamily: .foundationModels,
+            runtimeIdentifier: "SystemLanguageModel.default",
+            route: .onDevice,
+            operation: .generation,
+            productTask: .extract,
+            state: .active,
+            startedAt: now.addingTimeInterval(-30),
+            heartbeatAt: now.addingTimeInterval(-5),
+            expiresAt: now.addingTimeInterval(40),
+            endedAt: nil,
+            outcome: nil,
+            evidence: .participatingAppReported
+        )
+        let ledger = LocalAIActivityLedgerSnapshot(
+            active: [record],
+            recent: [],
+            state: .available(activeCount: 1, recentCount: 0, rejectedCount: 0),
+            validationCounts: [:]
+        )
+        let sampler = WorkloadSourceSampler(
+            browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
+            ollamaSample: { .idle(backend: .ollama, sampledAt: now) },
+            lmStudioSample: { .idle(backend: .lmStudio, sampledAt: now) },
+            localAIActivitySample: { _ in ledger }
+        )
+
+        _ = await sampler.sample(now: now)
+        let cachedBackendSample = await sampler.sample(now: now.addingTimeInterval(5))
+
+        let activity = try XCTUnwrap(
+            cachedBackendSample.activities.first { $0.kind == .localAIActivity }
+        )
+        XCTAssertEqual(activity.sourceID, activityID.uuidString)
+        XCTAssertEqual(activity.provenance, .appReported)
+        XCTAssertEqual(
+            cachedBackendSample.sources["localAIActivity"],
+            .available
+        )
+        XCTAssertEqual(
+            cachedBackendSample.localAIActivityState,
+            .available(activeCount: 1, recentCount: 0, rejectedCount: 0)
+        )
+        XCTAssertTrue(
+            cachedBackendSample.backendStates.allSatisfy { $0.provenance == .backendReported }
+        )
+    }
+
     func testLocalModelPollingFloorCannotBeConfiguredBelowFifteenSeconds() async {
         let counter = InvocationCounter()
         let sampler = WorkloadSourceSampler(

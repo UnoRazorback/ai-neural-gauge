@@ -1,6 +1,6 @@
 import Foundation
 
-actor LocalAIActivitySourceController {
+public actor LocalAIActivitySourceController {
     private let reader: (any LocalAIActivityLedgerReading)?
     private var enabled: Bool
 

@@ -18,6 +18,7 @@ public struct WorkloadActivity: Equatable, Identifiable, Sendable {
         case perplexityWeb = "Perplexity Web"
         case grokWeb = "Grok Web"
         case otherAIWeb = "AI Web"
+        case localAIActivity = "Local AI Activity"
     }
 
     public let kind: Kind
@@ -32,8 +33,10 @@ public struct WorkloadActivity: Equatable, Identifiable, Sendable {
     public let lastActivity: Date?
     /// A recognized service name, never user-provided page or prompt content.
     public let detailNote: String?
+    public let sourceID: String?
+    public let provenance: MetricProvenance
 
-    public var id: String { "\(kind.rawValue):\(title)" }
+    public var id: String { sourceID ?? "\(kind.rawValue):\(title)" }
     public var nameDisplay: String { "\(kind.rawValue) · \(title)" }
 
     public init(
@@ -46,7 +49,9 @@ public struct WorkloadActivity: Equatable, Identifiable, Sendable {
         contextUsedTokens: Int? = nil,
         memoryBytes: Int64? = nil,
         lastActivity: Date? = nil,
-        detailNote: String? = nil
+        detailNote: String? = nil,
+        sourceID: String? = nil,
+        provenance: MetricProvenance? = nil
     ) {
         self.kind = kind
         self.title = title
@@ -58,6 +63,8 @@ public struct WorkloadActivity: Equatable, Identifiable, Sendable {
         self.memoryBytes = memoryBytes
         self.lastActivity = lastActivity
         self.detailNote = detailNote
+        self.sourceID = sourceID
+        self.provenance = provenance ?? kind.provenance
     }
 
     public func detailDisplay(now: Date = .now) -> String {
@@ -68,7 +75,7 @@ public struct WorkloadActivity: Equatable, Identifiable, Sendable {
         if let memoryBytes {
             parts.append("\(ByteCountFormatter.string(fromByteCount: memoryBytes, countStyle: .memory)) VRAM")
         }
-        if let lastActivity {
+        if let lastActivity, kind != .localAIActivity {
             let minutes = max(0, Int(now.timeIntervalSince(lastActivity) / 60))
             parts.append(minutes == 0 ? "active now" : "\(minutes)m ago")
         }

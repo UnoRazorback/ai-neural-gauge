@@ -45,22 +45,22 @@ struct ConfiguredLocalAIActivityContainer: LocalAIActivityContainerLocating, @un
     }
 }
 
-enum LocalAIActivitySourceState: Equatable, Sendable {
+public enum LocalAIActivitySourceState: Equatable, Sendable {
     case notConfigured
     case disabled
     case unavailable
     case available(activeCount: Int, recentCount: Int, rejectedCount: Int)
 }
 
-struct LocalAIActivityLedgerSnapshot: Equatable, Sendable {
+public struct LocalAIActivityLedgerSnapshot: Equatable, Sendable {
     let active: [LocalAIActivityRecord]
     let recent: [LocalAIActivityRecord]
     let state: LocalAIActivitySourceState
     let validationCounts: [LocalAIActivityValidationError.Category: Int]
 
-    static let notConfigured = Self(active: [], recent: [], state: .notConfigured, validationCounts: [:])
-    static let disabled = Self(active: [], recent: [], state: .disabled, validationCounts: [:])
-    static let unavailable = Self(active: [], recent: [], state: .unavailable, validationCounts: [:])
+    public static let notConfigured = Self(active: [], recent: [], state: .notConfigured, validationCounts: [:])
+    public static let disabled = Self(active: [], recent: [], state: .disabled, validationCounts: [:])
+    public static let unavailable = Self(active: [], recent: [], state: .unavailable, validationCounts: [:])
 }
 
 struct LocalAIActivityClearResult: Equatable, Sendable {

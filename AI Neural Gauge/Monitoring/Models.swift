@@ -87,12 +87,14 @@ public enum SamplingSource: String, Equatable, Sendable {
 public enum MetricProvenance: String, Equatable, Sendable {
     case macOSSampled
     case backendReported
+    case appReported
     case estimated
 
     public var title: String {
         switch self {
         case .macOSSampled: "macOS sampled"
         case .backendReported: "Backend reported"
+        case .appReported: "App reported"
         case .estimated: "Estimated"
         }
     }
@@ -101,6 +103,7 @@ public enum MetricProvenance: String, Equatable, Sendable {
         switch self {
         case .macOSSampled: "Sampled locally from macOS"
         case .backendReported: "Reported by the local AI backend"
+        case .appReported: "Reported by a participating app"
         case .estimated: "Estimated from local evidence; not directly reported"
         }
     }
@@ -109,6 +112,7 @@ public enum MetricProvenance: String, Equatable, Sendable {
         switch self {
         case .macOSSampled: "Sampled locally from macOS APIs or system tools."
         case .backendReported: "Reported by a supported loopback AI backend."
+        case .appReported: "Reported by a participating app."
         case .estimated: "Inferred from local evidence and not directly reported."
         }
     }
@@ -139,10 +143,12 @@ public enum DiagnosticSource: String, CaseIterable, Sendable {
     case gpu
     case systemHealth
     case workloads
+    case localAIActivity
 
     public var provenance: MetricProvenance {
         switch self {
         case .ollama, .lmStudio: .backendReported
+        case .localAIActivity: .appReported
         case .browser, .codex, .claudeCode, .workloads: .estimated
         case .processList, .coreUsage, .gpu, .systemHealth: .macOSSampled
         }
@@ -157,6 +163,7 @@ public extension WorkloadActivity.Kind {
     var provenance: MetricProvenance {
         switch self {
         case .ollama, .lmStudio: .backendReported
+        case .localAIActivity: .appReported
         default: .estimated
         }
     }
@@ -227,6 +234,7 @@ public struct DashboardSnapshot: Equatable, Sendable {
     public let localBackendStates: [LocalBackendState]
     public let activities: [WorkloadActivity]
     public let sourceAvailability: [String: SourceAvailability]
+    public let localAIActivityState: LocalAIActivitySourceState
     public let processMetricAvailability: ProcessMetricAvailability
     public let processMetricsSampledAt: Date?
 
@@ -250,6 +258,7 @@ public struct DashboardSnapshot: Equatable, Sendable {
         diagnostics: [SamplingDiagnostic] = [],
         activities: [WorkloadActivity] = [],
         sourceAvailability: [String: SourceAvailability] = [:],
+        localAIActivityState: LocalAIActivitySourceState = .notConfigured,
         processMetricAvailability: ProcessMetricAvailability = .available,
         processMetricsSampledAt: Date? = nil
     ) {
@@ -272,6 +281,7 @@ public struct DashboardSnapshot: Equatable, Sendable {
         self.localBackendStates = localBackendStates
         self.activities = activities
         self.sourceAvailability = sourceAvailability
+        self.localAIActivityState = localAIActivityState
         self.processMetricAvailability = processMetricAvailability
         self.processMetricsSampledAt = processMetricsSampledAt
     }
@@ -319,6 +329,7 @@ public struct DashboardSnapshot: Equatable, Sendable {
             diagnostics: diagnostics,
             activities: activities,
             sourceAvailability: sourceAvailability,
+            localAIActivityState: localAIActivityState,
             processMetricAvailability: processMetricAvailability,
             processMetricsSampledAt: processMetricsSampledAt
         )

@@ -98,15 +98,18 @@ public struct WorkloadSample: Equatable, Sendable {
     public let activities: [WorkloadActivity]
     public let sources: [String: SourceAvailability]
     public let backendStates: [LocalBackendState]
+    public let localAIActivityState: LocalAIActivitySourceState
 
     public init(
         activities: [WorkloadActivity],
         sources: [String: SourceAvailability],
-        backendStates: [LocalBackendState] = []
+        backendStates: [LocalBackendState] = [],
+        localAIActivityState: LocalAIActivitySourceState = .notConfigured
     ) {
         self.activities = activities
         self.sources = sources
         self.backendStates = backendStates
+        self.localAIActivityState = localAIActivityState
     }
 
     public static let unavailable = WorkloadSample(
@@ -209,16 +212,19 @@ public actor WorkloadSourceSampler {
     private let ollamaSample: @Sendable () -> LocalModelSourceSample
     private let lmStudioSample: @Sendable () -> LocalModelSourceSample
     private let localModelSampleJoinObserver: @Sendable () async -> Void
+    private let localAIActivitySample: @Sendable (Date) async -> LocalAIActivityLedgerSnapshot
 
     public init(
         browser: BrowserActivityScanner = BrowserActivityScanner(),
         ollamaSample: @escaping @Sendable () -> LocalModelSourceSample = { OllamaStatusClient().sample() },
         lmStudioSample: @escaping @Sendable () -> LocalModelSourceSample = { LMStudioStatusClient().sample() },
+        localAIActivitySample: @escaping @Sendable (Date) async -> LocalAIActivityLedgerSnapshot = { _ in .notConfigured },
         localModelInterval: TimeInterval = 15
     ) {
         self.browser = browser
         self.ollamaSample = ollamaSample
         self.lmStudioSample = lmStudioSample
+        self.localAIActivitySample = localAIActivitySample
         self.localModelInterval = max(15, localModelInterval)
         localModelSampleJoinObserver = {}
     }
@@ -228,11 +234,13 @@ public actor WorkloadSourceSampler {
         ollamaSample: @escaping @Sendable () -> LocalModelSourceSample,
         lmStudioSample: @escaping @Sendable () -> LocalModelSourceSample,
         localModelInterval: TimeInterval = 15,
-        localModelSampleJoinObserver: @escaping @Sendable () async -> Void
+        localModelSampleJoinObserver: @escaping @Sendable () async -> Void,
+        localAIActivitySample: @escaping @Sendable (Date) async -> LocalAIActivityLedgerSnapshot = { _ in .notConfigured }
     ) {
         self.browser = browser
         self.ollamaSample = ollamaSample
         self.lmStudioSample = lmStudioSample
+        self.localAIActivitySample = localAIActivitySample
         self.localModelInterval = max(15, localModelInterval)
         self.localModelSampleJoinObserver = localModelSampleJoinObserver
     }
@@ -243,13 +251,18 @@ public actor WorkloadSourceSampler {
         let codex = self.codex
         async let browserSample = browser.scan(now: now)
         async let sessionActivities: [WorkloadActivity] = Self.offMain { claude.scan(now: now) + codex.scan(now: now) }
+        async let localAIActivity = localAIActivitySample(now)
 
         await refreshLocalModels(now: now, forceLocalModels: forceLocalModels)
 
         let browserResult = await browserSample
         let sessions = await sessionActivities
+        let localAIActivityResult = await localAIActivity
         let localModels = cachedLocalModels
-        let activities = sessions + (localModels?.activities ?? []) + browserResult.activities
+        let activities = sessions
+            + (localModels?.activities ?? [])
+            + browserResult.activities
+            + LocalAIActivityPresentation.activities(from: localAIActivityResult, now: now)
         return WorkloadSample(
             activities: activities.sorted { ($0.lastActivity ?? .distantPast) > ($1.lastActivity ?? .distantPast) },
             sources: [
@@ -259,9 +272,13 @@ public actor WorkloadSourceSampler {
                     ?? .failed(message: "Local endpoint has not been sampled."),
                 "lmStudio": localModels?.lmStudio.availability
                     ?? .failed(message: "Local endpoint has not been sampled."),
-                "browser": browserResult.availability
+                "browser": browserResult.availability,
+                "localAIActivity": LocalAIActivityPresentation.sourceAvailability(
+                    from: localAIActivityResult.state
+                )
             ],
-            backendStates: localModels?.backendStates ?? []
+            backendStates: localModels?.backendStates ?? [],
+            localAIActivityState: localAIActivityResult.state
         )
     }
 

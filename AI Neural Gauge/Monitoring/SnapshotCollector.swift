@@ -22,11 +22,24 @@ public actor SnapshotCollector: SnapshotCollecting {
     private var lastSuccessfulProcessSampledAt: Date?
 
     public init() {
+        self.init(
+            localAIActivityController: LocalAIActivitySourceController(
+                reader: nil,
+                enabled: true
+            )
+        )
+    }
+
+    public init(localAIActivityController: LocalAIActivitySourceController) {
         let processes = ProcessListSampler()
         let cores = CoreUsageSampler()
         let gpu = GpuSampler()
         let health = SystemHealthSampler()
-        let workloads = WorkloadSourceSampler()
+        let workloads = WorkloadSourceSampler(
+            localAIActivitySample: { now in
+                await localAIActivityController.sample(now: now)
+            }
+        )
         processSample = { await Self.offMain { processes.sampleResult() } }
         coreSample = { await cores.sampleResult() }
         gpuSample = { await Self.offMain { gpu.sampleResult() } }
@@ -106,6 +119,7 @@ public actor SnapshotCollector: SnapshotCollecting {
             diagnostics: diagnostics,
             activities: workloadValue.activities,
             sourceAvailability: sourceAvailability,
+            localAIActivityState: workloadValue.localAIActivityState,
             processMetricAvailability: processMetricAvailability,
             processMetricsSampledAt: lastSuccessfulProcessSampledAt
         )

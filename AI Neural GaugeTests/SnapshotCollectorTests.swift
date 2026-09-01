@@ -2,6 +2,116 @@ import XCTest
 @testable import AI_Neural_Gauge
 
 final class SnapshotCollectorTests: XCTestCase {
+    func testAppReportedLeaseCreatesActivityWithoutFabricatingResourcesOrBackendState() async throws {
+        let timestamp = Date(timeIntervalSince1970: 2_000_000_000)
+        let activityID = UUID(uuidString: "55555555-5555-4555-8555-555555555555")!
+        let appActivity = WorkloadActivity(
+            kind: .localAIActivity,
+            title: "Apple Foundation Models · LocalOCR Studio",
+            route: .local,
+            lastActivity: timestamp,
+            detailNote: "Summarizing · On device · Active",
+            sourceID: activityID.uuidString,
+            provenance: .appReported
+        )
+        let state = LocalAIActivitySourceState.available(
+            activeCount: 1,
+            recentCount: 0,
+            rejectedCount: 0
+        )
+        let collector = SnapshotCollector(
+            processSample: { .success([]) },
+            coreSample: { .success([]) },
+            gpuSample: { .success(.unavailable("GPU unavailable in test")) },
+            healthSample: { .fixture(timestamp: timestamp) },
+            workloadSample: { _ in
+                WorkloadSample(
+                    activities: [appActivity],
+                    sources: ["localAIActivity": .available],
+                    backendStates: [],
+                    localAIActivityState: state
+                )
+            },
+            now: { timestamp }
+        )
+
+        let snapshot = await collector.collect(forceWorkloads: false)
+
+        XCTAssertEqual(snapshot.activities, [appActivity])
+        XCTAssertEqual(snapshot.localAIActivityState, state)
+        XCTAssertEqual(snapshot.summary.totalCPUPercent, 0)
+        XCTAssertEqual(snapshot.summary.totalMemoryBytes, 0)
+        XCTAssertEqual(snapshot.aiCPUPercent, 0)
+        XCTAssertEqual(snapshot.aiSummedCPUPercent, 0)
+        XCTAssertEqual(snapshot.aiMemoryBytes, 0)
+        XCTAssertFalse(snapshot.hasActiveLocalModel)
+        XCTAssertEqual(snapshot.localBackendStates, [])
+        XCTAssertNil(snapshot.leadingAIApplicationName)
+    }
+
+    func testDefaultInjectedWorkloadStateIsNotConfigured() async {
+        let timestamp = Date(timeIntervalSince1970: 2_000_000_000)
+        let collector = SnapshotCollector(
+            processSample: { .success([]) },
+            coreSample: { .success([]) },
+            gpuSample: { .success(.unavailable("GPU unavailable in test")) },
+            healthSample: { .fixture(timestamp: timestamp) },
+            now: { timestamp }
+        )
+
+        let snapshot = await collector.collect(forceWorkloads: false)
+
+        XCTAssertEqual(snapshot.localAIActivityState, .notConfigured)
+        XCTAssertNotEqual(snapshot.sourceAvailability["localAIActivity"], .available)
+    }
+
+    func testLocalOCRClassificationAndAppleServiceProcessesNeverCreateLocalAIActivity() async {
+        let timestamp = Date(timeIntervalSince1970: 2_000_000_000)
+        let records = [
+            ProcessRecord(
+                pid: 201,
+                ppid: 1,
+                cpuPercent: 12,
+                memoryPercent: 1,
+                rssKilobytes: 100,
+                commandName: "LocalOCR Studio",
+                arguments: "/Applications/LocalOCR Studio.app/Contents/MacOS/LocalOCR Studio"
+            ),
+            ProcessRecord(
+                pid: 202,
+                ppid: 1,
+                cpuPercent: 8,
+                memoryPercent: 1,
+                rssKilobytes: 100,
+                commandName: "aned",
+                arguments: "/usr/libexec/aned"
+            ),
+            ProcessRecord(
+                pid: 203,
+                ppid: 1,
+                cpuPercent: 8,
+                memoryPercent: 1,
+                rssKilobytes: 100,
+                commandName: "modelmanagerd",
+                arguments: "/usr/libexec/modelmanagerd"
+            )
+        ]
+        let collector = SnapshotCollector(
+            processSample: { .success(records) },
+            coreSample: { .success([]) },
+            gpuSample: { .success(.unavailable("GPU unavailable in test")) },
+            healthSample: { .fixture(timestamp: timestamp) },
+            workloadSample: { _ in .unavailable },
+            now: { timestamp }
+        )
+
+        let snapshot = await collector.collect(forceWorkloads: false)
+
+        XCTAssertEqual(snapshot.processes.map(\.rootName), ["LocalOCR Studio"])
+        XCTAssertFalse(snapshot.activities.contains { $0.kind == .localAIActivity })
+        XCTAssertFalse(snapshot.hasActiveLocalModel)
+    }
+
     func testCollectsClassifiedProcessesHealthAndPartialSamplerDiagnostics() async {
         let timestamp = Date(timeIntervalSince1970: 1_000)
         let health = SystemHealthSnapshot.fixture(timestamp: timestamp)
