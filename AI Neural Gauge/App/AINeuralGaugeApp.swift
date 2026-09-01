@@ -1,5 +1,63 @@
 import SwiftUI
 
+@MainActor
+struct LocalAIActivityAppComposition {
+    let settings: AppSettings
+    let localAIActivityController: LocalAIActivitySourceController
+    let localAIActivityWakeObserver: LocalAIActivityWakeObserver
+    private let configurationEnabled: Bool
+
+    init(
+        configuration: LocalAIActivityConfiguration,
+        settings: AppSettings,
+        notificationCenter: any LocalAIActivityNotificationCenter,
+        readerFactory: (LocalAIActivityConfiguration) -> any LocalAIActivityLedgerReading = { configuration in
+            LocalAIActivityLedgerReader(
+                containerLocator: ConfiguredLocalAIActivityContainer(
+                    configuration: configuration,
+                    fileManager: .default
+                )
+            )
+        }
+    ) {
+        let reader = configuration.groupIdentifier.map { _ in readerFactory(configuration) }
+        self.settings = settings
+        localAIActivityController = LocalAIActivitySourceController(
+            reader: reader,
+            enabled: configuration.isEnabled && settings.localAIActivityEnabled
+        )
+        localAIActivityWakeObserver = LocalAIActivityWakeObserver(
+            center: notificationCenter,
+            name: configuration.wakeNotificationName
+        )
+        configurationEnabled = configuration.isEnabled
+    }
+
+    func makeSnapshotCollector() -> SnapshotCollector {
+        SnapshotCollector(localAIActivityController: localAIActivityController)
+    }
+
+    func makeAppModel(
+        monitoringService: MonitoringService,
+        launchAtLoginController: any LaunchAtLoginControlling = LaunchAtLoginController(),
+        notificationController: NotificationController = NotificationController(),
+        backendConnectionController: BackendConnectionController = BackendConnectionController(),
+        metadataProvider: any AppMetadataProviding = SystemAppMetadataProvider()
+    ) -> AppModel {
+        AppModel(
+            monitoringService: monitoringService,
+            settings: settings,
+            localAIActivityController: localAIActivityController,
+            localAIActivityWakeObserver: localAIActivityWakeObserver,
+            localAIActivityConfigurationEnabled: configurationEnabled,
+            launchAtLoginController: launchAtLoginController,
+            notificationController: notificationController,
+            backendConnectionController: backendConnectionController,
+            metadataProvider: metadataProvider
+        )
+    }
+}
+
 @main
 struct AINeuralGaugeApp: App {
     @StateObject private var model: AppModel
@@ -12,23 +70,10 @@ struct AINeuralGaugeApp: App {
         let notificationStatus = NotificationController.uiTestAuthorizationStatus(arguments: arguments)
         let settings = AppSettings()
         let localAIActivityConfiguration = LocalAIActivityConfiguration(bundle: .main)
-        let localAIActivityReader: (any LocalAIActivityLedgerReading)?
-        if localAIActivityConfiguration.groupIdentifier != nil {
-            let container = ConfiguredLocalAIActivityContainer(
-                configuration: localAIActivityConfiguration,
-                fileManager: .default
-            )
-            localAIActivityReader = LocalAIActivityLedgerReader(containerLocator: container)
-        } else {
-            localAIActivityReader = nil
-        }
-        let localAIActivityController = LocalAIActivitySourceController(
-            reader: localAIActivityReader,
-            enabled: localAIActivityConfiguration.isEnabled && settings.localAIActivityEnabled
-        )
-        let localAIActivityWakeObserver = LocalAIActivityWakeObserver(
-            center: DistributedLocalAIActivityNotificationCenter(),
-            name: localAIActivityConfiguration.wakeNotificationName
+        let localAIActivityComposition = LocalAIActivityAppComposition(
+            configuration: localAIActivityConfiguration,
+            settings: settings,
+            notificationCenter: DistributedLocalAIActivityNotificationCenter()
         )
         let monitoringService: MonitoringService
         if arguments.contains("--ui-test-alert-fixture") {
@@ -48,9 +93,7 @@ struct AINeuralGaugeApp: App {
             )
         } else {
             monitoringService = MonitoringService(
-                collector: SnapshotCollector(
-                    localAIActivityController: localAIActivityController
-                )
+                collector: localAIActivityComposition.makeSnapshotCollector()
             )
         }
 
@@ -81,12 +124,8 @@ struct AINeuralGaugeApp: App {
             launchAtLoginController = LaunchAtLoginController()
         }
 
-        let appModel = AppModel(
+        let appModel = localAIActivityComposition.makeAppModel(
             monitoringService: monitoringService,
-            settings: settings,
-            localAIActivityController: localAIActivityController,
-            localAIActivityWakeObserver: localAIActivityWakeObserver,
-            localAIActivityConfigurationEnabled: localAIActivityConfiguration.isEnabled,
             launchAtLoginController: launchAtLoginController,
             notificationController: notificationController,
             backendConnectionController: backendConnectionController

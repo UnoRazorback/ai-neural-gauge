@@ -10,6 +10,7 @@ public extension SnapshotCollecting {
 }
 
 public actor SnapshotCollector: SnapshotCollecting {
+    nonisolated let localAIActivityController: LocalAIActivitySourceController?
     private let processSample: @Sendable () async -> SampleResult<[ProcessRecord]>
     private let coreSample: @Sendable () async -> SampleResult<[CoreUsage]>
     private let gpuSample: @Sendable () async -> SampleResult<GpuTelemetry>
@@ -35,21 +36,50 @@ public actor SnapshotCollector: SnapshotCollecting {
         let cores = CoreUsageSampler()
         let gpu = GpuSampler()
         let health = SystemHealthSampler()
+        self.init(
+            localAIActivityController: localAIActivityController,
+            processSample: { await Self.offMain { processes.sampleResult() } },
+            coreSample: { await cores.sampleResult() },
+            gpuSample: { await Self.offMain { gpu.sampleResult() } },
+            healthSample: { await health.sample() },
+            browser: BrowserActivityScanner(),
+            ollamaSample: { OllamaStatusClient().sample() },
+            lmStudioSample: { LMStudioStatusClient().sample() }
+        )
+    }
+
+    init(
+        localAIActivityController: LocalAIActivitySourceController,
+        processSample: @escaping @Sendable () async -> SampleResult<[ProcessRecord]>,
+        coreSample: @escaping @Sendable () async -> SampleResult<[CoreUsage]>,
+        gpuSample: @escaping @Sendable () async -> SampleResult<GpuTelemetry>,
+        healthSample: @escaping @Sendable () async -> SystemHealthSnapshot,
+        browser: BrowserActivityScanner,
+        ollamaSample: @escaping @Sendable () -> LocalModelSourceSample,
+        lmStudioSample: @escaping @Sendable () -> LocalModelSourceSample,
+        now: @escaping @Sendable () -> Date = Date.init,
+        classifier: AIProcessClassifier = AIProcessClassifier(),
+        logicalCoreCount: Int = ProcessInfo.processInfo.activeProcessorCount
+    ) {
+        self.localAIActivityController = localAIActivityController
         let workloads = WorkloadSourceSampler(
+            browser: browser,
+            ollamaSample: ollamaSample,
+            lmStudioSample: lmStudioSample,
             localAIActivitySample: { now in
                 await localAIActivityController.sample(now: now)
             }
         )
-        processSample = { await Self.offMain { processes.sampleResult() } }
-        coreSample = { await cores.sampleResult() }
-        gpuSample = { await Self.offMain { gpu.sampleResult() } }
-        healthSample = { await health.sample() }
-        workloadSample = { forceWorkloads in
-            await workloads.sample(forceLocalModels: forceWorkloads)
+        self.processSample = processSample
+        self.coreSample = coreSample
+        self.gpuSample = gpuSample
+        self.healthSample = healthSample
+        self.workloadSample = { forceWorkloads in
+            await workloads.sample(now: now(), forceLocalModels: forceWorkloads)
         }
-        now = Date.init
-        classifier = AIProcessClassifier()
-        logicalCoreCount = max(1, ProcessInfo.processInfo.activeProcessorCount)
+        self.now = now
+        self.classifier = classifier
+        self.logicalCoreCount = max(1, logicalCoreCount)
     }
 
     public init(
@@ -62,6 +92,7 @@ public actor SnapshotCollector: SnapshotCollecting {
         classifier: AIProcessClassifier = AIProcessClassifier(),
         logicalCoreCount: Int = ProcessInfo.processInfo.activeProcessorCount
     ) {
+        localAIActivityController = nil
         self.processSample = processSample
         self.coreSample = coreSample
         self.gpuSample = gpuSample

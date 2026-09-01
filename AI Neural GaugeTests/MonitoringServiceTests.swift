@@ -100,6 +100,64 @@ final class MonitoringServiceTests: XCTestCase {
         service.pause()
     }
 
+    func testMissedWakeIsRecoveredByLaterNormalScheduledSamplingThroughSharedController() async {
+        let timestamp = Date(timeIntervalSince1970: 2_000_000_000)
+        let reader = MutableMonitoringLocalAIActivityReader(
+            snapshot: LocalAIActivityLedgerSnapshot(
+                active: [],
+                recent: [],
+                state: .available(activeCount: 0, recentCount: 0, rejectedCount: 0),
+                validationCounts: [:]
+            )
+        )
+        let controller = LocalAIActivitySourceController(reader: reader, enabled: true)
+        let collector = SnapshotCollector(
+            localAIActivityController: controller,
+            processSample: { .success([]) },
+            coreSample: { .success([]) },
+            gpuSample: { .success(.unavailable("GPU unavailable in test")) },
+            healthSample: { .fixture(powerSource: .ac) },
+            browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
+            ollamaSample: { .idle(backend: .ollama, sampledAt: timestamp) },
+            lmStudioSample: { .idle(backend: .lmStudio, sampledAt: timestamp) },
+            now: { timestamp }
+        )
+        let clock = SteppedMonitoringClock(now: timestamp)
+        let service = MonitoringService(
+            collector: collector,
+            clock: clock,
+            automaticallyStarts: true
+        )
+
+        await fulfillment(of: [reader.firstScanExpectation], timeout: 1)
+        await clock.waitForSleepRequests(count: 1)
+        XCTAssertEqual(
+            service.latestSnapshot.localAIActivityState,
+            .available(activeCount: 0, recentCount: 0, rejectedCount: 0)
+        )
+
+        reader.snapshot = LocalAIActivityLedgerSnapshot(
+            active: [],
+            recent: [],
+            state: .available(activeCount: 1, recentCount: 0, rejectedCount: 0),
+            validationCounts: [:]
+        )
+        await clock.completeNextSleep()
+
+        await fulfillment(of: [reader.secondScanExpectation], timeout: 1)
+        await clock.waitForSleepRequests(count: 2)
+
+        XCTAssertEqual(
+            service.latestSnapshot.localAIActivityState,
+            .available(activeCount: 1, recentCount: 0, rejectedCount: 0)
+        )
+        XCTAssertTrue(collector.localAIActivityController === controller)
+        let requestedIntervals = await clock.requestedIntervals()
+        XCTAssertEqual(requestedIntervals, [.seconds(5), .seconds(5)])
+        await clock.cancelNextSleep()
+        service.pause()
+    }
+
     func testManualRefreshDuringNonForcedCollectionRunsOneForcedFollowUpForAllManualCallers() async {
         let collector = BlockingCollector()
         let service = MonitoringService(
@@ -399,6 +457,80 @@ private actor TestMonitoringClock: MonitoringClock {
 
     func requestedIntervals() -> [Duration] { intervals }
     func cancelledSleepCount() -> Int { cancellationCount }
+}
+
+private final class MutableMonitoringLocalAIActivityReader: LocalAIActivityLedgerReading, @unchecked Sendable {
+    private let lock = NSLock()
+    private var storedSnapshot: LocalAIActivityLedgerSnapshot
+    private var scanCount = 0
+    let firstScanExpectation = XCTestExpectation(description: "first normal ledger scan")
+    let secondScanExpectation = XCTestExpectation(description: "second normal ledger scan")
+
+    init(snapshot: LocalAIActivityLedgerSnapshot) {
+        storedSnapshot = snapshot
+    }
+
+    var snapshot: LocalAIActivityLedgerSnapshot {
+        get { lock.withLock { storedSnapshot } }
+        set { lock.withLock { storedSnapshot = newValue } }
+    }
+
+    func scan(now: Date) -> LocalAIActivityLedgerSnapshot {
+        let (result, count) = lock.withLock { () -> (LocalAIActivityLedgerSnapshot, Int) in
+            scanCount += 1
+            return (storedSnapshot, scanCount)
+        }
+        if count == 1 {
+            firstScanExpectation.fulfill()
+        } else if count == 2 {
+            secondScanExpectation.fulfill()
+        }
+        return result
+    }
+
+    func clearRecent(now: Date) -> LocalAIActivityClearResult {
+        .init(removedCount: 0, failedCount: 0)
+    }
+}
+
+private actor SteppedMonitoringClock: MonitoringClock {
+    private let currentDate: Date
+    private var intervals: [Duration] = []
+    private var sleepers: [CheckedContinuation<Void, any Error>] = []
+    private var requestWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+
+    init(now: Date) {
+        currentDate = now
+    }
+
+    func now() -> Date { currentDate }
+
+    func sleep(for duration: Duration) async throws {
+        intervals.append(duration)
+        let ready = requestWaiters.filter { $0.count <= intervals.count }.map(\.continuation)
+        requestWaiters.removeAll { $0.count <= intervals.count }
+        ready.forEach { $0.resume() }
+        try await withCheckedThrowingContinuation { continuation in
+            sleepers.append(continuation)
+        }
+    }
+
+    func waitForSleepRequests(count: Int) async {
+        guard intervals.count < count else { return }
+        await withCheckedContinuation { continuation in
+            requestWaiters.append((count, continuation))
+        }
+    }
+
+    func completeNextSleep() {
+        sleepers.removeFirst().resume()
+    }
+
+    func cancelNextSleep() {
+        sleepers.removeFirst().resume(throwing: CancellationError())
+    }
+
+    func requestedIntervals() -> [Duration] { intervals }
 }
 
 private extension DashboardSnapshot {

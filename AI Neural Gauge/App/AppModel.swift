@@ -27,7 +27,7 @@ final class AppModel: ObservableObject {
     let notificationController: NotificationController
     let backendConnectionController: BackendConnectionController
     let metadata: AppMetadata
-    private let localAIActivityWakeObserver: (any LocalAIActivityWakeObserving)?
+    let localAIActivityWakeObserver: (any LocalAIActivityWakeObserving)?
     private let localAIActivityConfigurationEnabled: Bool
     private var subscriptions = Set<AnyCancellable>()
     private var alertState = AlertState()

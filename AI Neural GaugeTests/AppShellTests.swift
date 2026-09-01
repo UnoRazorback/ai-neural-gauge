@@ -252,6 +252,74 @@ final class AppShellTests: XCTestCase {
         XCTAssertEqual(observer.startCount, 0)
     }
 
+    func testRootCompositionSharesControllerAcrossCollectorModelWakeAndSettings() async {
+        let settings = AppSettings(store: AppModelTestDefaults(["localAIActivityEnabled": true]))
+        let center = CompositionNotificationCenter()
+        let reader = AppModelLocalAIActivityReader()
+        let composition = LocalAIActivityAppComposition(
+            configuration: LocalAIActivityConfiguration(
+                groupIdentifier: "group.test-only.local-ai-activity",
+                wakeNotificationName: Notification.Name("test.local-ai-activity.rescan"),
+                isEnabled: true
+            ),
+            settings: settings,
+            notificationCenter: center,
+            readerFactory: { _ in reader }
+        )
+        let collector = composition.makeSnapshotCollector()
+        let model = composition.makeAppModel(
+            monitoringService: MonitoringService(automaticallyStarts: false)
+        )
+
+        await fulfillment(of: [center.registrationExpectation], timeout: 1)
+
+        XCTAssertTrue(collector.localAIActivityController === composition.localAIActivityController)
+        XCTAssertTrue(model.localAIActivityController === composition.localAIActivityController)
+        XCTAssertTrue(model.localAIActivityWakeObserver === composition.localAIActivityWakeObserver)
+        XCTAssertTrue(model.settings === settings)
+
+        settings.localAIActivityEnabled = false
+        await fulfillment(of: [center.removalExpectation], timeout: 1)
+
+        let disabled = await composition.localAIActivityController.sample(now: .now)
+        XCTAssertEqual(disabled, .disabled)
+        XCTAssertEqual(center.registeredNames, [Notification.Name("test.local-ai-activity.rescan")])
+        XCTAssertEqual(center.activeRegistrationCount, 0)
+    }
+
+    func testRootCompositionWithoutIdentifierOrWakeNameCreatesNoReaderOrObserverToken() async {
+        let settings = AppSettings(store: AppModelTestDefaults(["localAIActivityEnabled": true]))
+        let center = CompositionNotificationCenter()
+        let readerFactoryCalls = LockedWakeCounterForComposition()
+        let composition = LocalAIActivityAppComposition(
+            configuration: LocalAIActivityConfiguration(
+                groupIdentifier: nil,
+                wakeNotificationName: nil,
+                isEnabled: true
+            ),
+            settings: settings,
+            notificationCenter: center,
+            readerFactory: { _ in
+                readerFactoryCalls.increment()
+                return AppModelLocalAIActivityReader()
+            }
+        )
+        let collector = composition.makeSnapshotCollector()
+        let model = composition.makeAppModel(
+            monitoringService: MonitoringService(automaticallyStarts: false)
+        )
+
+        await Task.yield()
+
+        let snapshot = await composition.localAIActivityController.sample(now: .now)
+        XCTAssertEqual(snapshot, .notConfigured)
+        XCTAssertEqual(readerFactoryCalls.value, 0)
+        XCTAssertTrue(collector.localAIActivityController === composition.localAIActivityController)
+        XCTAssertTrue(model.localAIActivityController === composition.localAIActivityController)
+        XCTAssertTrue(center.registeredNames.isEmpty)
+        XCTAssertEqual(center.activeRegistrationCount, 0)
+    }
+
     func testEffectiveNotificationDeliveryRequiresAppIntentAndSystemAuthorization() async {
         let settings = AppSettings(store: AppModelTestDefaults(["notificationsEnabled": true]))
         let model = AppModel(
@@ -825,6 +893,45 @@ private final class AppModelWakeObserver: LocalAIActivityWakeObserving, @uncheck
             lock.withLock { stopWaiters.append((count, continuation)) }
         }
     }
+}
+
+private final class CompositionNotificationCenter: LocalAIActivityNotificationCenter, @unchecked Sendable {
+    private final class Token: NSObject {}
+
+    let registrationExpectation = XCTestExpectation(description: "wake observer registered")
+    let removalExpectation = XCTestExpectation(description: "wake observer removed")
+    private let lock = NSLock()
+    private var registrations: [(token: Token, name: Notification.Name)] = []
+    private var storedNames: [Notification.Name] = []
+
+    var registeredNames: [Notification.Name] { lock.withLock { storedNames } }
+    var activeRegistrationCount: Int { lock.withLock { registrations.count } }
+
+    func addObserver(
+        forName name: Notification.Name,
+        using handler: @escaping @Sendable (Notification) -> Void
+    ) -> NSObjectProtocol {
+        let token = Token()
+        lock.withLock {
+            registrations.append((token, name))
+            storedNames.append(name)
+        }
+        registrationExpectation.fulfill()
+        return token
+    }
+
+    func removeObserver(_ token: NSObjectProtocol) {
+        lock.withLock { registrations.removeAll { $0.token === token } }
+        removalExpectation.fulfill()
+    }
+}
+
+private final class LockedWakeCounterForComposition: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    var value: Int { lock.withLock { count } }
+    func increment() { lock.withLock { count += 1 } }
 }
 
 @MainActor
