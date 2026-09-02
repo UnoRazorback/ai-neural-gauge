@@ -189,6 +189,54 @@ final class LocalAIActivityLedgerReaderTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.activeURL(for: LedgerIDs.first).path))
     }
 
+    func testCandidateOverflowFailsNormalScanClosedBeforeOpeningAnyRecords() throws {
+        let removals = LockedLedgerCounter()
+        let fixture = try TemporaryLedger(removeRecord: {
+            removals.increment()
+            return false
+        })
+        for id in [LedgerIDs.first, LedgerIDs.second, LedgerIDs.third] {
+            try fixture.writeActive(
+                id: id,
+                expiresAt: "2026-08-31T14:09:59Z"
+            )
+        }
+
+        let snapshot = fixture.makeReader(maximumCandidateEntriesPerDirectory: 2).scan(now: now)
+
+        XCTAssertEqual(snapshot, .unavailable)
+        XCTAssertEqual(removals.value, 0, "overflow must stop before opening or cleaning candidate records")
+        for id in [LedgerIDs.first, LedgerIDs.second, LedgerIDs.third] {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.activeURL(for: id).path))
+        }
+    }
+
+    func testCandidateOverflowFailsWakeRescanClosedThroughSharedController() async throws {
+        let removals = LockedLedgerCounter()
+        let fixture = try TemporaryLedger(removeRecord: {
+            removals.increment()
+            return false
+        })
+        for id in [LedgerIDs.first, LedgerIDs.second, LedgerIDs.third] {
+            try fixture.writeActive(
+                id: id,
+                expiresAt: "2026-08-31T14:09:59Z"
+            )
+        }
+        let controller = LocalAIActivitySourceController(
+            reader: fixture.makeReader(maximumCandidateEntriesPerDirectory: 2),
+            enabled: true
+        )
+
+        let snapshot = await controller.sample(now: now)
+
+        XCTAssertEqual(snapshot, .unavailable)
+        XCTAssertEqual(removals.value, 0, "wake-triggered rescans must not open records after overflow")
+        for id in [LedgerIDs.first, LedgerIDs.second, LedgerIDs.third] {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.activeURL(for: id).path))
+        }
+    }
+
     func testRejectsSymlinkedDirectoryAndTraversalContainer() throws {
         let fixture = try TemporaryLedger()
         let external = try TemporaryLedger()
@@ -490,7 +538,8 @@ private final class TemporaryLedger {
 
     func makeReader(
         expectedFileOwnerID: uid_t = geteuid(),
-        expectedDirectoryOwnerID: uid_t = geteuid()
+        expectedDirectoryOwnerID: uid_t = geteuid(),
+        maximumCandidateEntriesPerDirectory: Int = 256
     ) -> LocalAIActivityLedgerReader {
         LocalAIActivityLedgerReader(
             containerLocator: InjectedLedgerContainer(url: root),
@@ -498,6 +547,7 @@ private final class TemporaryLedger {
             fileManager: .default,
             expectedFileOwnerID: expectedFileOwnerID,
             expectedDirectoryOwnerID: expectedDirectoryOwnerID,
+            maximumCandidateEntriesPerDirectory: maximumCandidateEntriesPerDirectory,
             removeRecord: removeRecord
         )
     }
@@ -562,6 +612,17 @@ private final class TemporaryLedger {
         try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: url.path)
     }
 
+}
+
+private final class LockedLedgerCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    var value: Int { lock.withLock { count } }
+
+    func increment() {
+        lock.withLock { count += 1 }
+    }
 }
 
 private func canonicalActiveData(

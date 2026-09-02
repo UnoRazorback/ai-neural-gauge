@@ -79,11 +79,16 @@ struct LocalAIActivityLedgerRecordCandidate: Sendable {
 }
 
 struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sendable {
+    // A ledger state normally has only a small number of live leases. 256 keeps ample
+    // headroom for concurrent participating apps while bounding untrusted directory work.
+    static let defaultMaximumCandidateEntriesPerDirectory = 256
+
     let containerLocator: any LocalAIActivityContainerLocating
     let decoder: LocalAIActivityDecoder
     let fileManager: FileManager
     let expectedFileOwnerID: uid_t
     let expectedDirectoryOwnerID: uid_t
+    let maximumCandidateEntriesPerDirectory: Int
     let removeRecord: (@Sendable () -> Bool)?
 
     init(
@@ -92,6 +97,7 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
         fileManager: FileManager = .default,
         expectedFileOwnerID: uid_t = geteuid(),
         expectedDirectoryOwnerID: uid_t = geteuid(),
+        maximumCandidateEntriesPerDirectory: Int = Self.defaultMaximumCandidateEntriesPerDirectory,
         removeRecord: (@Sendable () -> Bool)? = nil
     ) {
         self.containerLocator = containerLocator
@@ -99,6 +105,7 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
         self.fileManager = fileManager
         self.expectedFileOwnerID = expectedFileOwnerID
         self.expectedDirectoryOwnerID = expectedDirectoryOwnerID
+        self.maximumCandidateEntriesPerDirectory = max(1, maximumCandidateEntriesPerDirectory)
         self.removeRecord = removeRecord
     }
 
@@ -109,11 +116,11 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
         guard let directories = openLedgerDirectories(containerURL: containerURL) else {
             return .unavailable
         }
-        guard let activeEntries = directoryContents(
+        guard case let .entries(activeEntries) = directoryContents(
             descriptor: directories.activeDescriptor,
             at: directories.activeURL
         ),
-              let recentEntries = directoryContents(
+              case let .entries(recentEntries) = directoryContents(
                 descriptor: directories.recentDescriptor,
                 at: directories.recentURL
               )
@@ -165,7 +172,7 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
     func clearRecent(now: Date) -> LocalAIActivityClearResult {
         guard let containerURL = containerLocator.containerURL(),
               let recentDirectory = openRecentDirectory(containerURL: containerURL),
-              let entries = directoryContents(
+              case let .entries(entries) = directoryContents(
                 descriptor: recentDirectory.descriptor,
                 at: recentDirectory.url
               )
@@ -310,12 +317,12 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
     private func directoryContents(
         descriptor: Int32,
         at directory: URL
-    ) -> [LedgerDirectoryEntry]? {
+    ) -> DirectoryContentsResult {
         let duplicatedDescriptor = dup(descriptor)
-        guard duplicatedDescriptor >= 0 else { return nil }
+        guard duplicatedDescriptor >= 0 else { return .unavailable }
         guard let stream = fdopendir(duplicatedDescriptor) else {
             close(duplicatedDescriptor)
-            return nil
+            return .unavailable
         }
         defer { closedir(stream) }
 
@@ -327,10 +334,13 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
                 String(decoding: rawBuffer.prefix { $0 != 0 }, as: UTF8.self)
             }
             if name == "." || name == ".." { continue }
+            if entries.count == maximumCandidateEntriesPerDirectory {
+                return .overflow
+            }
             entries.append(.init(name: name, url: directory.appendingPathComponent(name)))
         }
-        guard errno == 0 else { return nil }
-        return entries.sorted { $0.name < $1.name }
+        guard errno == 0 else { return .unavailable }
+        return .entries(entries.sorted { $0.name < $1.name })
     }
 
     private func records(
@@ -547,6 +557,12 @@ private final class OpenedDirectory {
 private struct LedgerDirectoryEntry {
     let name: String
     let url: URL
+}
+
+private enum DirectoryContentsResult {
+    case entries([LedgerDirectoryEntry])
+    case overflow
+    case unavailable
 }
 
 private struct OpenedRecord {
