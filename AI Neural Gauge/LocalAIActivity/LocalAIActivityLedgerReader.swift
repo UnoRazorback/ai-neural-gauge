@@ -78,6 +78,26 @@ struct LocalAIActivityLedgerRecordCandidate: Sendable {
     let record: LocalAIActivityRecord
 }
 
+enum LocalAIActivityLedgerDirectory: Hashable, Sendable {
+    case active
+    case recent
+}
+
+// Default hooks are intentionally no-ops. They make bounded untrusted-directory work
+// observable in tests without recording file names, record contents, or user activity.
+struct LocalAIActivityLedgerReadInstrumentation: @unchecked Sendable {
+    let didEnumerateCandidate: @Sendable (LocalAIActivityLedgerDirectory) -> Void
+    let willOpenRecord: @Sendable (LocalAIActivityLedgerDirectory) -> Void
+
+    init(
+        didEnumerateCandidate: @escaping @Sendable (LocalAIActivityLedgerDirectory) -> Void = { _ in },
+        willOpenRecord: @escaping @Sendable (LocalAIActivityLedgerDirectory) -> Void = { _ in }
+    ) {
+        self.didEnumerateCandidate = didEnumerateCandidate
+        self.willOpenRecord = willOpenRecord
+    }
+}
+
 struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sendable {
     // A ledger state normally has only a small number of live leases. 256 keeps ample
     // headroom for concurrent participating apps while bounding untrusted directory work.
@@ -89,6 +109,7 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
     let expectedFileOwnerID: uid_t
     let expectedDirectoryOwnerID: uid_t
     let maximumCandidateEntriesPerDirectory: Int
+    let instrumentation: LocalAIActivityLedgerReadInstrumentation
     let removeRecord: (@Sendable () -> Bool)?
 
     init(
@@ -98,6 +119,7 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
         expectedFileOwnerID: uid_t = geteuid(),
         expectedDirectoryOwnerID: uid_t = geteuid(),
         maximumCandidateEntriesPerDirectory: Int = Self.defaultMaximumCandidateEntriesPerDirectory,
+        instrumentation: LocalAIActivityLedgerReadInstrumentation = .init(),
         removeRecord: (@Sendable () -> Bool)? = nil
     ) {
         self.containerLocator = containerLocator
@@ -106,6 +128,7 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
         self.expectedFileOwnerID = expectedFileOwnerID
         self.expectedDirectoryOwnerID = expectedDirectoryOwnerID
         self.maximumCandidateEntriesPerDirectory = max(1, maximumCandidateEntriesPerDirectory)
+        self.instrumentation = instrumentation
         self.removeRecord = removeRecord
     }
 
@@ -118,11 +141,13 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
         }
         guard case let .entries(activeEntries) = directoryContents(
             descriptor: directories.activeDescriptor,
-            at: directories.activeURL
+            at: directories.activeURL,
+            directory: .active
         ),
               case let .entries(recentEntries) = directoryContents(
                 descriptor: directories.recentDescriptor,
-                at: directories.recentURL
+                at: directories.recentURL,
+                directory: .recent
               )
         else {
             return .unavailable
@@ -132,6 +157,7 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
         let recent = records(
             entries: recentEntries,
             directoryDescriptor: directories.recentDescriptor,
+            directory: .recent,
             expectedState: .ended,
             now: now,
             validationCounts: &validationCounts
@@ -140,6 +166,7 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
         let active = records(
             entries: activeEntries,
             directoryDescriptor: directories.activeDescriptor,
+            directory: .active,
             expectedState: .active,
             now: now,
             validationCounts: &validationCounts
@@ -170,14 +197,18 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
     }
 
     func clearRecent(now: Date) -> LocalAIActivityClearResult {
-        guard let containerURL = containerLocator.containerURL(),
-              let recentDirectory = openRecentDirectory(containerURL: containerURL),
-              case let .entries(entries) = directoryContents(
-                descriptor: recentDirectory.descriptor,
-                at: recentDirectory.url
-              )
-        else {
+        guard let containerURL = containerLocator.containerURL() else {
             return .init(removedCount: 0, failedCount: 0)
+        }
+        guard let recentDirectory = openRecentDirectory(containerURL: containerURL) else {
+            return .init(removedCount: 0, failedCount: 1)
+        }
+        guard case let .entries(entries) = directoryContents(
+            descriptor: recentDirectory.descriptor,
+            at: recentDirectory.url,
+            directory: .recent
+        ) else {
+            return .init(removedCount: 0, failedCount: 1)
         }
 
         var removedCount = 0
@@ -186,7 +217,8 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
             guard let filenameID = activityID(from: entry.url),
                   case let .success(openedRecord) = securelyRead(
                     entry,
-                    directoryDescriptor: recentDirectory.descriptor
+                    directoryDescriptor: recentDirectory.descriptor,
+                    directory: .recent
                   ),
                   case let .success(record) = decoder.decode(openedRecord.data, now: now),
                   record.activityID == filenameID,
@@ -316,7 +348,8 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
 
     private func directoryContents(
         descriptor: Int32,
-        at directory: URL
+        at directoryURL: URL,
+        directory: LocalAIActivityLedgerDirectory
     ) -> DirectoryContentsResult {
         let duplicatedDescriptor = dup(descriptor)
         guard duplicatedDescriptor >= 0 else { return .unavailable }
@@ -334,10 +367,11 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
                 String(decoding: rawBuffer.prefix { $0 != 0 }, as: UTF8.self)
             }
             if name == "." || name == ".." { continue }
+            instrumentation.didEnumerateCandidate(directory)
             if entries.count == maximumCandidateEntriesPerDirectory {
                 return .overflow
             }
-            entries.append(.init(name: name, url: directory.appendingPathComponent(name)))
+            entries.append(.init(name: name, url: directoryURL.appendingPathComponent(name)))
         }
         guard errno == 0 else { return .unavailable }
         return .entries(entries.sorted { $0.name < $1.name })
@@ -346,6 +380,7 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
     private func records(
         entries: [LedgerDirectoryEntry],
         directoryDescriptor: Int32,
+        directory: LocalAIActivityLedgerDirectory,
         expectedState: LocalAIState,
         now: Date,
         validationCounts: inout [LocalAIActivityValidationError.Category: Int]
@@ -358,7 +393,11 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
             }
 
             let openedRecord: OpenedRecord
-            switch securelyRead(entry, directoryDescriptor: directoryDescriptor) {
+            switch securelyRead(
+                entry,
+                directoryDescriptor: directoryDescriptor,
+                directory: directory
+            ) {
             case let .success(value):
                 openedRecord = value
             case let .failure(error):
@@ -410,7 +449,8 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
 
     private func securelyRead(
         _ entry: LedgerDirectoryEntry,
-        directoryDescriptor: Int32
+        directoryDescriptor: Int32,
+        directory: LocalAIActivityLedgerDirectory
     ) -> Result<OpenedRecord, RecordReadError> {
         let resourceValues: URLResourceValues
         do {
@@ -432,6 +472,7 @@ struct LocalAIActivityLedgerReader: LocalAIActivityLedgerReading, @unchecked Sen
             return .failure(.init(category: .oversized))
         }
 
+        instrumentation.willOpenRecord(directory)
         let descriptor = entry.name.withCString {
             openat(directoryDescriptor, $0, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
         }

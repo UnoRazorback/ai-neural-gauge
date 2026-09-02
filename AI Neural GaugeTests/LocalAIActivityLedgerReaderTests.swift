@@ -189,8 +189,9 @@ final class LocalAIActivityLedgerReaderTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.activeURL(for: LedgerIDs.first).path))
     }
 
-    func testCandidateOverflowFailsNormalScanClosedBeforeOpeningAnyRecords() throws {
+    func testActiveCandidateOverflowBoundsEnumerationAndFailsClosedBeforeOpeningEitherDirectory() throws {
         let removals = LockedLedgerCounter()
+        let instrumentation = LedgerReadInstrumentationRecorder()
         let fixture = try TemporaryLedger(removeRecord: {
             removals.increment()
             return false
@@ -202,39 +203,129 @@ final class LocalAIActivityLedgerReaderTests: XCTestCase {
             )
         }
 
-        let snapshot = fixture.makeReader(maximumCandidateEntriesPerDirectory: 2).scan(now: now)
+        let snapshot = fixture.makeReader(
+            maximumCandidateEntriesPerDirectory: 2,
+            instrumentation: instrumentation.hooks
+        ).scan(now: now)
 
         XCTAssertEqual(snapshot, .unavailable)
+        XCTAssertEqual(instrumentation.enumeratedCount(in: .active), 3)
+        XCTAssertEqual(instrumentation.enumeratedCount(in: .recent), 0)
+        XCTAssertEqual(instrumentation.openedCount(in: .active), 0)
+        XCTAssertEqual(instrumentation.openedCount(in: .recent), 0)
         XCTAssertEqual(removals.value, 0, "overflow must stop before opening or cleaning candidate records")
         for id in [LedgerIDs.first, LedgerIDs.second, LedgerIDs.third] {
             XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.activeURL(for: id).path))
         }
     }
 
-    func testCandidateOverflowFailsWakeRescanClosedThroughSharedController() async throws {
-        let removals = LockedLedgerCounter()
-        let fixture = try TemporaryLedger(removeRecord: {
-            removals.increment()
-            return false
-        })
-        for id in [LedgerIDs.first, LedgerIDs.second, LedgerIDs.third] {
-            try fixture.writeActive(
-                id: id,
-                expiresAt: "2026-08-31T14:09:59Z"
-            )
-        }
-        let controller = LocalAIActivitySourceController(
-            reader: fixture.makeReader(maximumCandidateEntriesPerDirectory: 2),
-            enabled: true
+    func testRecentCandidateOverflowBoundsBothDirectoriesAndFailsClosedBeforeOpeningEitherDirectory() throws {
+        let instrumentation = LedgerReadInstrumentationRecorder()
+        let fixture = try TemporaryLedger()
+        try fixture.writeActive(
+            id: LedgerIDs.first,
+            expiresAt: "2026-08-31T14:10:45Z"
         )
+        for id in [LedgerIDs.second, LedgerIDs.third, LedgerIDs.fourth] {
+            try fixture.writeRecent(id: id, outcome: "success")
+        }
 
-        let snapshot = await controller.sample(now: now)
+        let snapshot = fixture.makeReader(
+            maximumCandidateEntriesPerDirectory: 2,
+            instrumentation: instrumentation.hooks
+        ).scan(now: now)
 
         XCTAssertEqual(snapshot, .unavailable)
-        XCTAssertEqual(removals.value, 0, "wake-triggered rescans must not open records after overflow")
-        for id in [LedgerIDs.first, LedgerIDs.second, LedgerIDs.third] {
-            XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.activeURL(for: id).path))
+        XCTAssertEqual(instrumentation.enumeratedCount(in: .active), 1)
+        XCTAssertEqual(instrumentation.enumeratedCount(in: .recent), 3)
+        XCTAssertEqual(instrumentation.openedCount(in: .active), 0)
+        XCTAssertEqual(instrumentation.openedCount(in: .recent), 0)
+    }
+
+    func testNoPayloadWakeNotificationRefreshesControllerAndFailsClosedOnRecentOverflow() async throws {
+        let timestamp = now
+        let instrumentation = LedgerReadInstrumentationRecorder()
+        let fixture = try TemporaryLedger()
+        try fixture.writeRecent(id: LedgerIDs.first, outcome: "success")
+        let reader = fixture.makeReader(
+            maximumCandidateEntriesPerDirectory: 2,
+            instrumentation: instrumentation.hooks
+        )
+        let controller = LocalAIActivitySourceController(reader: reader, enabled: true)
+        let collector = SnapshotCollector(
+            localAIActivityController: controller,
+            processSample: { .success([]) },
+            coreSample: { .success([]) },
+            gpuSample: { .success(.unavailable("GPU unavailable in test")) },
+            healthSample: { ledgerHealthSnapshot(now: timestamp) },
+            browser: BrowserActivityScanner(commandRunner: { _ in "[]" }),
+            ollamaSample: { .idle(backend: .ollama, sampledAt: timestamp) },
+            lmStudioSample: { .idle(backend: .lmStudio, sampledAt: timestamp) },
+            now: { timestamp }
+        )
+        let service = await MainActor.run {
+            MonitoringService(collector: collector, automaticallyStarts: false)
         }
+        await service.pause()
+        let center = LedgerWakeNotificationCenter()
+        let observer = LocalAIActivityWakeObserver(
+            center: center,
+            name: Notification.Name("test.local-ai-activity.rescan"),
+            now: { timestamp }
+        )
+        let refreshSignal = LedgerWakeRefreshSignal()
+        observer.start {
+            Task { @MainActor in
+                await service.localAIActivityWakeHintReceived()
+                refreshSignal.fulfill()
+            }
+        }
+        defer { observer.stop() }
+
+        await service.refreshNow()
+        let initialState = await service.latestSnapshot.localAIActivityState
+        XCTAssertEqual(
+            initialState,
+            .available(activeCount: 0, recentCount: 1, rejectedCount: 0)
+        )
+        instrumentation.reset()
+        try fixture.writeRecent(id: LedgerIDs.second, outcome: "success")
+        try fixture.writeRecent(id: LedgerIDs.third, outcome: "success")
+
+        center.postNoPayload()
+        await fulfillment(of: [refreshSignal.expectation], timeout: 1)
+        let refreshedState = await service.latestSnapshot.localAIActivityState
+
+        XCTAssertEqual(
+            refreshedState,
+            .unavailable
+        )
+        XCTAssertEqual(instrumentation.enumeratedCount(in: .active), 0)
+        XCTAssertEqual(instrumentation.enumeratedCount(in: .recent), 3)
+        XCTAssertEqual(instrumentation.openedCount(in: .active), 0)
+        XCTAssertEqual(instrumentation.openedCount(in: .recent), 0)
+    }
+
+    func testClearRecentOverflowReturnsAggregateFailureAndTruthfulFailureMessage() throws {
+        let fixture = try TemporaryLedger()
+        try fixture.writeRecent(id: LedgerIDs.first, outcome: "success")
+        let reader = fixture.makeReader(maximumCandidateEntriesPerDirectory: 2)
+
+        XCTAssertEqual(
+            reader.scan(now: now).state,
+            .available(activeCount: 0, recentCount: 1, rejectedCount: 0)
+        )
+        try fixture.writeRecent(id: LedgerIDs.second, outcome: "success")
+        try fixture.writeRecent(id: LedgerIDs.third, outcome: "success")
+
+        let result = reader.clearRecent(now: now)
+
+        XCTAssertEqual(result.removedCount, 0)
+        XCTAssertEqual(result.failedCount, 1)
+        XCTAssertEqual(
+            LocalAIActivityClearResultPresentation.message(for: result),
+            "Some recent activity could not be cleared"
+        )
     }
 
     func testRejectsSymlinkedDirectoryAndTraversalContainer() throws {
@@ -539,7 +630,8 @@ private final class TemporaryLedger {
     func makeReader(
         expectedFileOwnerID: uid_t = geteuid(),
         expectedDirectoryOwnerID: uid_t = geteuid(),
-        maximumCandidateEntriesPerDirectory: Int = 256
+        maximumCandidateEntriesPerDirectory: Int = 256,
+        instrumentation: LocalAIActivityLedgerReadInstrumentation = .init()
     ) -> LocalAIActivityLedgerReader {
         LocalAIActivityLedgerReader(
             containerLocator: InjectedLedgerContainer(url: root),
@@ -548,6 +640,7 @@ private final class TemporaryLedger {
             expectedFileOwnerID: expectedFileOwnerID,
             expectedDirectoryOwnerID: expectedDirectoryOwnerID,
             maximumCandidateEntriesPerDirectory: maximumCandidateEntriesPerDirectory,
+            instrumentation: instrumentation,
             removeRecord: removeRecord
         )
     }
@@ -623,6 +716,86 @@ private final class LockedLedgerCounter: @unchecked Sendable {
     func increment() {
         lock.withLock { count += 1 }
     }
+}
+
+private final class LedgerReadInstrumentationRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var enumerated: [LocalAIActivityLedgerDirectory: Int] = [:]
+    private var opened: [LocalAIActivityLedgerDirectory: Int] = [:]
+
+    var hooks: LocalAIActivityLedgerReadInstrumentation {
+        .init(
+            didEnumerateCandidate: { [weak self] directory in
+                self?.lock.withLock { self?.enumerated[directory, default: 0] += 1 }
+            },
+            willOpenRecord: { [weak self] directory in
+                self?.lock.withLock { self?.opened[directory, default: 0] += 1 }
+            }
+        )
+    }
+
+    func enumeratedCount(in directory: LocalAIActivityLedgerDirectory) -> Int {
+        lock.withLock { enumerated[directory, default: 0] }
+    }
+
+    func openedCount(in directory: LocalAIActivityLedgerDirectory) -> Int {
+        lock.withLock { opened[directory, default: 0] }
+    }
+
+    func reset() {
+        lock.withLock {
+            enumerated = [:]
+            opened = [:]
+        }
+    }
+}
+
+private final class LedgerWakeNotificationCenter: LocalAIActivityNotificationCenter, @unchecked Sendable {
+    private final class Token: NSObject {}
+    private let lock = NSLock()
+    private var handlers: [ObjectIdentifier: @Sendable (Notification) -> Void] = [:]
+
+    func addObserver(
+        forName name: Notification.Name,
+        using handler: @escaping @Sendable (Notification) -> Void
+    ) -> NSObjectProtocol {
+        let token = Token()
+        lock.withLock { handlers[ObjectIdentifier(token)] = handler }
+        return token
+    }
+
+    func removeObserver(_ token: NSObjectProtocol) {
+        _ = lock.withLock { handlers.removeValue(forKey: ObjectIdentifier(token)) }
+    }
+
+    func postNoPayload() {
+        let callbacks = lock.withLock { Array(handlers.values) }
+        let notification = Notification(name: Notification.Name("test.local-ai-activity.rescan"))
+        callbacks.forEach { $0(notification) }
+    }
+}
+
+private final class LedgerWakeRefreshSignal: @unchecked Sendable {
+    let expectation = XCTestExpectation(description: "wake notification completes MonitoringService refresh")
+
+    func fulfill() {
+        expectation.fulfill()
+    }
+}
+
+private func ledgerHealthSnapshot(now: Date) -> SystemHealthSnapshot {
+    .init(
+        timestamp: now,
+        systemCPUPercent: 0,
+        perCoreCPUPercent: [],
+        availableMemoryBytes: 1,
+        memoryPressure: .normal,
+        swapUsedBytes: 0,
+        thermalState: .nominal,
+        powerSource: .ac,
+        isLowPowerModeEnabled: false,
+        batteryChargePercent: nil
+    )
 }
 
 private func canonicalActiveData(

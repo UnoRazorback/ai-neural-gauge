@@ -1,5 +1,13 @@
 import SwiftUI
 
+enum LocalAIActivityClearResultPresentation {
+    static func message(for result: LocalAIActivityClearResult) -> String {
+        result.failedCount == 0
+            ? "Cleared \(result.removedCount) recent activity records"
+            : "Some recent activity could not be cleared"
+    }
+}
+
 struct MonitoringSettingsView: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var settings: AppSettings
@@ -68,9 +76,7 @@ struct MonitoringSettingsView: View {
                     isClearingRecentActivity = true
                     Task {
                         let result = await model.clearRecentLocalAIActivity()
-                        localAIActivityActionResult = result.failedCount == 0
-                            ? "Cleared \(result.removedCount) recent activity records"
-                            : "Some recent activity could not be cleared"
+                        localAIActivityActionResult = LocalAIActivityClearResultPresentation.message(for: result)
                         isClearingRecentActivity = false
                     }
                 }
