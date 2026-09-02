@@ -305,9 +305,7 @@ struct DashboardView: View {
     }
 
     private var activeWorkload: WorkloadActivity? {
-        snapshot.activities.first { activity in
-            activity.kind != .ollama && activity.kind != .lmStudio
-        }
+        DashboardActiveWorkloadSelection.select(from: snapshot.activities)
     }
 
     private var activeWorkloadProvenance: MetricProvenance {
@@ -415,5 +413,20 @@ struct DashboardView: View {
 
     private var hasNoSupportedLocalBackend: Bool {
         OperationalStatusPresentation.hasNoSupportedLocalBackend(snapshot.localBackendStates)
+    }
+}
+
+enum DashboardActiveWorkloadSelection {
+    static func select(from activities: [WorkloadActivity]) -> WorkloadActivity? {
+        activities.first { activity in
+            switch activity.kind {
+            case .ollama, .lmStudio:
+                false
+            case .localAIActivity:
+                LocalAIActivityUI.isActive(activity)
+            default:
+                true
+            }
+        }
     }
 }

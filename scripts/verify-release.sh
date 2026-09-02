@@ -14,6 +14,8 @@ readonly EXPECTED_MINIMUM_SYSTEM_VERSION="13.0"
 
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/release-toolchain.sh"
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/release-safety.sh"
 configure_release_developer_dir
 
 fail() {
@@ -49,6 +51,8 @@ verify_toolchain
 [[ -f "${INFO_PLIST}" ]] || fail "Info.plist not found"
 [[ -x "${EXECUTABLE}" ]] || fail "app executable not found or not executable"
 [[ -d "${RESOURCES}" ]] || fail "resource directory not found"
+verify_no_local_ai_fixture_markers "${EXECUTABLE}" ||
+    fail "release executable contains local AI UI-test fixture data"
 
 [[ "$(plist_value CFBundleIdentifier)" == "${EXPECTED_BUNDLE_ID}" ]] ||
     fail "unexpected bundle identifier"

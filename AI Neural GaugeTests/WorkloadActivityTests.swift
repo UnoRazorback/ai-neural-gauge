@@ -4,6 +4,35 @@ import XCTest
 @testable import AI_Neural_Gauge
 
 final class WorkloadActivityTests: XCTestCase {
+    func testRecentOnlyLocalAIActivityDoesNotPopulateActiveWorkload() {
+        let recent = WorkloadActivity(
+            kind: .localAIActivity,
+            title: "Apple Foundation Models · Participating app",
+            route: .local,
+            detailNote: "Summarizing · On device · Completed 12 minutes ago",
+            sourceID: "recent-local-ai",
+            provenance: .appReported
+        )
+
+        XCTAssertNil(DashboardActiveWorkloadSelection.select(from: [recent]))
+    }
+
+    func testActiveLocalAIActivityPopulatesActiveWorkload() {
+        let active = WorkloadActivity(
+            kind: .localAIActivity,
+            title: "Apple Foundation Models · Participating app",
+            route: .local,
+            detailNote: "Summarizing · On device · Active",
+            sourceID: "active-local-ai",
+            provenance: .appReported
+        )
+
+        XCTAssertEqual(
+            DashboardActiveWorkloadSelection.select(from: [active])?.sourceID,
+            "active-local-ai"
+        )
+    }
+
     func testParsesClaudeCodeSessionTailWithoutPersistingProjectPath() {
         let activity = ClaudeCodeSessionParser.activity(
             fromTailLines: [

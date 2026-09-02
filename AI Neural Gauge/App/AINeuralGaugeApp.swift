@@ -82,14 +82,21 @@ struct AINeuralGaugeApp: App {
                 automaticallyStarts: false
             )
         } else if arguments.contains("--ui-test-dashboard-fixture") {
+#if DEBUG
             monitoringService = MonitoringService(
                 collector: UITestSnapshotCollector(
-                    snapshot: Self.dashboardFixture(
-                        localAIActivityFixture: UITestLocalAIActivityFixture(arguments: arguments)
+                    snapshot: Self.localAIActivityDashboardFixture(
+                        fixture: UITestLocalAIActivityFixture(arguments: arguments) ?? .notConfigured
                     )
                 ),
                 automaticallyStarts: true
             )
+#else
+            monitoringService = MonitoringService(
+                collector: UITestSnapshotCollector(snapshot: Self.dashboardFixture()),
+                automaticallyStarts: true
+            )
+#endif
         } else if windowRequest == .about || windowRequest == .setup || notificationStatus != nil {
             monitoringService = MonitoringService(
                 collector: UITestSnapshotCollector(snapshot: Self.setupFixture()),
@@ -154,6 +161,7 @@ struct AINeuralGaugeApp: App {
         }
 
         Window("AI Neural Gauge Dashboard", id: "dashboard") {
+#if DEBUG
             if UITestWindowRequest(arguments: ProcessInfo.processInfo.arguments) == .alertFixture {
                 MenuBarContentView(model: model)
             } else if ProcessInfo.processInfo.arguments.contains("--ui-test-local-ai-activity-fixture") {
@@ -161,6 +169,13 @@ struct AINeuralGaugeApp: App {
             } else {
                 DashboardView(model: model)
             }
+#else
+            if UITestWindowRequest(arguments: ProcessInfo.processInfo.arguments) == .alertFixture {
+                MenuBarContentView(model: model)
+            } else {
+                DashboardView(model: model)
+            }
+#endif
         }
         .defaultSize(width: 920, height: 760)
 
@@ -193,10 +208,10 @@ struct AINeuralGaugeApp: App {
 
     private static func dashboardFixture(
         at timestamp: Date = .now,
-        localAIActivityFixture: UITestLocalAIActivityFixture? = nil
+        activities: [WorkloadActivity] = [],
+        localAIActivityState: LocalAIActivitySourceState = .notConfigured
     ) -> DashboardSnapshot {
-        let fixture = localAIActivityFixture ?? .notConfigured
-        return DashboardSnapshot(
+        DashboardSnapshot(
             timestamp: timestamp,
             isAvailable: true,
             health: SystemHealthSnapshot(
@@ -226,13 +241,26 @@ struct AINeuralGaugeApp: App {
                     failureMessage: nil
                 )
             ],
-            activities: fixture.activities(at: timestamp),
+            activities: activities,
             sourceAvailability: [LocalBackendKind.ollama.rawValue: .available],
-            localAIActivityState: fixture.sourceState,
+            localAIActivityState: localAIActivityState,
             processMetricAvailability: .available,
             processMetricsSampledAt: timestamp
         )
     }
+
+#if DEBUG
+    private static func localAIActivityDashboardFixture(
+        at timestamp: Date = .now,
+        fixture: UITestLocalAIActivityFixture
+    ) -> DashboardSnapshot {
+        dashboardFixture(
+            at: timestamp,
+            activities: fixture.activities(at: timestamp),
+            localAIActivityState: fixture.sourceState
+        )
+    }
+#endif
 
     private static func alertFixture(at timestamp: Date = .now) -> DashboardSnapshot {
         DashboardSnapshot(
@@ -292,6 +320,7 @@ struct AINeuralGaugeApp: App {
     }
 }
 
+#if DEBUG
 private struct UITestLocalAIActivityDiagnosticsView: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var monitoringService: MonitoringService
@@ -372,6 +401,7 @@ private enum UITestLocalAIActivityFixture {
         ]
     }
 }
+#endif
 
 enum UITestWindowRequest: Equatable {
     case dashboard
