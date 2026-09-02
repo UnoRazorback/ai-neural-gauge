@@ -194,6 +194,18 @@ final class AppModel: ObservableObject {
         await notificationController.refreshAuthorizationStatus()
     }
 
+    func setLocalAIActivityEnabled(_ enabled: Bool) async {
+        settings.localAIActivityEnabled = enabled
+        await synchronizeLocalAIActivitySharing(preferenceEnabled: enabled)
+        await monitoringService.refreshNow()
+    }
+
+    func clearRecentLocalAIActivity() async -> LocalAIActivityClearResult {
+        let result = await localAIActivityController.clearRecent(now: Date())
+        await monitoringService.refreshNow()
+        return result
+    }
+
     private func synchronizeLocalAIActivitySharing(preferenceEnabled: Bool) async {
         let enabled = localAIActivityConfigurationEnabled && preferenceEnabled
         await localAIActivityController.setEnabled(enabled)
@@ -244,7 +256,8 @@ final class AppModel: ObservableObject {
             backendStates: DiagnosticsBackendStates(
                 ollama: diagnosticsBackend(.ollama, in: snapshot),
                 lmStudio: diagnosticsBackend(.lmStudio, in: snapshot)
-            )
+            ),
+            localAIActivity: diagnosticsLocalAIActivity(snapshot.localAIActivityState)
         ))
     }
 
@@ -294,6 +307,21 @@ final class AppModel: ObservableObject {
             return .unavailable
         }
         return DiagnosticsBackendAvailability(status: state.status)
+    }
+
+    private func diagnosticsLocalAIActivity(
+        _ state: LocalAIActivitySourceState
+    ) -> DiagnosticsLocalAIActivityState {
+        switch state {
+        case .notConfigured:
+            .notConfigured
+        case .disabled:
+            .disabled
+        case .unavailable:
+            .unavailable
+        case let .available(activeCount, recentCount, rejectedCount):
+            .available(active: activeCount, recent: recentCount, rejected: rejectedCount)
+        }
     }
 
     deinit {

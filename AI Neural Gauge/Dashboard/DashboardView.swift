@@ -35,6 +35,8 @@ struct DashboardView: View {
                     sourceAvailability: snapshot.sourceAvailability,
                     diagnostics: snapshot.diagnostics,
                     backendStates: snapshot.localBackendStates,
+                    activities: snapshot.activities,
+                    localAIActivityState: snapshot.localAIActivityState,
                     now: snapshot.timestamp
                 )
             }

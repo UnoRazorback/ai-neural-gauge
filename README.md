@@ -132,6 +132,12 @@ This produces `dist/AI-Neural-Gauge-0.3.1-beta.1.zip` and its separately downloa
 
 ## Known telemetry limitations
 
+- Participating apps can report content-free on-device model activity through a shared local ledger.
+- Apps that do not participate are invisible to this feature.
+- AI Neural Gauge does not measure per-app Neural Engine utilization.
+- Active records expire with a 45-second lease; recent completion records expire within 24 hours and can be cleared.
+- The ledger contains no prompts, responses, filenames, paths, document content, extracted values, or error messages and is not synchronized through iCloud.
+- On iOS and iPadOS, participating-app records can be read only while AI Neural Gauge is in the foreground or during system-granted background execution; delivery is not immediate, continuous, or complete while the app is suspended.
 - AI process attribution is classification and correlation, not proof that a process caused a system-wide condition.
 - Apple unified memory is shown as unified memory; the app does not pretend it is a discrete VRAM meter.
 - `ioreg` GPU keys vary by hardware and macOS release. Missing or unsupported values are labeled unavailable. Neural Engine utilization is not reported.
@@ -139,6 +145,8 @@ This produces `dist/AI-Neural-Gauge-0.3.1-beta.1.zip` and its separately downloa
 - Browser inspection covers only the active tab in visible windows of supported browsers and requires Automation permission.
 - Recent Codex/Claude activity is inferred from local session metadata and modification time; the app does not inspect prompt text for display.
 - The dashboard trend is a short, in-memory session window and resets when the app exits.
+
+The production App Group identifier, participation configuration, and entitlements remain separate pre-release decisions. This documentation does not claim that a current production build has configured participating apps.
 
 ## Roadmap and license
 

@@ -30,6 +30,42 @@ final class DiagnosticsReportTests: XCTestCase {
         XCTAssertTrue(report.contains("Ollama: loaded"))
         XCTAssertFalse(report.contains("Ollama: active"))
     }
+
+    func testDiagnosticsIncludeOnlySafeLocalAIActivityAggregates() {
+        let context = DiagnosticsContext.fixture(
+            localAIActivity: .available(active: 1, recent: 2, rejected: 1)
+        )
+
+        let report = DiagnosticsReport.render(context: context)
+
+        XCTAssertTrue(report.contains("Local AI Activity: available; active 1; recent 2; rejected 1"))
+        XCTAssertEqual(
+            report.components(separatedBy: "\n").filter { $0.hasPrefix("Local AI Activity:") },
+            ["Local AI Activity: available; active 1; recent 2; rejected 1"]
+        )
+        XCTAssertFalse(report.contains("SystemLanguageModel.default"))
+        XCTAssertFalse(report.contains("11111111-1111"))
+        XCTAssertFalse(report.contains("com.rayconsulting.localocr"))
+        XCTAssertFalse(report.localizedCaseInsensitiveContains("prompt"))
+        XCTAssertFalse(report.localizedCaseInsensitiveContains("response"))
+    }
+
+    func testDiagnosticsRenderEveryUnavailableLocalAIActivityStateWithoutClaimingZeroActivity() {
+        let cases: [(DiagnosticsLocalAIActivityState, String)] = [
+            (.notConfigured, "Local AI Activity: not configured"),
+            (.disabled, "Local AI Activity: disabled"),
+            (.unavailable, "Local AI Activity: unavailable")
+        ]
+
+        for (state, expectedLine) in cases {
+            let report = DiagnosticsReport.render(
+                context: .fixture(localAIActivity: state)
+            )
+
+            XCTAssertTrue(report.contains(expectedLine))
+            XCTAssertFalse(report.contains("Local AI Activity: 0"))
+        }
+    }
 }
 
 private extension DiagnosticsContext {
@@ -40,7 +76,8 @@ private extension DiagnosticsContext {
     static func fixture(
         processSample: DiagnosticsProcessSample = .available(age: .seconds(42)),
         ollama: DiagnosticsBackendAvailability = .loaded,
-        lmStudio: DiagnosticsBackendAvailability = .unavailable
+        lmStudio: DiagnosticsBackendAvailability = .unavailable,
+        localAIActivity: DiagnosticsLocalAIActivityState = .notConfigured
     ) -> DiagnosticsContext {
         DiagnosticsContext(
             metadata: AppMetadata(
@@ -57,7 +94,8 @@ private extension DiagnosticsContext {
             processSample: processSample,
             notificationAuthorization: .blocked,
             notificationPreferenceEnabled: true,
-            backendStates: DiagnosticsBackendStates(ollama: ollama, lmStudio: lmStudio)
+            backendStates: DiagnosticsBackendStates(ollama: ollama, lmStudio: lmStudio),
+            localAIActivity: localAIActivity
         )
     }
 }

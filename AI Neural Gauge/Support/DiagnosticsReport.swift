@@ -107,6 +107,26 @@ struct DiagnosticsBackendStates: Equatable, Sendable {
     }
 }
 
+enum DiagnosticsLocalAIActivityState: Equatable, Sendable {
+    case notConfigured
+    case disabled
+    case unavailable
+    case available(active: Int, recent: Int, rejected: Int)
+
+    fileprivate var renderedValue: String {
+        switch self {
+        case .notConfigured:
+            "not configured"
+        case .disabled:
+            "disabled"
+        case .unavailable:
+            "unavailable"
+        case let .available(active, recent, rejected):
+            "available; active \(active); recent \(recent); rejected \(rejected)"
+        }
+    }
+}
+
 struct DiagnosticsContext: Equatable, Sendable {
     let metadata: AppMetadata
     let displayMode: MenuBarDisplayMode
@@ -116,6 +136,7 @@ struct DiagnosticsContext: Equatable, Sendable {
     let notificationAuthorization: DiagnosticsNotificationAuthorization
     let notificationPreferenceEnabled: Bool
     let backendStates: DiagnosticsBackendStates
+    let localAIActivity: DiagnosticsLocalAIActivityState
 }
 
 enum DiagnosticsReport {
@@ -133,6 +154,7 @@ enum DiagnosticsReport {
             "App notifications: \(context.notificationPreferenceEnabled ? "enabled" : "disabled")",
             "Ollama: \(context.backendStates.availability(for: .ollama).renderedValue)",
             "LM Studio: \(context.backendStates.availability(for: .lmStudio).renderedValue)",
+            "Local AI Activity: \(context.localAIActivity.renderedValue)",
             "Review this text before sharing it."
         ].joined(separator: "\n")
     }

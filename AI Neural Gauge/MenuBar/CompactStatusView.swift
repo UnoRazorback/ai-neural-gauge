@@ -48,6 +48,9 @@ struct CompactStatusView: View {
                 compactDetail("Mac", value: systemCondition, symbol: systemSymbol)
             }
 
+
+            localAIActivitySummary
+
             backendStateRow
         }
         .accessibilityElement(children: .contain)
@@ -145,6 +148,38 @@ struct CompactStatusView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("menu.backendState")
+    }
+
+    private var appReportedActivities: [WorkloadActivity] {
+        snapshot.activities.filter { $0.provenance == .appReported }
+    }
+
+    private var boundedLocalAIActivity: WorkloadActivity? {
+        appReportedActivities.first(where: LocalAIActivityUI.isActive) ?? appReportedActivities.first
+    }
+
+    private var localAIActivitySummary: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Text("Local AI Activity")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("menu.localAIActivity")
+                ProvenanceBadge(provenance: .appReported)
+            }
+            Text(LocalAIActivityUI.sourceTitle(snapshot.localAIActivityState))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if let activity = boundedLocalAIActivity {
+                LocalAIActivityRow(activity: activity)
+            } else if case .available = snapshot.localAIActivityState {
+                Text(LocalAIActivityUI.emptyTitle(snapshot.localAIActivityState))
+                    .font(.callout.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
     }
 
     private func compactMetric(_ title: String, value: String) -> some View {

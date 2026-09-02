@@ -4,6 +4,8 @@ struct MonitoringSettingsView: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var settings: AppSettings
     @ObservedObject private var monitoringService: MonitoringService
+    @State private var localAIActivityActionResult: String?
+    @State private var isClearingRecentActivity = false
 
     init(model: AppModel) {
         self.model = model
@@ -45,8 +47,53 @@ struct MonitoringSettingsView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+
+            Section("Participating app activity") {
+                Toggle(
+                    "Read participating app activity",
+                    isOn: Binding(
+                        get: { settings.localAIActivityEnabled },
+                        set: { enabled in
+                            Task { await model.setLocalAIActivityEnabled(enabled) }
+                        }
+                    )
+                )
+                .accessibilityIdentifier("settings.localAIActivityEnabled")
+
+                Text("Disabling stops ledger reads and wake observation. It does not prove that this Mac has no model activity.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
+                Button("Clear Recent Activity") {
+                    isClearingRecentActivity = true
+                    Task {
+                        let result = await model.clearRecentLocalAIActivity()
+                        localAIActivityActionResult = result.failedCount == 0
+                            ? "Cleared \(result.removedCount) recent activity records"
+                            : "Some recent activity could not be cleared"
+                        isClearingRecentActivity = false
+                    }
+                }
+                .disabled(!canClearRecentActivity || isClearingRecentActivity)
+                .accessibilityIdentifier("settings.clearRecentLocalAIActivity")
+
+                if let localAIActivityActionResult {
+                    Text(localAIActivityActionResult)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("settings.localAIActivityActionResult")
+                }
+            }
         }
         .formStyle(.grouped)
+    }
+
+    private var canClearRecentActivity: Bool {
+        guard settings.localAIActivityEnabled else { return false }
+        if case let .available(_, recentCount, _) = monitoringService.latestSnapshot.localAIActivityState {
+            return recentCount > 0
+        }
+        return false
     }
 
     @ViewBuilder

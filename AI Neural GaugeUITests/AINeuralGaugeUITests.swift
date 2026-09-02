@@ -125,6 +125,104 @@ final class AINeuralGaugeUITests: XCTestCase {
         await Self.assertDashboardExposesAccessibleProvenanceAndBackendState()
     }
 
+    func testLocalAIActivityProvenanceAndEmptyStates() async {
+        await Self.assertLocalAIActivityProvenanceAndEmptyStates()
+    }
+
+    @MainActor
+    private static func assertLocalAIActivityProvenanceAndEmptyStates() {
+        let populatedApp = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        populatedApp.launchArguments += [
+            "--ui-test-dashboard-fixture",
+            "--ui-test-open-dashboard",
+            "--ui-test-local-ai-activity-fixture",
+            "--ui-test-local-ai-activity-state", "populated"
+        ]
+        populatedApp.launch()
+
+        XCTAssertTrue(
+            populatedApp.descendants(matching: .any)
+                .matching(identifier: "diagnostics.localAIActivitySource")
+                .firstMatch
+                .waitForExistence(timeout: 5)
+        )
+
+        let activeText = "Apple Foundation Models, LocalOCR Studio, Summarizing, On device, Active, App reported"
+        let recentText = "Apple Foundation Models, LocalOCR MCP, Extracting, On device, Completed 12 minutes ago, App reported"
+        let dashboardLocalAIActivity = populatedApp.descendants(matching: .any)
+            .matching(identifier: "dashboard.localAIActivity")
+            .firstMatch
+        XCTAssertTrue(dashboardLocalAIActivity.waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            populatedApp.descendants(matching: .any)
+                .matching(NSPredicate(format: "value == %@", activeText))
+                .firstMatch
+                .waitForExistence(timeout: 5)
+        )
+        XCTAssertTrue(
+            populatedApp.descendants(matching: .any)
+                .matching(NSPredicate(format: "value == %@", recentText))
+                .firstMatch
+                .waitForExistence(timeout: 5)
+        )
+        XCTAssertTrue(populatedApp.staticTexts["Neural Engine utilization is unavailable"].waitForExistence(timeout: 5))
+
+        let statusItem = populatedApp.menuBars.statusItems["menu.statusItem"]
+        XCTAssertTrue(statusItem.waitForExistence(timeout: 5))
+        statusItem.click()
+        let menuLocalAIActivity = populatedApp.descendants(matching: .any)
+            .matching(identifier: "menu.localAIActivity")
+            .firstMatch
+        XCTAssertTrue(menuLocalAIActivity.waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            populatedApp.descendants(matching: .any)
+                .matching(NSPredicate(format: "value == %@", activeText))
+                .firstMatch
+                .waitForExistence(timeout: 5)
+        )
+        populatedApp.terminate()
+
+        let states = [
+            (argument: "notConfigured", text: "Activity source not configured"),
+            (argument: "unavailable", text: "Activity sharing unavailable"),
+            (argument: "disabled", text: "Activity sharing disabled"),
+            (argument: "empty", text: "No recent app report")
+        ]
+        for state in states {
+            let app = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+            app.launchArguments += [
+                "--ui-test-dashboard-fixture",
+                "--ui-test-open-dashboard",
+                "--ui-test-local-ai-activity-fixture",
+                "--ui-test-local-ai-activity-state", state.argument
+            ]
+            app.launch()
+
+            let localAIActivity = app.descendants(matching: .any)
+                .matching(identifier: "dashboard.localAIActivity")
+                .firstMatch
+            XCTAssertTrue(localAIActivity.waitForExistence(timeout: 10), "Missing fixture for \(state.argument)")
+            XCTAssertTrue(
+                app.descendants(matching: .any)
+                    .matching(NSPredicate(format: "value == %@", state.text))
+                    .firstMatch
+                    .waitForExistence(timeout: 5),
+                "Missing truthful state \(state.text) for \(state.argument)"
+            )
+            XCTAssertFalse(
+                app.descendants(matching: .any)
+                    .matching(NSPredicate(format: "value == %@", "Idle"))
+                    .firstMatch.exists
+            )
+            XCTAssertFalse(
+                app.descendants(matching: .any)
+                    .matching(NSPredicate(format: "value == %@", "0"))
+                    .firstMatch.exists
+            )
+            app.terminate()
+        }
+    }
+
     @MainActor
     private static func assertDashboardExposesAccessibleProvenanceAndBackendState() {
         let app = makeApplication(settingsSuiteName: freshSettingsSuiteName())
@@ -203,9 +301,10 @@ final class AINeuralGaugeUITests: XCTestCase {
             "Notification authorization: ",
             "App notifications: ",
             "Ollama: ",
-            "LM Studio: "
+            "LM Studio: ",
+            "Local AI Activity: "
         ]
-        XCTAssertEqual(lines.count, 13, "Diagnostics preview must contain only the 13 allowlisted lines: \(report)")
+        XCTAssertEqual(lines.count, 14, "Diagnostics preview must contain only the 14 allowlisted lines: \(report)")
         for (line, prefix) in zip(lines.dropLast(), exactPrefixes) {
             XCTAssertTrue(line.hasPrefix(prefix), "Expected diagnostics prefix \(prefix.debugDescription), got \(line.debugDescription)")
             XCTAssertGreaterThan(line.count, prefix.count, "Allowlisted diagnostics field must have a value: \(line)")
@@ -218,7 +317,7 @@ final class AINeuralGaugeUITests: XCTestCase {
             "Diagnostics version/build must be runtime bundle-derived semantic metadata: \(lines[0])"
         )
         XCTAssertEqual(lines[3], "Architecture: arm64")
-        XCTAssertEqual(lines[12], "Review this text before sharing it.")
+        XCTAssertEqual(lines[13], "Review this text before sharing it.")
     }
 
     func testDeniedNotificationsOfferSystemSettingsRecoveryWithoutToggle() async {

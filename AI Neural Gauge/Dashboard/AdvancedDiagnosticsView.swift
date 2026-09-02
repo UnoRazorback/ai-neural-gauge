@@ -4,12 +4,33 @@ struct AdvancedDiagnosticsView: View {
     let sourceAvailability: [String: SourceAvailability]
     let diagnostics: [SamplingDiagnostic]
     let backendStates: [LocalBackendState]
+    let activities: [WorkloadActivity]
+    let localAIActivityState: LocalAIActivitySourceState
     let now: Date
-    @State private var isExpanded = false
+    @State private var isExpanded: Bool
+
+    init(
+        sourceAvailability: [String: SourceAvailability],
+        diagnostics: [SamplingDiagnostic],
+        backendStates: [LocalBackendState],
+        activities: [WorkloadActivity],
+        localAIActivityState: LocalAIActivitySourceState,
+        now: Date,
+        expandedByDefault: Bool = false
+    ) {
+        self.sourceAvailability = sourceAvailability
+        self.diagnostics = diagnostics
+        self.backendStates = backendStates
+        self.activities = activities
+        self.localAIActivityState = localAIActivityState
+        self.now = now
+        _isExpanded = State(initialValue: expandedByDefault)
+    }
 
     var body: some View {
         DisclosureGroup(isExpanded: $isExpanded) {
             VStack(alignment: .leading, spacing: 12) {
+                localAIActivitySection
                 if sourceAvailability.isEmpty && diagnostics.isEmpty && backendStates.isEmpty {
                     HStack(spacing: 6) {
                         Label(
@@ -20,7 +41,7 @@ struct AdvancedDiagnosticsView: View {
                     }
                     .foregroundStyle(.secondary)
                 } else {
-                    ForEach(sourceAvailability.keys.sorted(), id: \.self) { source in
+                    ForEach(sourceAvailability.keys.filter { $0 != "localAIActivity" }.sorted(), id: \.self) { source in
                         if let availability = sourceAvailability[source] {
                             sourceRow(
                                 source,
@@ -50,15 +71,59 @@ struct AdvancedDiagnosticsView: View {
         }
         .instrumentPanel()
         .accessibilityLabel("Advanced source and permission diagnostics, \(issueCount) reported issues")
+        .accessibilityIdentifier("dashboard.advancedDiagnostics")
     }
 
     private var issueCount: Int {
-        sourceAvailability.reduce(uniqueDiagnostics.count) { count, entry in
+        sourceAvailability.filter { $0.key != "localAIActivity" }.reduce(uniqueDiagnostics.count) { count, entry in
             let (source, availability) = entry
             if isOptionalBackendSource(source) { return count }
             if case .available = availability { return count }
             return count + 1
         }
+    }
+
+    private var appReportedActivities: [WorkloadActivity] {
+        activities.filter { $0.provenance == .appReported }
+    }
+
+    private var displayedLocalAIActivities: [WorkloadActivity] {
+        let active = appReportedActivities.filter(LocalAIActivityUI.isActive)
+        let recent = appReportedActivities.filter { !LocalAIActivityUI.isActive($0) }
+        return active + Array(recent.prefix(5))
+    }
+
+    private var localAIActivitySection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text("Local AI Activity")
+                        .font(.callout.weight(.medium))
+                        .accessibilityIdentifier("dashboard.localAIActivity")
+                    ProvenanceBadge(provenance: .appReported)
+                }
+                Text(LocalAIActivityUI.sourceTitle(localAIActivityState))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("diagnostics.localAIActivitySource")
+            }
+
+            if displayedLocalAIActivities.isEmpty, case .available = localAIActivityState {
+                Text(LocalAIActivityUI.emptyTitle(localAIActivityState))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(displayedLocalAIActivities) { activity in
+                    LocalAIActivityRow(activity: activity)
+                }
+            }
+
+            Text("Neural Engine utilization is unavailable")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
     }
 
     private var uniqueDiagnostics: [SamplingDiagnostic] {
@@ -220,5 +285,64 @@ struct AdvancedDiagnosticsView: View {
 
     private func isOptionalBackendSource(_ source: String) -> Bool {
         source == "ollama" || source == "lmStudio"
+    }
+}
+
+enum LocalAIActivityUI {
+    static func sourceTitle(_ state: LocalAIActivitySourceState) -> String {
+        switch state {
+        case .notConfigured:
+            "Activity source not configured"
+        case .disabled:
+            "Activity sharing disabled"
+        case .unavailable:
+            "Activity sharing unavailable"
+        case let .available(activeCount, recentCount, _):
+            "Available · \(activeCount) active · \(recentCount) recent"
+        }
+    }
+
+    static func emptyTitle(_ state: LocalAIActivitySourceState) -> String {
+        switch state {
+        case .notConfigured:
+            "Activity source not configured"
+        case .disabled:
+            "Activity sharing disabled"
+        case .unavailable:
+            "Activity sharing unavailable"
+        case .available:
+            "No recent app report"
+        }
+    }
+
+    static func isActive(_ activity: WorkloadActivity) -> Bool {
+        activity.detailNote?.split(separator: "·").map { $0.trimmingCharacters(in: .whitespaces) }
+            .contains("Active") == true
+    }
+
+    static func accessibilityLabel(_ activity: WorkloadActivity) -> String {
+        [activity.title, activity.detailNote, activity.provenance.title]
+            .compactMap { $0 }
+            .flatMap { $0.components(separatedBy: " · ") }
+            .joined(separator: ", ")
+    }
+}
+
+struct LocalAIActivityRow: View {
+    let activity: WorkloadActivity
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(activity.title)
+                .font(.callout.weight(.medium))
+            if let detail = activity.detailNote {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(LocalAIActivityUI.accessibilityLabel(activity))
     }
 }

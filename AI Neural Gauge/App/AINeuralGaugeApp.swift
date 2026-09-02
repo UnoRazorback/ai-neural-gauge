@@ -83,7 +83,11 @@ struct AINeuralGaugeApp: App {
             )
         } else if arguments.contains("--ui-test-dashboard-fixture") {
             monitoringService = MonitoringService(
-                collector: UITestSnapshotCollector(snapshot: Self.dashboardFixture()),
+                collector: UITestSnapshotCollector(
+                    snapshot: Self.dashboardFixture(
+                        localAIActivityFixture: UITestLocalAIActivityFixture(arguments: arguments)
+                    )
+                ),
                 automaticallyStarts: true
             )
         } else if windowRequest == .about || windowRequest == .setup || notificationStatus != nil {
@@ -152,6 +156,8 @@ struct AINeuralGaugeApp: App {
         Window("AI Neural Gauge Dashboard", id: "dashboard") {
             if UITestWindowRequest(arguments: ProcessInfo.processInfo.arguments) == .alertFixture {
                 MenuBarContentView(model: model)
+            } else if ProcessInfo.processInfo.arguments.contains("--ui-test-local-ai-activity-fixture") {
+                UITestLocalAIActivityDiagnosticsView(model: model)
             } else {
                 DashboardView(model: model)
             }
@@ -185,8 +191,12 @@ struct AINeuralGaugeApp: App {
 
     }
 
-    private static func dashboardFixture(at timestamp: Date = .now) -> DashboardSnapshot {
-        DashboardSnapshot(
+    private static func dashboardFixture(
+        at timestamp: Date = .now,
+        localAIActivityFixture: UITestLocalAIActivityFixture? = nil
+    ) -> DashboardSnapshot {
+        let fixture = localAIActivityFixture ?? .notConfigured
+        return DashboardSnapshot(
             timestamp: timestamp,
             isAvailable: true,
             health: SystemHealthSnapshot(
@@ -216,7 +226,9 @@ struct AINeuralGaugeApp: App {
                     failureMessage: nil
                 )
             ],
+            activities: fixture.activities(at: timestamp),
             sourceAvailability: [LocalBackendKind.ollama.rawValue: .available],
+            localAIActivityState: fixture.sourceState,
             processMetricAvailability: .available,
             processMetricsSampledAt: timestamp
         )
@@ -277,6 +289,87 @@ struct AINeuralGaugeApp: App {
                 failureMessage: nil
             )
         )
+    }
+}
+
+private struct UITestLocalAIActivityDiagnosticsView: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject private var monitoringService: MonitoringService
+
+    init(model: AppModel) {
+        self.model = model
+        _monitoringService = ObservedObject(wrappedValue: model.monitoringService)
+    }
+
+    var body: some View {
+        let snapshot = monitoringService.latestSnapshot
+        AdvancedDiagnosticsView(
+            sourceAvailability: snapshot.sourceAvailability,
+            diagnostics: snapshot.diagnostics,
+            backendStates: snapshot.localBackendStates,
+            activities: snapshot.activities,
+            localAIActivityState: snapshot.localAIActivityState,
+            now: snapshot.timestamp,
+            expandedByDefault: true
+        )
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private enum UITestLocalAIActivityFixture {
+    case populated
+    case notConfigured
+    case unavailable
+    case disabled
+    case empty
+
+    init?(arguments: [String]) {
+        guard let flag = arguments.firstIndex(of: "--ui-test-local-ai-activity-state") else { return nil }
+        let valueIndex = arguments.index(after: flag)
+        guard arguments.indices.contains(valueIndex) else { return nil }
+        switch arguments[valueIndex] {
+        case "populated": self = .populated
+        case "notConfigured": self = .notConfigured
+        case "unavailable": self = .unavailable
+        case "disabled": self = .disabled
+        case "empty": self = .empty
+        default: return nil
+        }
+    }
+
+    var sourceState: LocalAIActivitySourceState {
+        switch self {
+        case .populated: .available(activeCount: 1, recentCount: 1, rejectedCount: 0)
+        case .notConfigured: .notConfigured
+        case .unavailable: .unavailable
+        case .disabled: .disabled
+        case .empty: .available(activeCount: 0, recentCount: 0, rejectedCount: 0)
+        }
+    }
+
+    func activities(at timestamp: Date) -> [WorkloadActivity] {
+        guard self == .populated else { return [] }
+        return [
+            WorkloadActivity(
+                kind: .localAIActivity,
+                title: "Apple Foundation Models · LocalOCR Studio",
+                route: .local,
+                lastActivity: timestamp,
+                detailNote: "Summarizing · On device · Active",
+                sourceID: "11111111-1111-4111-8111-111111111111",
+                provenance: .appReported
+            ),
+            WorkloadActivity(
+                kind: .localAIActivity,
+                title: "Apple Foundation Models · LocalOCR MCP",
+                route: .local,
+                lastActivity: timestamp.addingTimeInterval(-720),
+                detailNote: "Extracting · On device · Completed 12 minutes ago",
+                sourceID: "22222222-2222-4222-8222-222222222222",
+                provenance: .appReported
+            )
+        ]
     }
 }
 

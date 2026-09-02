@@ -44,10 +44,18 @@ Process command lines, browser titles/URLs, and local JSONL contents are transie
 
 ## Storage and retention
 
+- Participating apps can report content-free on-device model activity through a shared local ledger.
+- Apps that do not participate are invisible to this feature.
+- AI Neural Gauge does not measure per-app Neural Engine utilization.
+- Active records expire with a 45-second lease; recent completion records expire within 24 hours and can be cleared.
+- The ledger contains no prompts, responses, filenames, paths, document content, extracted values, or error messages and is not synchronized through iCloud.
+- On iOS and iPadOS, participating-app records can be read only while AI Neural Gauge is in the foreground or during system-granted background execution; delivery is not immediate, continuous, or complete while the app is suspended.
 - Current snapshots and the short trend buffer are held only in memory and are discarded when the app exits.
 - There is no persistent monitoring history.
 - User-selected preferences—refresh cadence, menu-bar mode and metric, notification thresholds, and per-alert one-hour mute expirations—are stored locally with macOS preferences.
 - Notification authorization and launch-at-login registration are managed by macOS.
+
+The production App Group identifier, participation configuration, and entitlements remain separate pre-release decisions. This document does not claim that a current production build has configured participating apps.
 
 ## Permissions and control
 
