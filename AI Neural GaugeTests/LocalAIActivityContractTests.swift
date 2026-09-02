@@ -112,6 +112,32 @@ final class LocalAIActivityContractTests: XCTestCase {
         XCTAssertEqual(category(replacing: ["runtime_identifier": "..\\private-model"]), .forbiddenValue)
     }
 
+    func testRejectsEveryDuplicateTopLevelMember() throws {
+        let duplicateMembers = [
+            (#"\u0073chema_version"#, "1"),
+            ("activity_id", #""22222222-2222-4222-8222-222222222222""#),
+            ("producer_id", #""com.rayconsulting.localocr""#),
+            ("producer_role", #""studio""#),
+            ("platform", #""macos""#),
+            ("runtime_family", #""foundation_models""#),
+            ("runtime_identifier", #""secret-second""#),
+            ("route", #""on_device""#),
+            ("operation", #""generation""#),
+            ("product_task", #""summarize""#),
+            ("state", #""active""#),
+            ("started_at", #""2026-08-31T14:00:00Z""#),
+            ("heartbeat_at", #""2026-08-31T14:00:00Z""#),
+            ("expires_at", #""2026-08-31T14:00:45Z""#),
+            ("ended_at", "null"),
+            ("outcome", "null"),
+            ("evidence", #""participating_app_reported""#)
+        ]
+
+        for (key, value) in duplicateMembers {
+            XCTAssertTrue(rejects(data: try dataByAppendingDuplicateMember(key: key, value: value)), key)
+        }
+    }
+
     func testRejectsMissingRequiredAndOmittedNullableKeys() {
         XCTAssertEqual(category(removing: ["producer_id"]), .unexpectedKeys)
         for nullableKey in ["runtime_identifier", "product_task", "ended_at", "outcome"] {
@@ -235,6 +261,13 @@ final class LocalAIActivityContractTests: XCTestCase {
         }
     }
 
+    private func rejects(data: Data) -> Bool {
+        if case .failure = LocalAIActivityDecoder().decode(data, now: canonicalNow) {
+            return true
+        }
+        return false
+    }
+
     private func endedData(
         outcome: Any,
         endedAt: Any = "2026-08-31T14:00:20Z",
@@ -287,5 +320,14 @@ final class LocalAIActivityContractTests: XCTestCase {
             "started_at": "2026-08-31T14:00:00Z",
             "state": "active"
         ]
+    }
+
+    private func dataByAppendingDuplicateMember(key: String, value: String) throws -> Data {
+        let canonical = try fixture("localocr-foundation-models-active")
+        let closingBrace = try XCTUnwrap(canonical.lastIndex(of: 0x7D))
+        var mutated = Data(canonical[..<closingBrace])
+        mutated.append(Data(",\"\(key)\":\(value)".utf8))
+        mutated.append(canonical[closingBrace...])
+        return mutated
     }
 }

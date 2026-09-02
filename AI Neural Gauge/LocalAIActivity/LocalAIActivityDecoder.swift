@@ -1,5 +1,175 @@
 import Foundation
 
+private enum TopLevelJSONMemberValidator {
+    enum Result {
+        case valid
+        case duplicateMember
+        case malformed
+    }
+
+    static func validate(_ data: Data) -> Result {
+        var parser = Parser(data: data)
+        parser.skipWhitespace()
+        guard parser.parseValue(isTopLevelObject: true) else {
+            return .malformed
+        }
+        parser.skipWhitespace()
+        guard parser.index == data.count else {
+            return .malformed
+        }
+        return parser.hasDuplicateTopLevelMember ? .duplicateMember : .valid
+    }
+
+    private struct Parser {
+        let data: Data
+        var index = 0
+        var hasDuplicateTopLevelMember = false
+
+        mutating func parseValue(isTopLevelObject: Bool = false) -> Bool {
+            skipWhitespace()
+            guard index < data.count else { return false }
+
+            switch data[index] {
+            case 0x7B:
+                return parseObject(isTopLevel: isTopLevelObject)
+            case 0x5B:
+                return parseArray()
+            case 0x22:
+                return parseString() != nil
+            case 0x74:
+                return parseLiteral([0x74, 0x72, 0x75, 0x65])
+            case 0x66:
+                return parseLiteral([0x66, 0x61, 0x6C, 0x73, 0x65])
+            case 0x6E:
+                return parseLiteral([0x6E, 0x75, 0x6C, 0x6C])
+            case 0x2D, 0x30...0x39:
+                return parseNumber()
+            default:
+                return false
+            }
+        }
+
+        mutating func parseObject(isTopLevel: Bool) -> Bool {
+            guard consume(0x7B) else { return false }
+            skipWhitespace()
+            if consume(0x7D) { return true }
+
+            var memberNames = Set<String>()
+            while true {
+                guard let memberName = parseString() else { return false }
+                if isTopLevel, !memberNames.insert(memberName).inserted {
+                    hasDuplicateTopLevelMember = true
+                }
+                skipWhitespace()
+                guard consume(0x3A), parseValue() else { return false }
+                skipWhitespace()
+                if consume(0x7D) { return true }
+                guard consume(0x2C) else { return false }
+                skipWhitespace()
+            }
+        }
+
+        mutating func parseArray() -> Bool {
+            guard consume(0x5B) else { return false }
+            skipWhitespace()
+            if consume(0x5D) { return true }
+
+            while true {
+                guard parseValue() else { return false }
+                skipWhitespace()
+                if consume(0x5D) { return true }
+                guard consume(0x2C) else { return false }
+            }
+        }
+
+        mutating func parseString() -> String? {
+            let start = index
+            guard consume(0x22) else { return nil }
+
+            while index < data.count {
+                let byte = data[index]
+                index += 1
+                if byte == 0x22 {
+                    return try? JSONDecoder().decode(String.self, from: Data(data[start..<index]))
+                }
+                guard byte >= 0x20 else { return nil }
+                guard byte == 0x5C else { continue }
+                guard index < data.count else { return nil }
+                let escape = data[index]
+                index += 1
+                switch escape {
+                case 0x22, 0x5C, 0x2F, 0x62, 0x66, 0x6E, 0x72, 0x74:
+                    continue
+                case 0x75:
+                    guard consumeHexDigit(), consumeHexDigit(), consumeHexDigit(), consumeHexDigit() else {
+                        return nil
+                    }
+                default:
+                    return nil
+                }
+            }
+            return nil
+        }
+
+        mutating func parseLiteral(_ bytes: [UInt8]) -> Bool {
+            guard index + bytes.count <= data.count,
+                  data[index..<(index + bytes.count)].elementsEqual(bytes)
+            else { return false }
+            index += bytes.count
+            return true
+        }
+
+        mutating func parseNumber() -> Bool {
+            _ = consume(0x2D)
+            guard index < data.count else { return false }
+            if consume(0x30) {
+                // A leading zero is the whole integer part.
+            } else {
+                guard consumeDigit() else { return false }
+                while consumeDigit() {}
+            }
+            if consume(0x2E) {
+                guard consumeDigit() else { return false }
+                while consumeDigit() {}
+            }
+            if consume(0x45) || consume(0x65) {
+                _ = consume(0x2B) || consume(0x2D)
+                guard consumeDigit() else { return false }
+                while consumeDigit() {}
+            }
+            return true
+        }
+
+        mutating func consume(_ byte: UInt8) -> Bool {
+            guard index < data.count, data[index] == byte else { return false }
+            index += 1
+            return true
+        }
+
+        mutating func consumeDigit() -> Bool {
+            guard index < data.count, (0x30...0x39).contains(data[index]) else { return false }
+            index += 1
+            return true
+        }
+
+        mutating func consumeHexDigit() -> Bool {
+            guard index < data.count else { return false }
+            let byte = data[index]
+            guard (0x30...0x39).contains(byte) || (0x41...0x46).contains(byte) || (0x61...0x66).contains(byte) else {
+                return false
+            }
+            index += 1
+            return true
+        }
+
+        mutating func skipWhitespace() {
+            while index < data.count, [0x09, 0x0A, 0x0D, 0x20].contains(data[index]) {
+                index += 1
+            }
+        }
+    }
+}
+
 struct LocalAIActivityDecoder: Sendable {
     static let maximumRecordBytes = 16_384
 
@@ -39,6 +209,15 @@ struct LocalAIActivityDecoder: Sendable {
     ) -> Result<LocalAIActivityRecord, LocalAIActivityValidationError> {
         guard data.count <= Self.maximumRecordBytes else {
             return .failure(.init(category: .oversized))
+        }
+
+        switch TopLevelJSONMemberValidator.validate(data) {
+        case .valid:
+            break
+        case .duplicateMember:
+            return .failure(.init(category: .unexpectedKeys))
+        case .malformed:
+            return .failure(.init(category: .malformedJSON))
         }
 
         let object: [String: Any]
