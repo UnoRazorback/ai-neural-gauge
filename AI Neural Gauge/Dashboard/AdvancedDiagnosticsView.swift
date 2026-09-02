@@ -1,5 +1,18 @@
 import SwiftUI
 
+enum AdvancedDiagnosticsIssueSummary {
+    static func localAIActivityIsIssue(_ state: LocalAIActivitySourceState) -> Bool {
+        switch state {
+        case .unavailable:
+            true
+        case let .available(_, _, rejectedCount):
+            rejectedCount > 0
+        case .notConfigured, .disabled:
+            false
+        }
+    }
+}
+
 struct AdvancedDiagnosticsView: View {
     let sourceAvailability: [String: SourceAvailability]
     let diagnostics: [SamplingDiagnostic]
@@ -75,12 +88,13 @@ struct AdvancedDiagnosticsView: View {
     }
 
     private var issueCount: Int {
-        sourceAvailability.filter { $0.key != "localAIActivity" }.reduce(uniqueDiagnostics.count) { count, entry in
+        let sourceIssues = sourceAvailability.filter { $0.key != "localAIActivity" }.reduce(uniqueDiagnostics.count) { count, entry in
             let (source, availability) = entry
             if isOptionalBackendSource(source) { return count }
             if case .available = availability { return count }
             return count + 1
         }
+        return sourceIssues + (AdvancedDiagnosticsIssueSummary.localAIActivityIsIssue(localAIActivityState) ? 1 : 0)
     }
 
     private var appReportedActivities: [WorkloadActivity] {

@@ -16,6 +16,7 @@ The app may read the following local sources while monitoring is active:
 | LM Studio loopback API | Loaded model identifiers and state at `http://127.0.0.1:1234/api/v0/models` | Identify locally loaded LM Studio models |
 | Codex and Claude Code session logs | Recent JSONL metadata including model, token counts, modification time, and session presence | Indicate recent local AI-tool activity |
 | Browser Automation | Title and URL of the active tab in each visible supported browser window | Classify whether a supported AI web service is active |
+| Shared local activity ledger, when configured | Content-free participating-app activity metadata; never prompts, responses, filenames, paths, document content, extracted values, or error messages | Show **App reported** participating-app activity without inferring it from system processes or daemons |
 
 The app does not connect to non-loopback AI service endpoints. Normal macOS framework behavior, such as notification delivery by the operating system, remains controlled by macOS.
 

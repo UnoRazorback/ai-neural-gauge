@@ -18,6 +18,23 @@ final class AppShellTests: XCTestCase {
         XCTAssertFalse(item.detail.contains("0%"))
     }
 
+    func testLocalAIActivityDiagnosticsCountOnlyUnavailableAndRejectedStatesAsIssues() {
+        XCTAssertTrue(AdvancedDiagnosticsIssueSummary.localAIActivityIsIssue(.unavailable))
+        XCTAssertTrue(
+            AdvancedDiagnosticsIssueSummary.localAIActivityIsIssue(
+                .available(activeCount: 0, recentCount: 0, rejectedCount: 1)
+            )
+        )
+        XCTAssertFalse(AdvancedDiagnosticsIssueSummary.localAIActivityIsIssue(.notConfigured))
+        XCTAssertFalse(AdvancedDiagnosticsIssueSummary.localAIActivityIsIssue(.disabled))
+        XCTAssertFalse(
+            AdvancedDiagnosticsIssueSummary.localAIActivityIsIssue(
+                .available(activeCount: 0, recentCount: 0, rejectedCount: 0)
+            ),
+            "No recent app report is neutral rather than a diagnostics issue"
+        )
+    }
+
     func testOptionalNotificationAndLaunchAtLoginStatesRemainNeutral() {
         XCTAssertEqual(
             SetupDiagnosticItem.notifications(.blocked).severity,

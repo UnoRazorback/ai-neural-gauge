@@ -25,7 +25,7 @@ AI Neural Gauge is a private, local-first macOS menu-bar monitor for understandi
 - Local workload context from Ollama, LM Studio, recent Codex/Claude Code session metadata, and supported active browser tabs, with explicit Active, Loaded, Idle, Disconnected, and Activity unavailable backend states.
 - Battery-aware refresh intervals, pause/manual refresh, launch at login, and opt-in sustained alerts with severity, the triggering condition, local correlation context when available, and a suggested action.
 - Per-alert-kind **Mute for 1 hour** controls plus a Settings list for reviewing or clearing active mutes; muting one kind does not suppress another.
-- Provenance labels distinguish **macOS sampled**, **Backend reported**, and **Estimated** values throughout diagnostic views.
+- Provenance labels distinguish **macOS sampled**, **Backend reported**, **App reported**, and **Estimated** values throughout diagnostic views.
 - Explicit stale and unavailable states; failed samplers are never silently rendered as zero.
 - No analytics, crash reporting, remote telemetry, persistent monitoring history, or third-party runtime dependencies.
 
@@ -63,7 +63,8 @@ The app reads:
 - `/usr/sbin/ioreg` for GPU fields exposed by the current Mac and macOS version;
 - loopback-only Ollama (`127.0.0.1:11434`) and LM Studio (`127.0.0.1:1234`) status endpoints;
 - recent local Codex and Claude Code JSONL session metadata for model/token activity;
-- titles and URLs of active tabs in visible supported browser windows, only long enough to classify supported AI services.
+- titles and URLs of active tabs in visible supported browser windows, only long enough to classify supported AI services;
+- a configured shared local activity ledger containing only participating-app, content-free activity metadata.
 
 Prompts, completions, browser titles, URLs, process arguments, and local session-log contents are not persisted or transmitted by the app. See [PRIVACY.md](PRIVACY.md) for the complete data and retention contract.
 
