@@ -9,13 +9,15 @@ readonly ROOT_DIR
 readonly EXPECTED_BUNDLE_ID="com.scottray.ai-neural-gauge"
 readonly EXPECTED_DISPLAY_NAME="AI Neural Gauge"
 readonly EXPECTED_VERSION="0.3.1"
-readonly EXPECTED_BUILD="4"
+readonly EXPECTED_BUILD="5"
 readonly EXPECTED_MINIMUM_SYSTEM_VERSION="13.0"
 
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/release-toolchain.sh"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/release-safety.sh"
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/release-activity.sh"
 configure_release_developer_dir
 
 fail() {
@@ -35,7 +37,7 @@ verify_toolchain() {
     local version_output
     version_output="$("${DEVELOPER_DIR}/usr/bin/xcodebuild" -version)"
     release_xcode_version_matches "${version_output}" ||
-        fail "release verification requires Xcode 27.0 build 27A5228h"
+        fail "release verification requires Xcode 27.0 build 27A266a"
 }
 
 [[ $# -eq 1 ]] || fail "usage: $0 /path/to/AI\\ Neural\\ Gauge.app"
@@ -89,6 +91,12 @@ CODESIGN_DETAILS="$(/usr/bin/codesign -d --verbose=4 "${APP_PATH}" 2>&1)"
 readonly CODESIGN_DETAILS
 grep -Eq '^CodeDirectory .*flags=.*\([^)]*runtime[^)]*\)' <<<"${CODESIGN_DETAILS}" ||
     fail "hardened runtime flag is missing"
+
+ENTITLEMENTS_FILE="$(mktemp /tmp/gauge-release-entitlements.XXXXXX)"
+trap 'rm -f "${ENTITLEMENTS_FILE}"' EXIT
+/usr/bin/codesign -d --entitlements :- "${APP_PATH}" >"${ENTITLEMENTS_FILE}" 2>/dev/null
+verify_release_activity_configuration "${INFO_PLIST}" "${ENTITLEMENTS_FILE}" ||
+    fail "signed activity entitlement and production Info configuration must match"
 
 INFO_XML="$(/usr/bin/plutil -convert xml1 -o - "${INFO_PLIST}")"
 readonly INFO_XML

@@ -20,6 +20,12 @@
     <string>$(CURRENT_PROJECT_VERSION)</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.utilities</string>
+    <key>LocalAIActivityAppGroupIdentifier</key>
+    <string>DZ8B5454ZN.com.rayconsulting.local-ai-activity</string>
+    <key>LocalAIActivityWakeNotificationName</key>
+    <string>com.rayconsulting.local-ai-activity.changed</string>
+    <key>LocalAIActivityEnabled</key>
+    <true/>
     <key>LSUIElement</key>
     <true/>
 </dict>

@@ -32,7 +32,7 @@ resolve_release_developer_dir() {
 release_xcode_version_matches() {
     local version_output="$1"
     grep -Fqx "Xcode 27.0" <<<"${version_output}" &&
-        grep -Fqx "Build version 27A5228h" <<<"${version_output}"
+        grep -Fqx "Build version 27A266a" <<<"${version_output}"
 }
 
 configure_release_developer_dir() {

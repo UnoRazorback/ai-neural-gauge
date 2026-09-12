@@ -8,8 +8,9 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 readonly ROOT_DIR
 readonly PROJECT_PATH="${ROOT_DIR}/AI Neural Gauge.xcodeproj"
 readonly SCHEME="AI Neural Gauge"
+readonly RELEASE_ENTITLEMENTS="${ROOT_DIR}/AI Neural Gauge/Resources/AI-Neural-Gauge.entitlements"
 readonly MARKETING_VERSION="0.3.1"
-readonly ARTIFACT_VERSION="0.3.1-beta.1"
+readonly ARTIFACT_VERSION="0.3.1-5"
 BUILD_ROOT="$(mktemp -d "/tmp/ai-neural-gauge-release.XXXXXX")"
 readonly BUILD_ROOT
 readonly ARCHIVE_PATH="${BUILD_ROOT}/AI Neural Gauge.xcarchive"
@@ -48,7 +49,7 @@ verify_toolchain() {
     local version_output
     version_output="$("${DEVELOPER_DIR}/usr/bin/xcodebuild" -version)"
     release_xcode_version_matches "${version_output}" ||
-        fail "release requires Xcode 27.0 build 27A5228h"
+        fail "release requires Xcode 27.0 build 27A266a"
 
     echo "Using ${version_output//$'\n'/, }"
 }
@@ -97,9 +98,9 @@ readonly ARCHIVED_APP="${ARCHIVE_PATH}/Products/Applications/AI Neural Gauge.app
 /usr/bin/xattr -cr "${SIGNING_APP}"
 if [[ -n "${AI_GAUGE_SIGNING_IDENTITY:-}" ]]; then
     /usr/bin/codesign --force --deep --options runtime --timestamp \
-        --sign "${AI_GAUGE_SIGNING_IDENTITY}" "${SIGNING_APP}"
+        --entitlements "${RELEASE_ENTITLEMENTS}" --sign "${AI_GAUGE_SIGNING_IDENTITY}" "${SIGNING_APP}"
 else
-    /usr/bin/codesign --force --deep --options runtime --sign - "${SIGNING_APP}"
+    /usr/bin/codesign --force --deep --options runtime --entitlements "${RELEASE_ENTITLEMENTS}" --sign - "${SIGNING_APP}"
 fi
 
 "${SCRIPT_DIR}/verify-release.sh" "${SIGNING_APP}"

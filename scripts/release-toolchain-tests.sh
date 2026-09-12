@@ -46,11 +46,17 @@ assert_equal \
     "$(resolve_release_developer_dir)" \
     "XCODE_BETA_PATH may point directly to Contents/Developer"
 
-release_xcode_version_matches $'Xcode 27.0\nBuild version 27A5228h' ||
+release_xcode_version_matches $'Xcode 27.0\nBuild version 27A266a' ||
     fail "the required Xcode release must be accepted"
 
 if release_xcode_version_matches $'Xcode 27.0\nBuild version 27A0000'; then
     fail "an unexpected Xcode build must be rejected"
 fi
+
+for rejected in $'Xcode 26.6\nBuild version 17F113' $'Xcode 27.0\nBuild version 27A5228h'; do
+    if release_xcode_version_matches "${rejected}"; then
+        fail "an older toolchain must be rejected"
+    fi
+done
 
 echo "Release toolchain tests passed"
