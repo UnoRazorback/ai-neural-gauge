@@ -99,7 +99,7 @@ verify_release_signer "${CODESIGN_DETAILS}" "${ALLOW_ADHOC}" ||
     fail "production release requires Developer ID Application signing from team DZ8B5454ZN"
 if ! grep -Fxq 'Signature=adhoc' <<<"${CODESIGN_DETAILS}"; then
     /usr/bin/codesign --verify --strict \
-        -R 'anchor apple generic and certificate leaf[subject.OU] = "DZ8B5454ZN" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' \
+        -R '=anchor apple generic and certificate leaf[subject.OU] = "DZ8B5454ZN" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' \
         "${APP_PATH}"
 else
     echo "Nonproduction ad-hoc verification: shared container authorization is not established"
