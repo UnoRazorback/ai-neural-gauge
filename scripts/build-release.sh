@@ -103,7 +103,11 @@ else
     /usr/bin/codesign --force --deep --options runtime --entitlements "${RELEASE_ENTITLEMENTS}" --sign - "${SIGNING_APP}"
 fi
 
-"${SCRIPT_DIR}/verify-release.sh" "${SIGNING_APP}"
+if [[ -n "${AI_GAUGE_SIGNING_IDENTITY:-}" ]]; then
+    "${SCRIPT_DIR}/verify-release.sh" "${SIGNING_APP}"
+else
+    "${SCRIPT_DIR}/verify-release.sh" --allow-adhoc "${SIGNING_APP}"
+fi
 publish_release_zip \
     "${SIGNING_APP}" \
     "${ARTIFACT_VERSION}" \

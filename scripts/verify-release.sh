@@ -40,7 +40,13 @@ verify_toolchain() {
         fail "release verification requires Xcode 27.0 build 27A266a"
 }
 
-[[ $# -eq 1 ]] || fail "usage: $0 /path/to/AI\\ Neural\\ Gauge.app"
+ALLOW_ADHOC=false
+if [[ "${1:-}" == --allow-adhoc ]]; then
+    ALLOW_ADHOC=true
+    shift
+fi
+readonly ALLOW_ADHOC
+[[ $# -eq 1 ]] || fail "usage: $0 [--allow-adhoc] /path/to/AI\\ Neural\\ Gauge.app"
 
 readonly APP_PATH="$1"
 readonly INFO_PLIST="${APP_PATH}/Contents/Info.plist"
@@ -89,6 +95,15 @@ readonly ICON_NAME
 /usr/bin/codesign --verify --deep --strict --verbose=2 "${APP_PATH}"
 CODESIGN_DETAILS="$(/usr/bin/codesign -d --verbose=4 "${APP_PATH}" 2>&1)"
 readonly CODESIGN_DETAILS
+verify_release_signer "${CODESIGN_DETAILS}" "${ALLOW_ADHOC}" ||
+    fail "production release requires Developer ID Application signing from team DZ8B5454ZN"
+if ! grep -Fxq 'Signature=adhoc' <<<"${CODESIGN_DETAILS}"; then
+    /usr/bin/codesign --verify --strict \
+        -R 'anchor apple generic and certificate leaf[subject.OU] = "DZ8B5454ZN" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' \
+        "${APP_PATH}"
+else
+    echo "Nonproduction ad-hoc verification: shared container authorization is not established"
+fi
 grep -Eq '^CodeDirectory .*flags=.*\([^)]*runtime[^)]*\)' <<<"${CODESIGN_DETAILS}" ||
     fail "hardened runtime flag is missing"
 
