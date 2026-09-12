@@ -4,6 +4,73 @@ import XCTest
 @testable import AI_Neural_Gauge
 
 final class WorkloadActivityTests: XCTestCase {
+    func testLlamaMetadataIsLoadedNotActiveAndDoesNotExposePaths() {
+        let client = LlamaCppStatusClient(responseLoader: { url in
+            XCTAssertEqual(url.port, 8080)
+            XCTAssertEqual(url.host, "127.0.0.1")
+            if url.path == "/health" { return .response(statusCode: 200, data: Data(#"{"status":"ok"}"#.utf8)) }
+            XCTAssertEqual(url.path, "/v1/models")
+            return .response(statusCode: 200, data: Data(#"{"data":[{"id":"/private/models/gemma.gguf"}]}"#.utf8))
+        })
+        let sample = client.sample()
+        XCTAssertEqual(sample.backendState.status, .loaded)
+        XCTAssertEqual(sample.backendState.model, "gemma.gguf")
+        XCTAssertEqual(sample.backendState.provenance, .backendReported)
+        XCTAssertNil(sample.activities.first?.memoryBytes)
+        XCTAssertNil(DashboardActiveWorkloadSelection.select(from: sample.activities))
+        XCTAssertTrue(sample.backendState.displayText(now: .now).contains("activity unavailable"))
+    }
+
+    func testLlamaIPv6FallbackOnlyOnConnectionRefused() {
+        let client = LlamaCppStatusClient(responseLoader: { url in
+            if url.host == "127.0.0.1" { return .connectionRefused }
+            XCTAssertEqual(url.absoluteString.hasPrefix("http://[::1]:8080/"), true)
+            XCTAssertEqual(url.port, 8080)
+            return .response(statusCode: 200, data: Data((url.path == "/health" ? #"{"status":"ok"}"# : #"{"data":[{"id":"gpt-oss"}]}"#).utf8))
+        })
+        XCTAssertEqual(client.sample().backendState.model, "gpt-oss")
+        for failure: LoopbackResponse in [.transportFailure, .timedOut, .responseTooLarge,
+            .response(statusCode: 302, data: Data()), .response(statusCode: 401, data: Data()),
+            .response(statusCode: 503, data: Data()), .response(statusCode: 200, data: Data(#"{"status":"loading model"}"#.utf8))] {
+            let rejected = LlamaCppStatusClient(responseLoader: { url in
+                XCTAssertEqual(url.host, "127.0.0.1")
+                XCTAssertEqual(url.path, "/health")
+                return failure
+            }).sample()
+            XCTAssertEqual(rejected.backendState.status, .disconnected)
+            XCTAssertTrue(rejected.activities.isEmpty)
+        }
+    }
+
+    func testLlamaRejectsMalformedMetadata() {
+        for json in [#"{}"#, #"{"data":[{}]}"#, #"{"data":[{"id":""}]}"#, #"{"data":[{"id":"a\nb"}]}"#] {
+            let sample = LlamaCppStatusClient(responseLoader: { url in
+                .response(statusCode: 200, data: Data((url.path == "/health" ? #"{"status":"ok"}"# : json).utf8))
+            }).sample()
+            XCTAssertEqual(sample.backendState.status, .disconnected)
+        }
+    }
+
+    func testLoopbackTransportRejectsAuthenticationChallenge() throws {
+        let server = try LoopbackHTTPTestServer(response: .authenticationRequired)
+        let result = LoopbackHTTPTransport().load(url: server.url)
+        XCTAssertEqual(result, .transportFailure)
+        XCTAssertEqual(server.requestCount, 1)
+    }
+
+    func testLoopbackTransportSupportsIPv6AndRejectsRemoteURLs() throws {
+        let server = try LoopbackHTTPTestServer(response: .ok(Data("ok".utf8)))
+        let transport = LoopbackHTTPTransport()
+        XCTAssertEqual(transport.load(url: URL(string: "http://[::1]:\(server.port)/test")!), .response(statusCode: 200, data: Data("ok".utf8)))
+        for url in ["http://localhost:8080/health", "http://192.0.2.1:8080/health", "https://127.0.0.1:8080/health", "http://user:pass@127.0.0.1:8080/health"] {
+            XCTAssertEqual(transport.load(url: URL(string: url)!), .transportFailure)
+        }
+    }
+
+    func testLlamaCppIsANamedBackend() {
+        XCTAssertNotNil(LocalBackendKind(rawValue: "llama.cpp"))
+    }
+
     func testRecentOnlyLocalAIActivityDoesNotPopulateActiveWorkload() {
         let recent = WorkloadActivity(
             kind: .localAIActivity,
@@ -294,6 +361,7 @@ private final class LoopbackHTTPTestServer: @unchecked Sendable {
     enum Response: Sendable {
         case ok(Data)
         case redirect(to: URL)
+        case authenticationRequired
         case waitForClientCancellation
     }
 
@@ -375,6 +443,8 @@ private final class LoopbackHTTPTestServer: @unchecked Sendable {
                 body: Data(),
                 on: connection
             )
+        case .authenticationRequired:
+            send(status: "401 Unauthorized", headers: ["WWW-Authenticate": "Basic realm=\"test\""], body: Data(), on: connection)
         case .waitForClientCancellation:
             observeClientCancellation(on: connection)
         }

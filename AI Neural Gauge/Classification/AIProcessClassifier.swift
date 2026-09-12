@@ -50,7 +50,13 @@ public struct AIProcessClassifier: Sendable {
 
         let alreadyClassified = Set((knownClassifications + helperClassifications).map(\.record.pid))
         let possibleClassifications = records.compactMap { record -> ClassifiedProcess? in
-            guard !alreadyClassified.contains(record.pid), hasWeakArgumentMatch(record) else { return nil }
+            guard !alreadyClassified.contains(record.pid) else { return nil }
+            if record.commandName == "llama-server" {
+                return ClassifiedProcess(record: record, confidence: .possibleHelper,
+                    reason: "Process name observed; backend identity and inference not verified",
+                    rootName: "llama.cpp (process observed)")
+            }
+            guard hasWeakArgumentMatch(record) else { return nil }
 
             let rootName = aiAncestor(for: record, recordsByPID: recordsByPID, knownPIDs: knownPIDs)
                 .flatMap { knownNameByPID[$0.pid] }

@@ -121,11 +121,11 @@ public enum MetricProvenance: String, Equatable, Sendable {
 public enum DiagnosticMetric: String, CaseIterable, Sendable {
     case aiCPU, aiMemory, systemCPU, memoryPressure, swap, power, lowPowerMode
     case thermal, perCoreCPU, gpu, processClassification, browserClassification
-    case codexSession, claudeSession, ollamaModel, lmStudioModel
+    case codexSession, claudeSession, ollamaModel, lmStudioModel, llamaCppModel
 
     public var provenance: MetricProvenance {
         switch self {
-        case .ollamaModel, .lmStudioModel: .backendReported
+        case .ollamaModel, .lmStudioModel, .llamaCppModel: .backendReported
         case .processClassification, .browserClassification, .codexSession, .claudeSession: .estimated
         default: .macOSSampled
         }
@@ -135,6 +135,7 @@ public enum DiagnosticMetric: String, CaseIterable, Sendable {
 public enum DiagnosticSource: String, CaseIterable, Sendable {
     case ollama
     case lmStudio
+    case llamaCpp
     case browser
     case codex
     case claudeCode
@@ -147,7 +148,7 @@ public enum DiagnosticSource: String, CaseIterable, Sendable {
 
     public var provenance: MetricProvenance {
         switch self {
-        case .ollama, .lmStudio: .backendReported
+        case .ollama, .lmStudio, .llamaCpp: .backendReported
         case .localAIActivity: .appReported
         case .browser, .codex, .claudeCode, .workloads: .estimated
         case .processList, .coreUsage, .gpu, .systemHealth: .macOSSampled
@@ -162,7 +163,7 @@ public enum DiagnosticSource: String, CaseIterable, Sendable {
 public extension WorkloadActivity.Kind {
     var provenance: MetricProvenance {
         switch self {
-        case .ollama, .lmStudio: .backendReported
+        case .ollama, .lmStudio, .llamaCpp: .backendReported
         case .localAIActivity: .appReported
         default: .estimated
         }

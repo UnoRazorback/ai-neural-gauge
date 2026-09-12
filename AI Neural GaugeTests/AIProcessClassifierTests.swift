@@ -2,6 +2,17 @@ import XCTest
 @testable import AI_Neural_Gauge
 
 final class AIProcessClassifierTests: XCTestCase {
+    func testLlamaServerNameIsObservationWithoutVerifiedIdentity() {
+        let result = AIProcessClassifier().classify([
+            record(pid: 301, ppid: 1, commandName: "llama-server", arguments: "/tmp/llama-server"),
+            record(pid: 302, ppid: 1, commandName: "llama-server-backup", arguments: "/tmp/llama-server-backup")
+        ])
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result.first?.confidence, .possibleHelper)
+        XCTAssertEqual(result.first?.rootName, "llama.cpp (process observed)")
+        XCTAssertEqual(result.first?.reason, "Process name observed; backend identity and inference not verified")
+    }
+
     func testClassifiesExactLocalOCRTargetsWithoutCreatingGenericMatches() {
         let records = [
             record(pid: 201, ppid: 1, commandName: "LocalOCR Studio", arguments: "/Applications/LocalOCR Studio.app/Contents/MacOS/LocalOCR Studio"),

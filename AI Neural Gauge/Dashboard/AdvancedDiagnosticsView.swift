@@ -264,6 +264,7 @@ struct AdvancedDiagnosticsView: View {
         let backend: LocalBackendKind? = switch source {
         case "ollama": .ollama
         case "lmStudio": .lmStudio
+        case "llamaCpp": .llamaCpp
         default: nil
         }
         return backend.flatMap { backend in
@@ -276,6 +277,7 @@ struct AdvancedDiagnosticsView: View {
             let source = switch backendState.backend {
             case .ollama: "ollama"
             case .lmStudio: "lmStudio"
+            case .llamaCpp: "llamaCpp"
             }
             return sourceAvailability[source] == nil
         }
@@ -287,6 +289,7 @@ struct AdvancedDiagnosticsView: View {
         case "codex": "Codex sessions"
         case "ollama": "Ollama"
         case "lmStudio": "LM Studio"
+        case "llamaCpp": "llama.cpp"
         case "browser": "Browser activity"
         case SamplingSource.processList.rawValue: "Process list"
         case SamplingSource.coreUsage.rawValue: "CPU cores"
@@ -298,7 +301,7 @@ struct AdvancedDiagnosticsView: View {
     }
 
     private func isOptionalBackendSource(_ source: String) -> Bool {
-        source == "ollama" || source == "lmStudio"
+        source == "ollama" || source == "lmStudio" || source == "llamaCpp"
     }
 }
 

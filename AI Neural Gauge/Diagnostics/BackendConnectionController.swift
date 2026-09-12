@@ -9,10 +9,12 @@ actor BackendConnectionController {
     }
 
     private let ollamaProbe: Probe
+    private let llamaCppProbe: Probe
     private let lmStudioProbe: Probe
     private let joinObserver: @Sendable (LocalBackendKind) async -> Void
     private let postAwaitObserver: @Sendable (LocalBackendKind, Bool) async -> Void
     private var inFlightOllama: InFlightProbe?
+    private var inFlightLlamaCpp: InFlightProbe?
     private var inFlightLMStudio: InFlightProbe?
 
     init(
@@ -22,11 +24,13 @@ actor BackendConnectionController {
         lmStudioProbe: @escaping Probe = {
             await Task.detached { LMStudioStatusClient().sample() }.value
         },
+        llamaCppProbe: @escaping Probe = { await Task.detached { LlamaCppStatusClient().sample() }.value },
         joinObserver: @escaping @Sendable (LocalBackendKind) async -> Void = { _ in },
         postAwaitObserver: @escaping @Sendable (LocalBackendKind, Bool) async -> Void = { _, _ in }
     ) {
         self.ollamaProbe = ollamaProbe
         self.lmStudioProbe = lmStudioProbe
+        self.llamaCppProbe = llamaCppProbe
         self.joinObserver = joinObserver
         self.postAwaitObserver = postAwaitObserver
     }
@@ -69,6 +73,22 @@ actor BackendConnectionController {
                 isCreator = true
                 inFlightLMStudio = operation
             }
+        case .llamaCpp:
+            if let current = inFlightLlamaCpp {
+                operation = current
+                isCreator = false
+                await joinObserver(.llamaCpp)
+            } else {
+                let probe = llamaCppProbe
+                operation = InFlightProbe(
+                    id: UUID(),
+                    task: Task {
+                        BackendDiagnostic(sample: await probe(), backend: .llamaCpp)
+                    }
+                )
+                isCreator = true
+                inFlightLlamaCpp = operation
+            }
         }
 
         let result = await operation.task.value
@@ -89,6 +109,10 @@ actor BackendConnectionController {
         case .lmStudio:
             if inFlightLMStudio?.id == operation.id {
                 inFlightLMStudio = nil
+            }
+        case .llamaCpp:
+            if inFlightLlamaCpp?.id == operation.id {
+                inFlightLlamaCpp = nil
             }
         }
     }

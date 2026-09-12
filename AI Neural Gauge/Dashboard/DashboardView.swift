@@ -420,7 +420,7 @@ enum DashboardActiveWorkloadSelection {
     static func select(from activities: [WorkloadActivity]) -> WorkloadActivity? {
         activities.first { activity in
             switch activity.kind {
-            case .ollama, .lmStudio:
+            case .ollama, .lmStudio, .llamaCpp:
                 false
             case .localAIActivity:
                 LocalAIActivityUI.isActive(activity)

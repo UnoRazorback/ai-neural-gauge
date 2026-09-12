@@ -17,6 +17,7 @@ public enum SourceAvailability: Equatable, Sendable {
 public enum LocalBackendKind: String, Equatable, Sendable {
     case ollama = "Ollama"
     case lmStudio = "LM Studio"
+    case llamaCpp = "llama.cpp"
 }
 
 public enum LocalBackendStatus: String, Equatable, Sendable {
@@ -187,14 +188,15 @@ public struct LocalModelSourceSample: Equatable, Sendable {
 private struct LocalModelSample: Sendable {
     let ollama: LocalModelSourceSample
     let lmStudio: LocalModelSourceSample
+    let llamaCpp: LocalModelSourceSample
     let sampledAt: Date
 
     var activities: [WorkloadActivity] {
-        ollama.activities + lmStudio.activities
+        ollama.activities + lmStudio.activities + llamaCpp.activities
     }
 
     var backendStates: [LocalBackendState] {
-        [ollama.backendState, lmStudio.backendState]
+        [ollama.backendState, lmStudio.backendState, llamaCpp.backendState]
     }
 }
 
@@ -210,6 +212,7 @@ public actor WorkloadSourceSampler {
     private var lastSuccessfulBackendStates: [LocalBackendState] = []
     private let localModelInterval: TimeInterval
     private let ollamaSample: @Sendable () -> LocalModelSourceSample
+    private let llamaCppSample: @Sendable () -> LocalModelSourceSample
     private let lmStudioSample: @Sendable () -> LocalModelSourceSample
     private let localModelSampleJoinObserver: @Sendable () async -> Void
     private let localAIActivitySample: @Sendable (Date) async -> LocalAIActivityLedgerSnapshot
@@ -218,12 +221,14 @@ public actor WorkloadSourceSampler {
         browser: BrowserActivityScanner = BrowserActivityScanner(),
         ollamaSample: @escaping @Sendable () -> LocalModelSourceSample = { OllamaStatusClient().sample() },
         lmStudioSample: @escaping @Sendable () -> LocalModelSourceSample = { LMStudioStatusClient().sample() },
+        llamaCppSample: @escaping @Sendable () -> LocalModelSourceSample = { LlamaCppStatusClient().sample() },
         localAIActivitySample: @escaping @Sendable (Date) async -> LocalAIActivityLedgerSnapshot = { _ in .notConfigured },
         localModelInterval: TimeInterval = 15
     ) {
         self.browser = browser
         self.ollamaSample = ollamaSample
         self.lmStudioSample = lmStudioSample
+        self.llamaCppSample = llamaCppSample
         self.localAIActivitySample = localAIActivitySample
         self.localModelInterval = max(15, localModelInterval)
         localModelSampleJoinObserver = {}
@@ -233,6 +238,7 @@ public actor WorkloadSourceSampler {
         browser: BrowserActivityScanner,
         ollamaSample: @escaping @Sendable () -> LocalModelSourceSample,
         lmStudioSample: @escaping @Sendable () -> LocalModelSourceSample,
+        llamaCppSample: @escaping @Sendable () -> LocalModelSourceSample = { LlamaCppStatusClient().sample() },
         localModelInterval: TimeInterval = 15,
         localModelSampleJoinObserver: @escaping @Sendable () async -> Void,
         localAIActivitySample: @escaping @Sendable (Date) async -> LocalAIActivityLedgerSnapshot = { _ in .notConfigured }
@@ -240,6 +246,7 @@ public actor WorkloadSourceSampler {
         self.browser = browser
         self.ollamaSample = ollamaSample
         self.lmStudioSample = lmStudioSample
+        self.llamaCppSample = llamaCppSample
         self.localAIActivitySample = localAIActivitySample
         self.localModelInterval = max(15, localModelInterval)
         self.localModelSampleJoinObserver = localModelSampleJoinObserver
@@ -272,6 +279,7 @@ public actor WorkloadSourceSampler {
                     ?? .failed(message: "Local endpoint has not been sampled."),
                 "lmStudio": localModels?.lmStudio.availability
                     ?? .failed(message: "Local endpoint has not been sampled."),
+                "llamaCpp": localModels?.llamaCpp.availability ?? .failed(message: "Local endpoint has not been sampled."),
                 "browser": browserResult.availability,
                 "localAIActivity": LocalAIActivityPresentation.sourceAvailability(
                     from: localAIActivityResult.state
@@ -299,12 +307,14 @@ public actor WorkloadSourceSampler {
 
             let ollamaSample = self.ollamaSample
             let lmStudioSample = self.lmStudioSample
+            let llamaCppSample = self.llamaCppSample
             let id = UUID()
             let task = Task<LocalModelSample, Never> {
                 await Self.offMain {
                     LocalModelSample(
                         ollama: ollamaSample(),
                         lmStudio: lmStudioSample(),
+                        llamaCpp: llamaCppSample(),
                         sampledAt: now
                     )
                 }
@@ -324,6 +334,7 @@ public actor WorkloadSourceSampler {
         LocalModelSample(
             ollama: retainingRecentBackendEvidence(in: sample.ollama),
             lmStudio: retainingRecentBackendEvidence(in: sample.lmStudio),
+            llamaCpp: retainingRecentBackendEvidence(in: sample.llamaCpp),
             sampledAt: sample.sampledAt
         )
     }

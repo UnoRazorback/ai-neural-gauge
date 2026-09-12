@@ -8,6 +8,7 @@ public struct WorkloadActivity: Equatable, Identifiable, Sendable {
         case codex = "Codex"
         case ollama = "Ollama"
         case lmStudio = "LM Studio"
+        case llamaCpp = "llama.cpp"
         case chatGPTWeb = "ChatGPT Web"
         case codexWeb = "Codex Web"
         case claudeWeb = "Claude Web"

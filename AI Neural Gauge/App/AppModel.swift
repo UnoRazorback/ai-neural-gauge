@@ -18,6 +18,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var lastAlert: GaugeAlert?
     @Published private(set) var explicitOllamaDiagnostic: BackendDiagnostic?
     @Published private(set) var explicitLMStudioDiagnostic: BackendDiagnostic?
+    @Published private(set) var explicitLlamaCppDiagnostic: BackendDiagnostic?
+    @Published private(set) var isTestingLlamaCpp = false
     @Published private(set) var isTestingOllama = false
     @Published private(set) var isTestingLMStudio = false
     let monitoringService: MonitoringService
@@ -120,7 +122,8 @@ final class AppModel: ObservableObject {
             notificationsEnabled: settings.notificationsEnabled,
             launchAtLoginStatus: launchAtLoginStatus,
             explicitOllama: explicitOllamaDiagnostic,
-            explicitLMStudio: explicitLMStudioDiagnostic
+            explicitLMStudio: explicitLMStudioDiagnostic,
+            explicitLlamaCpp: explicitLlamaCppDiagnostic
         )
     }
 
@@ -139,6 +142,10 @@ final class AppModel: ObservableObject {
             isTestingLMStudio = true
             defer { isTestingLMStudio = false }
             explicitLMStudioDiagnostic = await backendConnectionController.test(.lmStudio)
+        case .llamaCpp:
+            isTestingLlamaCpp = true
+            defer { isTestingLlamaCpp = false }
+            explicitLlamaCppDiagnostic = await backendConnectionController.test(.llamaCpp)
         }
     }
 
@@ -146,6 +153,7 @@ final class AppModel: ObservableObject {
         switch backend {
         case .ollama: isTestingOllama
         case .lmStudio: isTestingLMStudio
+        case .llamaCpp: isTestingLlamaCpp
         }
     }
 
@@ -255,7 +263,8 @@ final class AppModel: ObservableObject {
             notificationPreferenceEnabled: settings.notificationsEnabled,
             backendStates: DiagnosticsBackendStates(
                 ollama: diagnosticsBackend(.ollama, in: snapshot),
-                lmStudio: diagnosticsBackend(.lmStudio, in: snapshot)
+                lmStudio: diagnosticsBackend(.lmStudio, in: snapshot),
+                llamaCpp: diagnosticsBackend(.llamaCpp, in: snapshot)
             ),
             localAIActivity: diagnosticsLocalAIActivity(snapshot.localAIActivityState)
         ))

@@ -89,20 +89,24 @@ enum DiagnosticsBackendAvailability: Equatable, Sendable {
 
 struct DiagnosticsBackendStates: Equatable, Sendable {
     let ollama: DiagnosticsBackendAvailability
+    let llamaCpp: DiagnosticsBackendAvailability
     let lmStudio: DiagnosticsBackendAvailability
 
     init(
         ollama: DiagnosticsBackendAvailability = .unavailable,
-        lmStudio: DiagnosticsBackendAvailability = .unavailable
+        lmStudio: DiagnosticsBackendAvailability = .unavailable,
+        llamaCpp: DiagnosticsBackendAvailability = .unavailable
     ) {
         self.ollama = ollama
         self.lmStudio = lmStudio
+        self.llamaCpp = llamaCpp
     }
 
     func availability(for backend: LocalBackendKind) -> DiagnosticsBackendAvailability {
         switch backend {
         case .ollama: ollama
         case .lmStudio: lmStudio
+        case .llamaCpp: llamaCpp
         }
     }
 }
@@ -154,6 +158,7 @@ enum DiagnosticsReport {
             "App notifications: \(context.notificationPreferenceEnabled ? "enabled" : "disabled")",
             "Ollama: \(context.backendStates.availability(for: .ollama).renderedValue)",
             "LM Studio: \(context.backendStates.availability(for: .lmStudio).renderedValue)",
+            "llama.cpp: \(context.backendStates.availability(for: .llamaCpp).renderedValue)",
             "Local AI Activity: \(context.localAIActivity.renderedValue)",
             "Review this text before sharing it."
         ].joined(separator: "\n")

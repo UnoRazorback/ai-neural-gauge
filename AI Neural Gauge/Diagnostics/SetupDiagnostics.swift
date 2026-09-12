@@ -182,6 +182,7 @@ enum SetupLaunchAtLoginDiagnostic: Equatable, Sendable {
 struct SetupDiagnosticState: Equatable, Sendable {
     let core: CoreMonitoringDiagnostic
     let ollama: BackendDiagnostic
+    let llamaCpp: BackendDiagnostic
     let lmStudio: BackendDiagnostic
     let notifications: SetupNotificationDiagnostic
     let launchAtLogin: SetupLaunchAtLoginDiagnostic
@@ -190,12 +191,14 @@ struct SetupDiagnosticState: Equatable, Sendable {
         core: CoreMonitoringDiagnostic,
         ollama: BackendDiagnostic,
         lmStudio: BackendDiagnostic,
+        llamaCpp: BackendDiagnostic = .notDetected(.llamaCpp),
         notifications: SetupNotificationDiagnostic,
         launchAtLogin: SetupLaunchAtLoginDiagnostic
     ) {
         self.core = core
         self.ollama = ollama
         self.lmStudio = lmStudio
+        self.llamaCpp = llamaCpp
         self.notifications = notifications
         self.launchAtLogin = launchAtLogin
     }
@@ -207,7 +210,8 @@ struct SetupDiagnosticState: Equatable, Sendable {
         notificationsEnabled: Bool,
         launchAtLoginStatus: LaunchAtLoginStatus,
         explicitOllama: BackendDiagnostic? = nil,
-        explicitLMStudio: BackendDiagnostic? = nil
+        explicitLMStudio: BackendDiagnostic? = nil,
+        explicitLlamaCpp: BackendDiagnostic? = nil
     ) {
         core = CoreMonitoringDiagnostic(snapshot: snapshot, isPaused: isPaused)
         ollama = explicitOllama
@@ -216,6 +220,9 @@ struct SetupDiagnosticState: Equatable, Sendable {
         lmStudio = explicitLMStudio
             ?? snapshot.localBackendStates.first { $0.backend == .lmStudio }.map(BackendDiagnostic.init(state:))
             ?? .notDetected(.lmStudio)
+        llamaCpp = explicitLlamaCpp
+            ?? snapshot.localBackendStates.first { $0.backend == .llamaCpp }.map(BackendDiagnostic.init(state:))
+            ?? .notDetected(.llamaCpp)
         notifications = SetupNotificationDiagnostic(
             presentation: notificationPresentation,
             notificationsEnabled: notificationsEnabled
@@ -227,6 +234,7 @@ struct SetupDiagnosticState: Equatable, Sendable {
         switch backend {
         case .ollama: ollama
         case .lmStudio: lmStudio
+        case .llamaCpp: llamaCpp
         }
     }
 }

@@ -312,6 +312,7 @@ struct SetupDiagnosticsView: View {
 
                 backendRow(.ollama)
                 backendRow(.lmStudio)
+                backendRow(.llamaCpp)
 
                 SetupStatusRow(
                     item: .notifications(model.setupDiagnostics.notifications),
@@ -434,6 +435,8 @@ private struct BackendTroubleshootingButton: View {
         switch backend {
         case .ollama:
             "Ollama: Start Ollama, then confirm its local service is available on 127.0.0.1. AI Neural Gauge never searches the network."
+        case .llamaCpp:
+            "llama.cpp: Observes health and model metadata on this Mac at port 8080. Loaded does not mean inference is active; process identity and Metal use are not verified."
         case .lmStudio:
             "LM Studio: Start LM Studio's local server. A loaded model may still report activity unavailable."
         }

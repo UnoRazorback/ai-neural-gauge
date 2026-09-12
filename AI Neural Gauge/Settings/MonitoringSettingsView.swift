@@ -51,7 +51,7 @@ struct MonitoringSettingsView: View {
             }
 
             Section("Local backend checks") {
-                Text("Scheduled Ollama and LM Studio checks have a 15-second minimum interval. Refresh Now requests an immediate loopback-only sample. Use Setup for individual connection tests and local troubleshooting guidance.")
+                Text("Scheduled Ollama, LM Studio, and llama.cpp checks have a 15-second minimum interval. Refresh Now requests an immediate loopback-only sample. Use Setup for individual connection tests and local troubleshooting guidance.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

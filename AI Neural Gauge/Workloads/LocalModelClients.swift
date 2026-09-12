@@ -85,6 +85,7 @@ enum LoopbackResponse: Equatable, Sendable {
     case response(statusCode: Int, data: Data)
     case noResponse
     case transportFailure
+    case connectionRefused
     case timedOut
     case responseTooLarge
 }
@@ -193,7 +194,7 @@ private enum LocalModelResponseClassifier {
                 message: "Local endpoint did not provide a response.",
                 sampledAt: sampledAt
             )
-        case .transportFailure:
+        case .transportFailure, .connectionRefused:
             return .failed(
                 backend: backend,
                 message: "Local endpoint could not be reached.",
@@ -312,7 +313,7 @@ final class LoopbackHTTPTransport: @unchecked Sendable {
         else {
             return false
         }
-        return host == "127.0.0.1" || host == "::1"
+        return host == "127.0.0.1" || host == "::1" || host == "[::1]"
     }
 }
 
@@ -321,6 +322,16 @@ private final class LoopbackSessionDelegate: NSObject, URLSessionDataDelegate, U
 
     init(state: LoopbackRequestState) {
         self.state = state
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        state.complete(.transportFailure)
+        completionHandler(.cancelAuthenticationChallenge, nil)
     }
 
     func urlSession(
@@ -424,6 +435,8 @@ private final class LoopbackRequestState: @unchecked Sendable {
         let response: LoopbackResponse
         if let urlError = error as? URLError, urlError.code == .timedOut {
             response = .timedOut
+        } else if let urlError = error as? URLError, urlError.code == .cannotConnectToHost {
+            response = .connectionRefused
         } else if error != nil {
             response = .transportFailure
         } else {
@@ -445,5 +458,52 @@ private final class LoopbackRequestState: @unchecked Sendable {
         completedResponse = response
         lock.unlock()
         completion.signal()
+    }
+}
+
+/// Metadata observation only: this does not attest the server binary, model file,
+/// Metal use, or active inference. Never requests prompts, slots, or model loading.
+public struct LlamaCppStatusClient: LocalModelSampling, Sendable {
+    private let responseLoader: @Sendable (URL) -> LoopbackResponse
+
+    public init() { responseLoader = LoopbackClient.load }
+    init(responseLoader: @escaping @Sendable (URL) -> LoopbackResponse) {
+        self.responseLoader = responseLoader
+    }
+
+    public func sample(now: Date) -> LocalModelSourceSample {
+        var origin = "http://127.0.0.1:8080"
+        var health = responseLoader(URL(string: origin + "/health")!)
+        // Only refused connections permit family fallback. Once a server answers,
+        // bind metadata to that family; never combine observations from two servers.
+        if health == .connectionRefused {
+            origin = "http://[::1]:8080"
+            health = responseLoader(URL(string: origin + "/health")!)
+        }
+        guard case let .response(status, data) = health, status == 200,
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              object["status"] as? String == "ok" else {
+            return .failed(backend: .llamaCpp, message: "llama.cpp health unavailable.", sampledAt: now)
+        }
+        return LocalModelResponseClassifier.sample(
+            response: responseLoader(URL(string: origin + "/v1/models")!),
+            backend: .llamaCpp, sampledAt: now, parser: Self.activities
+        )
+    }
+
+    private static func activities(_ data: Data) -> [WorkloadActivity]? {
+        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let models = object["data"] as? [[String: Any]], models.count <= 64 else { return nil }
+        var result: [WorkloadActivity] = []
+        for model in models {
+            guard let id = model["id"] as? String, !id.isEmpty, id.utf8.count <= 512,
+                  id.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return nil }
+            // Servers may report a model path as their id. Keep only its basename.
+            let name = id.replacingOccurrences(of: "\\", with: "/").split(separator: "/").last.map(String.init) ?? ""
+            guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            result.append(WorkloadActivity(kind: .llamaCpp, title: name, model: name,
+                route: .local, detailNote: "Backend observed · Loaded · Activity unavailable"))
+        }
+        return result
     }
 }

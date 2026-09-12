@@ -2,6 +2,35 @@ import XCTest
 @testable import AI_Neural_Gauge
 
 final class SourceAvailabilityTests: XCTestCase {
+    func testLlamaServerDeathExpiresEvidenceAndRestartReplacesModel() async {
+        let counter = InvocationCounter()
+        let sampler = WorkloadSourceSampler(
+            ollamaSample: { .idle(backend: .ollama, sampledAt: .now) },
+            lmStudioSample: { .idle(backend: .lmStudio, sampledAt: .now) },
+            llamaCppSample: {
+                counter.incrementSynchronously()
+                let index = counter.valueSynchronously()
+                let time = Date(timeIntervalSince1970: [0, 100, 115, 250, 265][min(index, 4)])
+                if index == 2 || index == 3 { return .failed(backend: .llamaCpp, message: "Unavailable", sampledAt: time) }
+                return LlamaCppStatusClient(responseLoader: { url in
+                    .response(statusCode: 200, data: Data((url.path == "/health" ? #"{"status":"ok"}"# : (index == 1 ? #"{"data":[{"id":"gemma"}]}"# : #"{"data":[{"id":"gpt-oss"}]}"#)).utf8))
+                }).sample(now: time)
+            }
+        )
+        let first = await sampler.sample(now: Date(timeIntervalSince1970: 100), forceLocalModels: true)
+        XCTAssertEqual(first.backendStates.first { $0.backend == .llamaCpp }?.model, "gemma")
+        XCTAssertEqual(first.sources["llamaCpp"], .available)
+        let dead = await sampler.sample(now: Date(timeIntervalSince1970: 115), forceLocalModels: true)
+        XCTAssertEqual(dead.backendStates.first { $0.backend == .llamaCpp }?.isStale, true)
+        XCTAssertFalse(dead.activities.contains { $0.kind == .llamaCpp })
+        let expired = await sampler.sample(now: Date(timeIntervalSince1970: 250), forceLocalModels: true)
+        XCTAssertEqual(expired.backendStates.first { $0.backend == .llamaCpp }?.status, .disconnected)
+        XCTAssertNil(expired.backendStates.first { $0.backend == .llamaCpp }?.model)
+        let restarted = await sampler.sample(now: Date(timeIntervalSince1970: 265), forceLocalModels: true)
+        XCTAssertEqual(restarted.backendStates.first { $0.backend == .llamaCpp }?.model, "gpt-oss")
+        XCTAssertEqual(restarted.backendStates.first { $0.backend == .llamaCpp }?.isStale, false)
+    }
+
     func testMixedBackendSnapshotKeepsDisconnectedDetailIndividualAndAggregateFalse() {
         let disconnected = LocalBackendState(
             backend: .ollama,
