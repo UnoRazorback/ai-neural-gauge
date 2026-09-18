@@ -34,6 +34,7 @@ final class DashboardPresentationTests: XCTestCase {
         let presentation = DashboardPresentation.make(snapshot: snapshot(activities: [active]), now: now)
 
         XCTAssertEqual(presentation.primaryWorkload.state, .generating)
+        XCTAssertEqual(presentation.primaryWorkload.stateTitle, "Generating")
         XCTAssertEqual(presentation.primaryWorkload.title, active.title)
         XCTAssertEqual(presentation.primaryWorkload.operation, "Summarizing")
         XCTAssertEqual(presentation.primaryWorkload.route, "On device")
@@ -179,7 +180,7 @@ final class DashboardPresentationTests: XCTestCase {
         XCTAssertEqual(presentation.recentActivity.map(\.title), [recent.title])
     }
 
-    func testRecentAppReportIsRecentlyActiveAndDoesNotClaimAnswerCorrectness() throws {
+    func testRecentAppReportCarriesSharedExecutionDisclosureWithoutChangingAdapterDetail() throws {
         let recent = WorkloadActivity(
             kind: .localAIActivity,
             title: "Apple Foundation Models · LocalOCR Studio",
@@ -191,11 +192,19 @@ final class DashboardPresentationTests: XCTestCase {
         )
 
         let presentation = DashboardPresentation.make(snapshot: snapshot(activities: [recent]), now: now)
-        let recentCopy = try XCTUnwrap(presentation.recentActivity.first?.detail)
+        let recentActivity = try XCTUnwrap(presentation.recentActivity.first)
+        let recentCopy = try XCTUnwrap(recentActivity.detail)
 
         XCTAssertEqual(presentation.primaryWorkload.state, .recentlyActive)
-        XCTAssertTrue(recentCopy.contains("Completed"))
-        XCTAssertFalse(recentCopy.localizedCaseInsensitiveContains("accurate"))
+        XCTAssertEqual(recentCopy, recent.detailNote)
+        XCTAssertEqual(
+            presentation.primaryWorkload.completionDisclosure,
+            "Completion reports execution, not answer correctness."
+        )
+        XCTAssertEqual(
+            recentActivity.completionDisclosure,
+            "Completion reports execution, not answer correctness."
+        )
     }
 
     func testRecentActivityWithoutSafeDetailDoesNotInventCompletion() throws {
@@ -213,6 +222,8 @@ final class DashboardPresentationTests: XCTestCase {
 
         XCTAssertEqual(presentation.primaryWorkload.state, .recentlyActive)
         XCTAssertNil(try XCTUnwrap(presentation.recentActivity.first).detail)
+        XCTAssertNil(presentation.primaryWorkload.completionDisclosure)
+        XCTAssertNil(try XCTUnwrap(presentation.recentActivity.first).completionDisclosure)
     }
 
     func testConfiguredSourceWithoutActivityIsUnverifiedAndUnavailableSourceIsUnavailable() {

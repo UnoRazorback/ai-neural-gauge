@@ -153,6 +153,17 @@ struct PrimaryWorkloadPresentation: Equatable {
     let model: String?
     let modelQualification: String
     let provenance: ObservationProvenance
+    let completionDisclosure: String?
+
+    var stateTitle: String {
+        switch state {
+        case .generating: "Generating"
+        case .recentlyActive: "Recently active"
+        case .loadedIdle: "Loaded / idle"
+        case .unavailable: "Unavailable"
+        case .unverified: "Unverified"
+        }
+    }
 
     fileprivate static func active(activity: WorkloadActivity) -> Self {
         let detail = activity.detailNote?.split(separator: " · ").map(String.init) ?? []
@@ -163,7 +174,8 @@ struct PrimaryWorkloadPresentation: Equatable {
             route: detail.dropFirst().first,
             model: nil,
             modelQualification: "Model unavailable",
-            provenance: activity.provenance
+            provenance: activity.provenance,
+            completionDisclosure: nil
         )
     }
 
@@ -176,7 +188,8 @@ struct PrimaryWorkloadPresentation: Equatable {
             route: detail.dropFirst().first,
             model: nil,
             modelQualification: "Model unavailable",
-            provenance: activity.provenance
+            provenance: activity.provenance,
+            completionDisclosure: DashboardActivityDisclosure.forCompletedActivity(activity)
         )
     }
 
@@ -189,7 +202,8 @@ struct PrimaryWorkloadPresentation: Equatable {
             route: WorkloadRoute.local.rawValue,
             model: model,
             modelQualification: model == nil ? "Model unavailable" : "Backend-reported model",
-            provenance: backend.provenance
+            provenance: backend.provenance,
+            completionDisclosure: nil
         )
     }
 
@@ -224,7 +238,8 @@ struct PrimaryWorkloadPresentation: Equatable {
                 route: nil,
                 model: nil,
                 modelQualification: "Qualification unavailable",
-                provenance: .appReported
+                provenance: .appReported,
+                completionDisclosure: nil
             )
         }
         return Self(
@@ -234,8 +249,18 @@ struct PrimaryWorkloadPresentation: Equatable {
             route: nil,
             model: nil,
             modelQualification: "Qualification unavailable",
-            provenance: .estimated
+            provenance: .estimated,
+            completionDisclosure: nil
         )
+    }
+}
+
+private enum DashboardActivityDisclosure {
+    static let completion = "Completion reports execution, not answer correctness."
+
+    static func forCompletedActivity(_ activity: WorkloadActivity) -> String? {
+        guard activity.detailNote?.contains("Completed") == true else { return nil }
+        return completion
     }
 }
 
@@ -243,10 +268,12 @@ struct RecentActivityPresentation: Equatable {
     let title: String
     let detail: String?
     let provenance: ObservationProvenance
+    let completionDisclosure: String?
 
     init(activity: WorkloadActivity) {
         title = activity.title
         detail = activity.detailNote
         provenance = activity.provenance
+        completionDisclosure = DashboardActivityDisclosure.forCompletedActivity(activity)
     }
 }

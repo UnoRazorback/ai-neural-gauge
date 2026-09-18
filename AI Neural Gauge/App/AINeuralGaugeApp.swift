@@ -486,31 +486,7 @@ private enum DashboardUITestScenario: String {
             validationCounts: [:]
         )
         let safeActivities = LocalAIActivityPresentation.activities(from: records, now: timestamp)
-        guard let active = safeActivities.first(where: { $0.detailNote?.hasSuffix("Active") == true }),
-              let recent = safeActivities.first(where: { $0.detailNote?.contains("Completed") == true })
-        else { return [] }
-        let completedDetail = recent.detailNote ?? "Completed"
-
-        return [
-            WorkloadActivity(
-                kind: active.kind,
-                title: active.title,
-                route: active.route,
-                lastActivity: active.lastActivity,
-                detailNote: "Generating · On device · Active",
-                sourceID: active.sourceID,
-                provenance: active.provenance
-            ),
-            WorkloadActivity(
-                kind: recent.kind,
-                title: recent.title,
-                route: recent.route,
-                lastActivity: recent.lastActivity,
-                detailNote: "\(completedDetail) · Completion reports execution, not answer correctness.",
-                sourceID: recent.sourceID,
-                provenance: recent.provenance
-            )
-        ]
+        return safeActivities
     }
 
     private func record(state: LocalAIState, timestamp: Date) -> LocalAIActivityRecord {

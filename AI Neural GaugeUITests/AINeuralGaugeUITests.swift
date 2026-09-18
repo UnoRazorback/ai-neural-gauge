@@ -198,10 +198,15 @@ final class AINeuralGaugeUITests: XCTestCase {
         }
         let activeText = accessibilityText(of: activeWorkload)
         XCTAssertTrue(activeText.contains("Generating"))
+        XCTAssertTrue(activeText.contains("Summarizing"))
         XCTAssertTrue(activeText.contains("On device"))
         XCTAssertTrue(activeText.contains("Reported by a participating app"))
         XCTAssertTrue(activeText.contains("Model unavailable"))
         XCTAssertFalse(activeText.contains("Backend-reported model"))
+        assertDashboardAccessibilityContentDoesNotContainPrivateRuntime(
+            activeLocal,
+            summaries: [activeWorkload]
+        )
         activeLocal.terminate()
 
         let loadedIdle = makeApplication(settingsSuiteName: freshSettingsSuiteName())
@@ -223,6 +228,10 @@ final class AINeuralGaugeUITests: XCTestCase {
         let loadedText = accessibilityText(of: loadedWorkload)
         XCTAssertTrue(loadedText.contains("Loaded / idle"))
         XCTAssertFalse(loadedText.contains("Generating"))
+        assertDashboardAccessibilityContentDoesNotContainPrivateRuntime(
+            loadedIdle,
+            summaries: [loadedWorkload]
+        )
         loadedIdle.terminate()
 
         let unavailable = makeApplication(settingsSuiteName: freshSettingsSuiteName())
@@ -246,6 +255,10 @@ final class AINeuralGaugeUITests: XCTestCase {
         XCTAssertFalse(unavailableText.contains("0"))
         XCTAssertFalse(unavailableText.contains("Idle"))
         XCTAssertFalse(unavailableText.contains("No AI use"))
+        assertDashboardAccessibilityContentDoesNotContainPrivateRuntime(
+            unavailable,
+            summaries: [unavailableWorkload]
+        )
 
         unavailable.terminate()
 
@@ -268,6 +281,7 @@ final class AINeuralGaugeUITests: XCTestCase {
                 .firstMatch
                 .waitForExistence(timeout: 5)
         )
+        assertDashboardAccessibilityContentDoesNotContainPrivateRuntime(completed, summaries: [])
     }
 
     func testLocalAIActivityProvenanceAndEmptyStates() async {
@@ -761,6 +775,18 @@ final class AINeuralGaugeUITests: XCTestCase {
         if let value = element.value as? String, !value.isEmpty { return value }
         if !element.label.isEmpty { return element.label }
         return element.title
+    }
+
+    @MainActor
+    private static func assertDashboardAccessibilityContentDoesNotContainPrivateRuntime(
+        _ app: XCUIApplication,
+        summaries: [XCUIElement]
+    ) {
+        let forbiddenRuntime = "SystemLanguageModel.default"
+        let renderedText = app.windows["dashboard"].staticTexts.allElementsBoundByIndex
+            .map(accessibilityText(of:))
+        let content = (summaries.map(accessibilityText(of:)) + renderedText).joined(separator: "\n")
+        XCTAssertFalse(content.contains(forbiddenRuntime))
     }
 
     @MainActor

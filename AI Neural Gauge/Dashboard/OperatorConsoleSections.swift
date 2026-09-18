@@ -188,6 +188,9 @@ struct OperatorConsoleView: View {
                         if let detail = activity.detail {
                             Text(detail).font(.callout).foregroundStyle(.secondary)
                         }
+                        if let completionDisclosure = activity.completionDisclosure {
+                            Text(completionDisclosure).font(.caption).foregroundStyle(.secondary)
+                        }
                         ProvenanceBadge(provenance: activity.provenance)
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -284,6 +287,9 @@ struct ActiveWorkloadInstrument: View {
                 if let route = workload.route {
                     Label(route, systemImage: "arrow.triangle.branch").font(.callout)
                 }
+                if let completionDisclosure = workload.completionDisclosure {
+                    Text(completionDisclosure).font(.caption).foregroundStyle(.secondary)
+                }
                 Divider()
                 Text(workload.model ?? workload.modelQualification)
                     .font(.callout)
@@ -311,13 +317,7 @@ struct ActiveWorkloadInstrument: View {
     }
 
     private var stateTitle: String {
-        switch workload.state {
-        case .generating: workload.operation ?? "Active"
-        case .recentlyActive: "Recently active"
-        case .loadedIdle: "Loaded / idle"
-        case .unavailable: "Unavailable"
-        case .unverified: "Unverified"
-        }
+        workload.stateTitle
     }
 
     private var symbol: String {
@@ -332,7 +332,7 @@ struct ActiveWorkloadInstrument: View {
     private var summary: String {
         ["Active workload", workload.title, stateTitle,
          workload.operation == stateTitle ? nil : workload.operation,
-         workload.route, workload.model, workload.modelQualification,
+         workload.route, workload.completionDisclosure, workload.model, workload.modelQualification,
          workload.provenance.accessibilityDescription]
             .compactMap { $0 }.joined(separator: ", ")
     }
