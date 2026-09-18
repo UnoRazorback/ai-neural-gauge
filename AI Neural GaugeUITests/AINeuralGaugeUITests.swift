@@ -727,6 +727,7 @@ final class AINeuralGaugeUITests: XCTestCase {
         let cancel = app.sheets.firstMatch.buttons["Cancel"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 5))
         cancel.click()
+        XCTAssertTrue(app.sheets.firstMatch.waitForNonExistence(timeout: 5), "Cancel must dismiss the preset confirmation before checking unchanged values.")
         assertBalancedAlertValues(in: app)
 
         choosePreset("Quiet", in: app)
@@ -736,7 +737,10 @@ final class AINeuralGaugeUITests: XCTestCase {
         )
         let applyQuiet = app.sheets.firstMatch.buttons["Apply Quiet"]
         XCTAssertTrue(applyQuiet.waitForExistence(timeout: 5))
-        applyQuiet.click()
+        // Native alert hit-testing can report invalid display geometry. Return activates
+        // its existing default action without relying on the button's screen coordinates.
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(app.sheets.firstMatch.waitForNonExistence(timeout: 5), "Apply Quiet must dismiss the preset confirmation before checking applied values.")
         assertStepperValue(90, displayedText: "AI CPU threshold: 90%", identifier: "alerts.cpuThreshold", in: app)
         assertStepperValue(7, displayedText: "AI memory threshold: 7 GB", identifier: "alerts.memoryThreshold", in: app)
         XCTAssertEqual(app.popUpButtons["alerts.cpuDuration"].value as? String, "5 minutes")
@@ -752,7 +756,8 @@ final class AINeuralGaugeUITests: XCTestCase {
         )
         let applyReset = app.sheets.firstMatch.buttons["Reset to Balanced"]
         XCTAssertTrue(applyReset.waitForExistence(timeout: 5))
-        applyReset.click()
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(app.sheets.firstMatch.waitForNonExistence(timeout: 5), "Reset must dismiss the preset confirmation before checking restored values.")
         assertBalancedAlertValues(in: app)
     }
 
