@@ -100,16 +100,21 @@ struct SystemHealthPresentation: Equatable {
     let memoryPressure: MemoryPressureLevel
     let thermalState: ThermalState
 
+    var explanation: String {
+        "Memory pressure: \(memoryPressure.rawValue). Thermal: \(thermalState.displayTitle)."
+    }
+
     static func make(snapshot: DashboardSnapshot) -> Self {
         let title: String
-        if !snapshot.isAvailable || snapshot.health.memoryPressure == .unavailable || snapshot.health.thermalState == .unavailable {
-            title = "System health unavailable"
-        } else if snapshot.health.memoryPressure == .critical {
+        // Missing telemetry must not suppress an independently observed warning.
+        if snapshot.health.memoryPressure == .critical {
             title = "Memory pressure critical"
         } else if snapshot.health.thermalState == .serious || snapshot.health.thermalState == .critical {
             title = "Thermal pressure high"
         } else if snapshot.health.memoryPressure == .warning || snapshot.health.thermalState == .fair {
             title = "System pressure elevated"
+        } else if !snapshot.isAvailable || snapshot.health.memoryPressure == .unavailable || snapshot.health.thermalState == .unavailable {
+            title = "System health unavailable"
         } else {
             title = "System healthy"
         }

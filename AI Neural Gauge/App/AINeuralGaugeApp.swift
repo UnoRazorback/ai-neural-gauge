@@ -87,8 +87,10 @@ struct AINeuralGaugeApp: App {
             )
         } else if let dashboardScenario {
             monitoringService = MonitoringService(
-                collector: UITestSnapshotCollector(
-                    snapshot: Self.dashboardScenarioFixture(dashboardScenario)
+                collector: UITestDashboardScenarioCollector(
+                    snapshot: Self.dashboardScenarioFixture(dashboardScenario),
+                    delayFixture: arguments.contains("--ui-test-dashboard-delay-fixture"),
+                    withholdFixture: arguments.contains("--ui-test-dashboard-withhold-fixture")
                 ),
                 automaticallyStarts: true
             )
@@ -278,7 +280,7 @@ struct AINeuralGaugeApp: App {
     }
 
 #if DEBUG
-    private static func dashboardScenarioFixture(
+    fileprivate static func dashboardScenarioFixture(
         _ scenario: DashboardUITestScenario,
         at timestamp: Date = .now
     ) -> DashboardSnapshot {
@@ -386,22 +388,54 @@ struct AINeuralGaugeApp: App {
 }
 
 #if DEBUG
+/// Emitted by the same DashboardView body that renders this snapshot, not merely
+/// by the collector. It lets the capture host wait for SwiftUI to consume it.
+struct UITestDashboardRenderedSnapshotKey: PreferenceKey {
+    static let defaultValue: DashboardSnapshot? = nil
+    static func reduce(value: inout DashboardSnapshot?, nextValue: () -> DashboardSnapshot?) {
+        value = nextValue() ?? value
+    }
+}
+
+private actor UITestDashboardScenarioCollector: SnapshotCollecting {
+    let snapshot: DashboardSnapshot
+    let delayFixture: Bool
+    let withholdFixture: Bool
+
+    init(snapshot: DashboardSnapshot, delayFixture: Bool, withholdFixture: Bool) {
+        self.snapshot = snapshot
+        self.delayFixture = delayFixture
+        self.withholdFixture = withholdFixture
+    }
+
+    func collect(forceWorkloads: Bool) async -> DashboardSnapshot {
+        if withholdFixture { return .unavailable }
+        if delayFixture { try? await Task.sleep(for: .seconds(8)) }
+        return snapshot
+    }
+}
+
 /// Native environment and window overrides exist only in the explicit dashboard fixture.
 private struct UITestDashboardEnvironment: ViewModifier {
     @Environment(\.dynamicTypeSize) private var inheritedTypeSize
+    @State private var renderedSnapshot: DashboardSnapshot?
 
     func body(content: Content) -> some View {
         let arguments = ProcessInfo.processInfo.arguments
         let isScenario = DashboardUITestScenario(arguments: arguments) != nil
         content
+            .onPreferenceChange(UITestDashboardRenderedSnapshotKey.self) { renderedSnapshot = $0 }
             .environment(\.dynamicTypeSize, isScenario && arguments.contains("--ui-test-dashboard-increased-text") ? .accessibility3 : inheritedTypeSize)
             .preferredColorScheme(isScenario ? colorScheme(arguments) : nil)
             .background {
-                if isScenario,
+                if let scenario = DashboardUITestScenario(arguments: arguments),
                    let index = arguments.firstIndex(of: "--ui-test-dashboard-width"),
                    arguments.indices.contains(index + 1),
                    let width = Int(arguments[index + 1]), [720, 1200].contains(width) {
-                    UITestDashboardWindowSize(width: CGFloat(width), screenshotURL: screenshotURL(arguments))
+                    UITestDashboardWindowSize(
+                        width: CGFloat(width), screenshotURL: screenshotURL(arguments),
+                        scenario: scenario, renderedSnapshot: renderedSnapshot
+                    )
                 }
             }
     }
@@ -430,7 +464,8 @@ private struct UITestDashboardEnvironment: ViewModifier {
               directory.lastPathComponent.hasPrefix("ai-neural-gauge-dashboard-task4-captures-"),
               ["laptop-light.png", "wide-light.png", "laptop-dark.png", "laptop-increased-text.png"].contains(url.lastPathComponent),
               FileManager.default.fileExists(atPath: directory.path),
-              !FileManager.default.fileExists(atPath: url.path) else { return nil }
+              !FileManager.default.fileExists(atPath: url.path),
+              !FileManager.default.fileExists(atPath: url.appendingPathExtension("status").path) else { return nil }
         return url
     }
 }
@@ -438,19 +473,29 @@ private struct UITestDashboardEnvironment: ViewModifier {
 private struct UITestDashboardWindowSize: NSViewRepresentable {
     let width: CGFloat
     let screenshotURL: URL?
+    let scenario: DashboardUITestScenario
+    let renderedSnapshot: DashboardSnapshot?
 
     func makeNSView(context: Context) -> WindowSizeView {
         let view = WindowSizeView()
         view.requestedWidth = width
         view.screenshotURL = screenshotURL
+        view.scenario = scenario
+        view.renderedSnapshot = renderedSnapshot
         return view
     }
 
-    func updateNSView(_ nsView: WindowSizeView, context: Context) {}
+    func updateNSView(_ nsView: WindowSizeView, context: Context) {
+        nsView.renderedSnapshot = renderedSnapshot
+    }
 
     final class WindowSizeView: NSView {
         var requestedWidth: CGFloat = 720
         var screenshotURL: URL?
+        var scenario: DashboardUITestScenario = .activeLocal
+        var renderedSnapshot: DashboardSnapshot?
+        private var captureStarted = false
+        private var captureFinished = false
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
@@ -459,21 +504,64 @@ private struct UITestDashboardWindowSize: NSViewRepresentable {
                 frame.size = NSSize(width: self.requestedWidth, height: 760)
                 window.setFrame(frame, display: true)
                 window.center()
-                // Capture the real live content view after its first fixture sample
-                // and layout, never the desktop or a second/mock view hierarchy.
-                if let screenshotURL = self.screenshotURL {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                        guard let content = window.contentView,
-                              let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return }
-                        window.effectiveAppearance.performAsCurrentDrawingAppearance {
-                            content.displayIfNeeded()
-                            content.cacheDisplay(in: content.bounds, to: bitmap)
-                        }
-                        guard let png = bitmap.representation(using: .png, properties: [:]) else { return }
-                        try? png.write(to: screenshotURL, options: .withoutOverwriting)
-                    }
+                if self.screenshotURL != nil, !self.captureStarted {
+                    self.captureStarted = true
+                    self.captureWhenReady(deadline: ProcessInfo.processInfo.systemUptime + 12)
                 }
             }
+        }
+
+        private func captureWhenReady(deadline: TimeInterval, laidOutSnapshot: DashboardSnapshot? = nil) {
+            guard !captureFinished else { return }
+            guard ProcessInfo.processInfo.systemUptime < deadline else {
+                finishCapture("failed:fixture-layout-timeout")
+                return
+            }
+            if let window, window.isVisible, let content = window.contentView,
+               abs(window.frame.width - requestedWidth) < 1,
+               abs(window.frame.height - 760) < 1,
+               let snapshot = renderedSnapshot,
+               snapshot.replacing(history: []) == AINeuralGaugeApp.dashboardScenarioFixture(scenario, at: snapshot.timestamp) {
+                content.layoutSubtreeIfNeeded()
+                // A second main-run-loop pass must see the same rendered fixture
+                // after native layout. No elapsed delay is treated as readiness.
+                if laidOutSnapshot == snapshot, !content.needsLayout, !content.bounds.isEmpty {
+                    guard let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds) else {
+                        finishCapture("failed:bitmap-unavailable")
+                        return
+                    }
+                    window.effectiveAppearance.performAsCurrentDrawingAppearance {
+                        content.displayIfNeeded()
+                        content.cacheDisplay(in: content.bounds, to: bitmap)
+                    }
+                    guard let png = bitmap.representation(using: .png, properties: [:]), let screenshotURL else {
+                        finishCapture("failed:png-unavailable")
+                        return
+                    }
+                    do {
+                        try png.write(to: screenshotURL, options: .withoutOverwriting)
+                        finishCapture("captured:\(scenario.rawValue)")
+                    } catch {
+                        finishCapture("failed:capture-write")
+                    }
+                    return
+                }
+                DispatchQueue.main.async { [weak self] in
+                    self?.captureWhenReady(deadline: deadline, laidOutSnapshot: snapshot)
+                }
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                    self?.captureWhenReady(deadline: deadline)
+                }
+            }
+        }
+
+        private func finishCapture(_ status: String) {
+            captureFinished = true
+            guard let screenshotURL else { return }
+            // Fixed, content-free result beside the already-validated output;
+            // preserve the same directory and no-overwrite boundaries.
+            try? Data(status.utf8).write(to: screenshotURL.appendingPathExtension("status"), options: .withoutOverwriting)
         }
     }
 }

@@ -11,14 +11,14 @@ struct HealthSummaryView: View {
                     .dashboardSemanticFont(.title.weight(.semibold), fallbackPointSize: 22)
                     .foregroundStyle(tint)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(explanation)
+                Text(health.explanation)
                     .dashboardSemanticFont(.callout, fallbackPointSize: 12)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 ProvenanceBadge(provenance: .macOSSampled)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(health.title). \(explanation). \(MetricProvenance.macOSSampled.accessibilityDescription)")
+            .accessibilityLabel("\(health.title). \(health.explanation). \(MetricProvenance.macOSSampled.accessibilityDescription)")
             .accessibilityIdentifier("dashboard.healthSummary")
             if let lastRefresh {
                 Text("Updated \(lastRefresh.formatted(.relative(presentation: .named)))")
@@ -30,10 +30,6 @@ struct HealthSummaryView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("dashboard.systemHealth")
-    }
-
-    private var explanation: String {
-        "Memory pressure: \(health.memoryPressure.rawValue). Thermal: \(health.thermalState.displayTitle)."
     }
 
     private var tint: Color {

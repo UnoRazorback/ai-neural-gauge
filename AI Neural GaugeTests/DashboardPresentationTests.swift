@@ -4,6 +4,48 @@ import XCTest
 final class DashboardPresentationTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 2_000_000_000)
 
+    func testKnownThermalPressureIsNotHiddenByUnavailableMemory() {
+        for thermal: ThermalState in [.serious, .critical] {
+            let health = healthPresentation(memory: .unavailable, thermal: thermal)
+            XCTAssertEqual(health.title, "Thermal pressure high")
+            XCTAssertEqual(health.memoryPressure, .unavailable)
+            XCTAssertEqual(health.thermalState, thermal)
+            XCTAssertTrue(health.explanation.contains("Memory pressure: unavailable."))
+        }
+    }
+
+    func testKnownMemoryPressureIsNotHiddenByUnavailableThermals() {
+        for (memory, title): (MemoryPressureLevel, String) in [
+            (.warning, "System pressure elevated"), (.critical, "Memory pressure critical")
+        ] {
+            let health = healthPresentation(memory: memory, thermal: .unavailable)
+            XCTAssertEqual(health.title, title)
+            XCTAssertEqual(health.memoryPressure, memory)
+            XCTAssertEqual(health.thermalState, .unavailable)
+            XCTAssertTrue(health.explanation.contains("Thermal: Thermal unknown."))
+        }
+    }
+
+    func testSystemHealthyRequiresBothHealthyObservations() {
+        XCTAssertEqual(healthPresentation(memory: .normal, thermal: .nominal).title, "System healthy")
+        for (memory, thermal): (MemoryPressureLevel, ThermalState) in [
+            (.unavailable, .unavailable), (.normal, .unavailable), (.unavailable, .nominal)
+        ] {
+            XCTAssertEqual(healthPresentation(memory: memory, thermal: thermal).title, "System health unavailable")
+        }
+        XCTAssertEqual(DashboardPresentation.make(snapshot: .unavailable, now: now).systemHealth.title, "System health unavailable")
+    }
+
+    private func healthPresentation(memory: MemoryPressureLevel, thermal: ThermalState) -> SystemHealthPresentation {
+        let health = SystemHealthSnapshot(
+            timestamp: now, systemCPUPercent: nil, perCoreCPUPercent: nil,
+            availableMemoryBytes: nil, memoryPressure: memory, swapUsedBytes: nil,
+            thermalState: thermal, powerSource: .ac, isLowPowerModeEnabled: false,
+            batteryChargePercent: nil
+        )
+        return DashboardPresentation.make(snapshot: snapshot(health: health), now: now).systemHealth
+    }
+
     func testNormalMacHealthRemainsSystemHealthyWithLargeAIAllocation() {
         let presentation = DashboardPresentation.make(
             snapshot: snapshot(

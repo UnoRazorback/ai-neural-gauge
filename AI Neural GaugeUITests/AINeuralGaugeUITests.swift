@@ -145,6 +145,55 @@ final class AINeuralGaugeUITests: XCTestCase {
         await Self.captureDashboardApprovedStateScreenshots()
     }
 
+    func testDashboardCaptureWaitsForFixtureAndFailsClosedOnTimeout() async {
+        await Self.assertDashboardCaptureReadiness()
+    }
+
+    @MainActor
+    private static func assertDashboardCaptureReadiness() {
+        for withheld in [false, true] {
+            let directory = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+                .appendingPathComponent("ai-neural-gauge-dashboard-task4-captures-\(UUID().uuidString)")
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            } catch {
+                XCTFail("Unable to create capture directory: \(error)")
+                return
+            }
+            let screenshotURL = directory.appendingPathComponent("laptop-light.png")
+            let statusURL = screenshotURL.appendingPathExtension("status")
+            let app = dashboardApplication(width: 720)
+            app.launchArguments += [
+                "--ui-test-dashboard-screenshot", screenshotURL.path,
+                withheld ? "--ui-test-dashboard-withhold-fixture" : "--ui-test-dashboard-delay-fixture"
+            ]
+            app.launch()
+            defer { app.terminate() }
+            XCTAssertTrue(app.windows["dashboard"].waitForExistence(timeout: 10))
+            let prematureCapture = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                FileManager.default.fileExists(atPath: screenshotURL.path)
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [prematureCapture], timeout: 3), .timedOut,
+                           "A timer must not capture before the intended fixture arrives")
+            let finished = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                FileManager.default.fileExists(atPath: statusURL.path)
+            }, object: nil)
+            guard XCTWaiter.wait(for: [finished], timeout: 15) == .completed else {
+                XCTFail("Capture must report a bounded readiness result")
+                continue
+            }
+            XCTAssertEqual(try? String(contentsOf: statusURL, encoding: .utf8),
+                           withheld ? "failed:fixture-layout-timeout" : "captured:active-local")
+            XCTAssertEqual(FileManager.default.fileExists(atPath: screenshotURL.path), !withheld)
+            if !withheld {
+                let summaries = app.windows["dashboard"].descendants(matching: .any).allElementsBoundByIndex
+                    .filter { $0.identifier == "dashboard.workloadSummary" }
+                XCTAssertEqual(summaries.count, 1)
+                XCTAssertTrue(summaries.first.map { accessibilityText(of: $0).contains("Generating") } ?? false)
+            }
+        }
+    }
+
     @MainActor
     private static func captureDashboardApprovedStateScreenshots() {
         let directory = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
@@ -175,9 +224,11 @@ final class AINeuralGaugeUITests: XCTestCase {
             }
             XCTAssertTrue(Self.accessibilityText(of: workload).contains("Generating"))
             let captureReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                FileManager.default.fileExists(atPath: screenshotURL.path)
+                FileManager.default.fileExists(atPath: screenshotURL.appendingPathExtension("status").path)
             }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [captureReady], timeout: 5), .completed)
+            XCTAssertEqual(try? String(contentsOf: screenshotURL.appendingPathExtension("status"), encoding: .utf8),
+                           "captured:active-local")
             guard let data = try? Data(contentsOf: screenshotURL) else {
                 XCTFail("Missing native live-window capture")
                 return

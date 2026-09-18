@@ -37,6 +37,9 @@ struct DashboardView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .frame(minWidth: 520, minHeight: 600)
         .navigationTitle("AI Neural Gauge")
+#if DEBUG
+        .preference(key: UITestDashboardRenderedSnapshotKey.self, value: snapshot)
+#endif
     }
 
     private var snapshot: DashboardSnapshot { monitoringService.latestSnapshot }
