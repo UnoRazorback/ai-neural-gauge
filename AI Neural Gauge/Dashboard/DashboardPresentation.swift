@@ -1,0 +1,234 @@
+import Foundation
+
+typealias ObservationProvenance = MetricProvenance
+
+struct DashboardPresentation: Equatable {
+    let systemHealth: SystemHealthPresentation
+    let allocation: AllocationPresentation
+    let primaryWorkload: PrimaryWorkloadPresentation
+    let recentActivity: [RecentActivityPresentation]
+    let inactiveBackends: [LocalBackendState]
+    let appGroups: [AppGroup]
+
+    static func make(snapshot: DashboardSnapshot, now: Date) -> Self {
+        let localActivities = snapshot.activities.filter {
+            $0.kind == .localAIActivity && $0.provenance == .appReported
+        }
+        let activeActivities = localActivities.filter(isActiveLease).sorted(by: latestFirst)
+        let recentActivities = localActivities.filter { !isActiveLease($0) }.sorted(by: latestFirst)
+
+        return Self(
+            systemHealth: SystemHealthPresentation.make(snapshot: snapshot),
+            allocation: AllocationPresentation(snapshot: snapshot),
+            primaryWorkload: primaryWorkload(
+                snapshot: snapshot,
+                activeActivities: activeActivities,
+                recentActivities: recentActivities
+            ),
+            recentActivity: recentActivities.map(RecentActivityPresentation.init(activity:)),
+            inactiveBackends: snapshot.localBackendStates.filter { $0.status != .loaded },
+            appGroups: canonicalGroups(from: snapshot.groups)
+        )
+    }
+
+    private static func primaryWorkload(
+        snapshot: DashboardSnapshot,
+        activeActivities: [WorkloadActivity],
+        recentActivities: [WorkloadActivity]
+    ) -> PrimaryWorkloadPresentation {
+        if let active = activeActivities.first {
+            return PrimaryWorkloadPresentation.active(activity: active)
+        }
+        if let recent = recentActivities.first {
+            return PrimaryWorkloadPresentation.recent(activity: recent)
+        }
+        if let backend = snapshot.localBackendStates
+            .filter({ $0.status == .loaded })
+            .sorted(by: backendFirst)
+            .first {
+            return PrimaryWorkloadPresentation.loaded(backend: backend)
+        }
+        return PrimaryWorkloadPresentation.empty(
+            isSnapshotAvailable: snapshot.isAvailable,
+            localAIActivityState: snapshot.localAIActivityState
+        )
+    }
+
+    private static func isActiveLease(_ activity: WorkloadActivity) -> Bool {
+        activity.detailNote?.split(separator: " · ").last == "Active"
+    }
+
+    private static func latestFirst(_ lhs: WorkloadActivity, _ rhs: WorkloadActivity) -> Bool {
+        let lhsDate = lhs.lastActivity ?? .distantPast
+        let rhsDate = rhs.lastActivity ?? .distantPast
+        if lhsDate != rhsDate { return lhsDate > rhsDate }
+        return lhs.id < rhs.id
+    }
+
+    private static func backendFirst(_ lhs: LocalBackendState, _ rhs: LocalBackendState) -> Bool {
+        if lhs.sampledAt != rhs.sampledAt { return lhs.sampledAt > rhs.sampledAt }
+        return lhs.backend.rawValue < rhs.backend.rawValue
+    }
+
+    private static func canonicalGroups(from groups: [AppGroup]) -> [AppGroup] {
+        var groupsByIdentity: [String: AppGroup] = [:]
+        for group in groups {
+            guard let existing = groupsByIdentity[group.id] else {
+                groupsByIdentity[group.id] = group
+                continue
+            }
+            if group.totalCPUPercent > existing.totalCPUPercent ||
+                (group.totalCPUPercent == existing.totalCPUPercent && group.totalMemoryBytes > existing.totalMemoryBytes) {
+                groupsByIdentity[group.id] = group
+            }
+        }
+        return groupsByIdentity.values.sorted {
+            if $0.totalCPUPercent != $1.totalCPUPercent {
+                return $0.totalCPUPercent > $1.totalCPUPercent
+            }
+            return $0.id < $1.id
+        }
+    }
+}
+
+struct SystemHealthPresentation: Equatable {
+    let title: String
+    let memoryPressure: MemoryPressureLevel
+    let thermalState: ThermalState
+
+    static func make(snapshot: DashboardSnapshot) -> Self {
+        let title: String
+        if !snapshot.isAvailable || snapshot.health.memoryPressure == .unavailable || snapshot.health.thermalState == .unavailable {
+            title = "System health unavailable"
+        } else if snapshot.health.memoryPressure == .critical {
+            title = "Memory pressure critical"
+        } else if snapshot.health.thermalState == .serious || snapshot.health.thermalState == .critical {
+            title = "Thermal pressure high"
+        } else if snapshot.health.memoryPressure == .warning || snapshot.health.thermalState == .fair {
+            title = "System pressure elevated"
+        } else {
+            title = "System healthy"
+        }
+        return Self(
+            title: title,
+            memoryPressure: snapshot.health.memoryPressure,
+            thermalState: snapshot.health.thermalState
+        )
+    }
+}
+
+struct AllocationPresentation: Equatable {
+    let wholeMacCPULabel: String
+    let wholeMacCPUPercent: Double
+    let summedProcessCPULabel: String
+    let summedProcessCPUPercent: Double
+    let aiMemoryBytes: Int64
+
+    init(snapshot: DashboardSnapshot) {
+        wholeMacCPULabel = "AI CPU — whole Mac"
+        wholeMacCPUPercent = snapshot.aiCPUPercent
+        summedProcessCPULabel = "AI process CPU — core-equivalents"
+        summedProcessCPUPercent = snapshot.aiSummedCPUPercent
+        aiMemoryBytes = snapshot.aiMemoryBytes
+    }
+}
+
+enum PrimaryWorkloadState: Equatable {
+    case generating
+    case recentlyActive
+    case loadedIdle
+    case unavailable
+    case unverified
+}
+
+struct PrimaryWorkloadPresentation: Equatable {
+    let state: PrimaryWorkloadState
+    let title: String
+    let operation: String?
+    let route: String?
+    let model: String?
+    let modelQualification: String
+    let provenance: ObservationProvenance
+
+    fileprivate static func active(activity: WorkloadActivity) -> Self {
+        let detail = activity.detailNote?.split(separator: " · ").map(String.init) ?? []
+        return Self(
+            state: .generating,
+            title: activity.title,
+            operation: detail.first,
+            route: detail.dropFirst().first,
+            model: nil,
+            modelQualification: "Model unavailable",
+            provenance: activity.provenance
+        )
+    }
+
+    fileprivate static func recent(activity: WorkloadActivity) -> Self {
+        let detail = activity.detailNote?.split(separator: " · ").map(String.init) ?? []
+        return Self(
+            state: .recentlyActive,
+            title: activity.title,
+            operation: detail.first,
+            route: detail.dropFirst().first,
+            model: nil,
+            modelQualification: "Model unavailable",
+            provenance: activity.provenance
+        )
+    }
+
+    fileprivate static func loaded(backend: LocalBackendState) -> Self {
+        Self(
+            state: .loadedIdle,
+            title: backend.backend.rawValue,
+            operation: "Loaded / idle",
+            route: WorkloadRoute.local.rawValue,
+            model: backend.model,
+            modelQualification: "Backend-reported model",
+            provenance: backend.provenance
+        )
+    }
+
+    fileprivate static func empty(
+        isSnapshotAvailable: Bool,
+        localAIActivityState: LocalAIActivitySourceState
+    ) -> Self {
+        let isConfigured: Bool
+        if case .available = localAIActivityState {
+            isConfigured = true
+        } else {
+            isConfigured = false
+        }
+        if isSnapshotAvailable && isConfigured {
+            return Self(
+                state: .unverified,
+                title: "Unverified",
+                operation: nil,
+                route: nil,
+                model: nil,
+                modelQualification: "Qualification unavailable",
+                provenance: .appReported
+            )
+        }
+        return Self(
+            state: .unavailable,
+            title: "Unavailable",
+            operation: nil,
+            route: nil,
+            model: nil,
+            modelQualification: "Qualification unavailable",
+            provenance: .estimated
+        )
+    }
+}
+
+struct RecentActivityPresentation: Equatable {
+    let title: String
+    let detail: String?
+    let provenance: ObservationProvenance
+
+    init(activity: WorkloadActivity) {
+        title = activity.title
+        detail = activity.detailNote
+        provenance = activity.provenance
+    }
+}

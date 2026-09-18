@@ -1,0 +1,232 @@
+import XCTest
+@testable import AI_Neural_Gauge
+
+final class DashboardPresentationTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 2_000_000_000)
+
+    func testNormalMacHealthRemainsSystemHealthyWithLargeAIAllocation() {
+        let presentation = DashboardPresentation.make(
+            snapshot: snapshot(
+                aiCPUPercent: 82,
+                aiSummedCPUPercent: 385,
+                aiMemoryBytes: 72_000_000_000
+            ),
+            now: now
+        )
+
+        XCTAssertEqual(presentation.systemHealth.title, "System healthy")
+        XCTAssertEqual(presentation.systemHealth.memoryPressure, .normal)
+        XCTAssertEqual(presentation.systemHealth.thermalState, .nominal)
+        XCTAssertEqual(presentation.allocation.aiMemoryBytes, 72_000_000_000)
+    }
+
+    func testActiveAppReportedLeaseIsGeneratingWithoutModelIdentity() {
+        let active = WorkloadActivity(
+            kind: .localAIActivity,
+            title: "Apple Foundation Models · LocalOCR Studio",
+            route: .local,
+            lastActivity: now,
+            detailNote: "Summarizing · On device · Active",
+            sourceID: "active-lease",
+            provenance: .appReported
+        )
+
+        let presentation = DashboardPresentation.make(snapshot: snapshot(activities: [active]), now: now)
+
+        XCTAssertEqual(presentation.primaryWorkload.state, .generating)
+        XCTAssertEqual(presentation.primaryWorkload.title, active.title)
+        XCTAssertEqual(presentation.primaryWorkload.operation, "Summarizing")
+        XCTAssertEqual(presentation.primaryWorkload.route, "On device")
+        XCTAssertNil(presentation.primaryWorkload.model)
+        XCTAssertEqual(presentation.primaryWorkload.modelQualification, "Model unavailable")
+        XCTAssertEqual(presentation.primaryWorkload.provenance, .appReported)
+    }
+
+    func testBackendLoadedModelIsLoadedIdleNotGenerating() {
+        let backend = LocalBackendState(
+            backend: .llamaCpp,
+            status: .loaded,
+            model: "gpt-oss",
+            provenance: .backendReported,
+            sampledAt: now,
+            isStale: false,
+            failureMessage: nil
+        )
+
+        let presentation = DashboardPresentation.make(snapshot: snapshot(localBackendStates: [backend]), now: now)
+
+        XCTAssertEqual(presentation.primaryWorkload.state, .loadedIdle)
+        XCTAssertEqual(presentation.primaryWorkload.title, "llama.cpp")
+        XCTAssertEqual(presentation.primaryWorkload.operation, "Loaded / idle")
+        XCTAssertEqual(presentation.primaryWorkload.model, "gpt-oss")
+        XCTAssertEqual(presentation.primaryWorkload.provenance, .backendReported)
+    }
+
+    func testRecentAppReportIsRecentlyActiveAndDoesNotClaimAnswerCorrectness() throws {
+        let recent = WorkloadActivity(
+            kind: .localAIActivity,
+            title: "Apple Foundation Models · LocalOCR Studio",
+            route: .local,
+            lastActivity: now.addingTimeInterval(-60),
+            detailNote: "Summarizing · On device · Completed 1 minute ago",
+            sourceID: "recent-lease",
+            provenance: .appReported
+        )
+
+        let presentation = DashboardPresentation.make(snapshot: snapshot(activities: [recent]), now: now)
+        let recentCopy = try XCTUnwrap(presentation.recentActivity.first?.detail)
+
+        XCTAssertEqual(presentation.primaryWorkload.state, .recentlyActive)
+        XCTAssertTrue(recentCopy.contains("Completed"))
+        XCTAssertFalse(recentCopy.localizedCaseInsensitiveContains("accurate"))
+    }
+
+    func testRecentActivityWithoutSafeDetailDoesNotInventCompletion() throws {
+        let recent = WorkloadActivity(
+            kind: .localAIActivity,
+            title: "Apple Foundation Models · LocalOCR Studio",
+            route: .local,
+            lastActivity: now.addingTimeInterval(-60),
+            detailNote: nil,
+            sourceID: "reduced-recent-lease",
+            provenance: .appReported
+        )
+
+        let presentation = DashboardPresentation.make(snapshot: snapshot(activities: [recent]), now: now)
+
+        XCTAssertEqual(presentation.primaryWorkload.state, .recentlyActive)
+        XCTAssertNil(try XCTUnwrap(presentation.recentActivity.first).detail)
+    }
+
+    func testConfiguredSourceWithoutActivityIsUnverifiedAndUnavailableSourceIsUnavailable() {
+        let configured = DashboardPresentation.make(
+            snapshot: snapshot(localAIActivityState: .available(activeCount: 0, recentCount: 0, rejectedCount: 0)),
+            now: now
+        )
+        let unavailable = DashboardPresentation.make(
+            snapshot: snapshot(localAIActivityState: .unavailable),
+            now: now
+        )
+
+        XCTAssertEqual(configured.primaryWorkload.state, .unverified)
+        XCTAssertEqual(configured.primaryWorkload.title, "Unverified")
+        XCTAssertEqual(unavailable.primaryWorkload.state, .unavailable)
+        XCTAssertEqual(unavailable.primaryWorkload.title, "Unavailable")
+    }
+
+    func testInactiveAndDisconnectedBackendsRemainDisclosureData() {
+        let idle = LocalBackendState(
+            backend: .ollama,
+            status: .idle,
+            model: nil,
+            provenance: .backendReported,
+            sampledAt: now,
+            isStale: false,
+            failureMessage: nil
+        )
+        let disconnected = LocalBackendState(
+            backend: .lmStudio,
+            status: .disconnected,
+            model: nil,
+            provenance: .backendReported,
+            sampledAt: now,
+            isStale: false,
+            failureMessage: "Local endpoint could not be reached."
+        )
+
+        let presentation = DashboardPresentation.make(
+            snapshot: snapshot(localBackendStates: [idle, disconnected]),
+            now: now
+        )
+
+        XCTAssertEqual(presentation.inactiveBackends, [idle, disconnected])
+        XCTAssertNotEqual(presentation.primaryWorkload.title, idle.backend.rawValue)
+        XCTAssertNotEqual(presentation.primaryWorkload.title, disconnected.backend.rawValue)
+    }
+
+    func testAppGroupsUseCanonicalIdentityWithoutDuplicatesAndSortByCPUImpact() {
+        let duplicateLowerImpact = group(name: "Codex", cpuPercent: 12, pid: 1)
+        let duplicateHigherImpact = group(name: "Codex", cpuPercent: 37, pid: 2)
+        let highestImpact = group(name: "llama.cpp", cpuPercent: 65, pid: 3)
+
+        let presentation = DashboardPresentation.make(
+            snapshot: snapshot(groups: [duplicateLowerImpact, duplicateHigherImpact, highestImpact]),
+            now: now
+        )
+
+        XCTAssertEqual(presentation.appGroups.map(\.id), ["llama.cpp", "Codex"])
+        XCTAssertEqual(presentation.appGroups.map(\.totalCPUPercent), [65, 37])
+        XCTAssertEqual(Set(presentation.appGroups.map(\.id)).count, presentation.appGroups.count)
+    }
+
+    func testWholeMacAndSummedProcessCPULabelsAreExplicitlyDifferent() {
+        let presentation = DashboardPresentation.make(
+            snapshot: snapshot(aiCPUPercent: 24, aiSummedCPUPercent: 192),
+            now: now
+        )
+
+        XCTAssertEqual(presentation.allocation.wholeMacCPULabel, "AI CPU — whole Mac")
+        XCTAssertEqual(presentation.allocation.summedProcessCPULabel, "AI process CPU — core-equivalents")
+        XCTAssertNotEqual(presentation.allocation.wholeMacCPULabel, presentation.allocation.summedProcessCPULabel)
+    }
+
+    private func snapshot(
+        isAvailable: Bool = true,
+        health: SystemHealthSnapshot? = nil,
+        aiCPUPercent: Double = 0,
+        aiSummedCPUPercent: Double = 0,
+        aiMemoryBytes: Int64 = 0,
+        localBackendStates: [LocalBackendState] = [],
+        activities: [WorkloadActivity] = [],
+        groups: [AppGroup] = [],
+        localAIActivityState: LocalAIActivitySourceState = .notConfigured
+    ) -> DashboardSnapshot {
+        DashboardSnapshot(
+            timestamp: now,
+            isAvailable: isAvailable,
+            health: health ?? SystemHealthSnapshot(
+                timestamp: now,
+                systemCPUPercent: 17,
+                perCoreCPUPercent: [],
+                availableMemoryBytes: 29_000_000_000,
+                memoryPressure: .normal,
+                swapUsedBytes: 0,
+                thermalState: .nominal,
+                powerSource: .ac,
+                isLowPowerModeEnabled: false,
+                batteryChargePercent: nil
+            ),
+            aiCPUPercent: aiCPUPercent,
+            aiSummedCPUPercent: aiSummedCPUPercent,
+            aiMemoryBytes: aiMemoryBytes,
+            leadingAIApplicationName: nil,
+            hasActiveLocalModel: false,
+            localBackendStates: localBackendStates,
+            groups: groups,
+            activities: activities,
+            localAIActivityState: localAIActivityState
+        )
+    }
+
+    private func group(name: String, cpuPercent: Double, pid: Int) -> AppGroup {
+        AppGroup(
+            name: name,
+            processes: [
+                ClassifiedProcess(
+                    record: ProcessRecord(
+                        pid: pid,
+                        ppid: 1,
+                        cpuPercent: cpuPercent,
+                        memoryPercent: 0,
+                        rssKilobytes: 0,
+                        commandName: name,
+                        arguments: name
+                    ),
+                    confidence: .knownAI,
+                    reason: "test",
+                    rootName: name
+                )
+            ]
+        )
+    }
+}
