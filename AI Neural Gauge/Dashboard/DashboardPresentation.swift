@@ -26,7 +26,7 @@ struct DashboardPresentation: Equatable {
                 recentActivities: recentActivities
             ),
             recentActivity: recentActivities.map(RecentActivityPresentation.init(activity:)),
-            inactiveBackends: snapshot.localBackendStates.filter { $0.status != .loaded },
+            inactiveBackends: snapshot.localBackendStates.filter { !isQualifiedLoadedBackend($0) },
             appGroups: canonicalGroups(from: snapshot.groups)
         )
     }
@@ -43,7 +43,7 @@ struct DashboardPresentation: Equatable {
             return PrimaryWorkloadPresentation.recent(activity: recent)
         }
         if let backend = snapshot.localBackendStates
-            .filter({ $0.status == .loaded })
+            .filter(isQualifiedLoadedBackend)
             .sorted(by: backendFirst)
             .first {
             return PrimaryWorkloadPresentation.loaded(backend: backend)
@@ -68,6 +68,10 @@ struct DashboardPresentation: Equatable {
     private static func backendFirst(_ lhs: LocalBackendState, _ rhs: LocalBackendState) -> Bool {
         if lhs.sampledAt != rhs.sampledAt { return lhs.sampledAt > rhs.sampledAt }
         return lhs.backend.rawValue < rhs.backend.rawValue
+    }
+
+    private static func isQualifiedLoadedBackend(_ backend: LocalBackendState) -> Bool {
+        backend.status == .loaded && !backend.isStale && backend.failureMessage == nil
     }
 
     private static func canonicalGroups(from groups: [AppGroup]) -> [AppGroup] {

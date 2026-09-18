@@ -62,6 +62,72 @@ final class DashboardPresentationTests: XCTestCase {
         XCTAssertEqual(presentation.primaryWorkload.provenance, .backendReported)
     }
 
+    func testStaleLoadedBackendWithConnectionFailureStaysInDisclosure() {
+        let staleLoaded = LocalBackendState(
+            backend: .llamaCpp,
+            status: .loaded,
+            model: "gpt-oss",
+            provenance: .backendReported,
+            sampledAt: now.addingTimeInterval(-30),
+            isStale: true,
+            failureMessage: "Local endpoint could not be reached."
+        )
+
+        let presentation = DashboardPresentation.make(
+            snapshot: snapshot(localBackendStates: [staleLoaded]),
+            now: now
+        )
+
+        XCTAssertNotEqual(presentation.primaryWorkload.state, .loadedIdle)
+        XCTAssertNil(presentation.primaryWorkload.model)
+        XCTAssertEqual(presentation.inactiveBackends, [staleLoaded])
+    }
+
+    func testActiveAppActivityWinsOverRecentActivityAndLoadedBackendWithoutBorrowingModel() {
+        let active = WorkloadActivity(
+            kind: .localAIActivity,
+            title: "Apple Foundation Models · LocalOCR Studio",
+            route: .local,
+            lastActivity: now,
+            detailNote: "Summarizing · On device · Active",
+            sourceID: "active-lease",
+            provenance: .appReported
+        )
+        let recent = WorkloadActivity(
+            kind: .localAIActivity,
+            title: "Core ML · LocalOCR Studio",
+            route: .local,
+            lastActivity: now.addingTimeInterval(-60),
+            detailNote: "Extracting · On device · Completed 1 minute ago",
+            sourceID: "recent-lease",
+            provenance: .appReported
+        )
+        let loadedBackend = LocalBackendState(
+            backend: .llamaCpp,
+            status: .loaded,
+            model: "gpt-oss",
+            provenance: .backendReported,
+            sampledAt: now,
+            isStale: false,
+            failureMessage: nil
+        )
+
+        let presentation = DashboardPresentation.make(
+            snapshot: snapshot(
+                localBackendStates: [loadedBackend],
+                activities: [recent, active]
+            ),
+            now: now
+        )
+
+        XCTAssertEqual(presentation.primaryWorkload.state, .generating)
+        XCTAssertEqual(presentation.primaryWorkload.title, active.title)
+        XCTAssertEqual(presentation.primaryWorkload.operation, "Summarizing")
+        XCTAssertEqual(presentation.primaryWorkload.provenance, .appReported)
+        XCTAssertNil(presentation.primaryWorkload.model)
+        XCTAssertEqual(presentation.recentActivity.map(\.title), [recent.title])
+    }
+
     func testRecentAppReportIsRecentlyActiveAndDoesNotClaimAnswerCorrectness() throws {
         let recent = WorkloadActivity(
             kind: .localAIActivity,
