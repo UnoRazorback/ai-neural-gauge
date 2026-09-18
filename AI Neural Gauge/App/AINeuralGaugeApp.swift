@@ -194,6 +194,7 @@ struct AINeuralGaugeApp: App {
                 UITestLocalAIActivityDiagnosticsView(model: model)
             } else {
                 DashboardView(model: model)
+                    .modifier(UITestDashboardEnvironment())
             }
 #else
             if UITestWindowRequest(arguments: ProcessInfo.processInfo.arguments) == .alertFixture {
@@ -385,6 +386,98 @@ struct AINeuralGaugeApp: App {
 }
 
 #if DEBUG
+/// Native environment and window overrides exist only in the explicit dashboard fixture.
+private struct UITestDashboardEnvironment: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var inheritedTypeSize
+
+    func body(content: Content) -> some View {
+        let arguments = ProcessInfo.processInfo.arguments
+        let isScenario = DashboardUITestScenario(arguments: arguments) != nil
+        content
+            .environment(\.dynamicTypeSize, isScenario && arguments.contains("--ui-test-dashboard-increased-text") ? .accessibility3 : inheritedTypeSize)
+            .preferredColorScheme(isScenario ? colorScheme(arguments) : nil)
+            .background {
+                if isScenario,
+                   let index = arguments.firstIndex(of: "--ui-test-dashboard-width"),
+                   arguments.indices.contains(index + 1),
+                   let width = Int(arguments[index + 1]), [720, 1200].contains(width) {
+                    UITestDashboardWindowSize(width: CGFloat(width), screenshotURL: screenshotURL(arguments))
+                }
+            }
+    }
+
+    private func colorScheme(_ arguments: [String]) -> ColorScheme? {
+        guard let index = arguments.firstIndex(of: "--ui-test-dashboard-appearance"),
+              arguments.indices.contains(index + 1) else { return nil }
+        switch arguments[index + 1] {
+        case "dark": return .dark
+        case "light": return .light
+        default: return nil
+        }
+    }
+
+    private func screenshotURL(_ arguments: [String]) -> URL? {
+        guard let index = arguments.firstIndex(of: "--ui-test-dashboard-screenshot"),
+              arguments.indices.contains(index + 1) else { return nil }
+        let url = URL(fileURLWithPath: arguments[index + 1]).resolvingSymlinksInPath()
+        let directory = url.deletingLastPathComponent()
+        // XCTest's sandbox has a different temporary root from this unsandboxed
+        // Debug app. This is the existing runner's output container, not an App Group.
+        let runnerTemporaryRoot = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Containers/com.scottray.ai-neural-gauge.uitests.xctrunner/Data/tmp")
+            .resolvingSymlinksInPath()
+        guard directory.deletingLastPathComponent().path == runnerTemporaryRoot.path,
+              directory.lastPathComponent.hasPrefix("ai-neural-gauge-dashboard-task4-captures-"),
+              ["laptop-light.png", "wide-light.png", "laptop-dark.png", "laptop-increased-text.png"].contains(url.lastPathComponent),
+              FileManager.default.fileExists(atPath: directory.path),
+              !FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return url
+    }
+}
+
+private struct UITestDashboardWindowSize: NSViewRepresentable {
+    let width: CGFloat
+    let screenshotURL: URL?
+
+    func makeNSView(context: Context) -> WindowSizeView {
+        let view = WindowSizeView()
+        view.requestedWidth = width
+        view.screenshotURL = screenshotURL
+        return view
+    }
+
+    func updateNSView(_ nsView: WindowSizeView, context: Context) {}
+
+    final class WindowSizeView: NSView {
+        var requestedWidth: CGFloat = 720
+        var screenshotURL: URL?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            DispatchQueue.main.async {
+                var frame = window.frame
+                frame.size = NSSize(width: self.requestedWidth, height: 760)
+                window.setFrame(frame, display: true)
+                window.center()
+                // Capture the real live content view after its first fixture sample
+                // and layout, never the desktop or a second/mock view hierarchy.
+                if let screenshotURL = self.screenshotURL {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                        guard let content = window.contentView,
+                              let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return }
+                        window.effectiveAppearance.performAsCurrentDrawingAppearance {
+                            content.displayIfNeeded()
+                            content.cacheDisplay(in: content.bounds, to: bitmap)
+                        }
+                        guard let png = bitmap.representation(using: .png, properties: [:]) else { return }
+                        try? png.write(to: screenshotURL, options: .withoutOverwriting)
+                    }
+                }
+            }
+        }
+    }
+}
+
 private struct UITestLocalAIActivityDiagnosticsView: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var monitoringService: MonitoringService

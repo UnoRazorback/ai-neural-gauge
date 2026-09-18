@@ -101,7 +101,8 @@ struct OperatorConsoleView: View {
     private var allocationSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Headroom and allocation", systemImage: "gauge.with.dots.needle.33percent")
-                .font(.headline)
+                .dashboardSemanticFont(.headline, fallbackPointSize: 13)
+                .fixedSize(horizontal: false, vertical: true)
             allocationMetric(
                 title: "AI CPU, whole Mac",
                 value: processValue(GaugeFormatter.percent(presentation.allocation.wholeMacCPUPercent)),
@@ -177,19 +178,19 @@ struct OperatorConsoleView: View {
     private var recentActivitySection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Recent activity", systemImage: "clock.arrow.circlepath")
-                .font(.headline)
+                .dashboardSemanticFont(.headline, fallbackPointSize: 13)
             if presentation.recentActivity.isEmpty {
                 Label(LocalAIActivityUI.emptyTitle(snapshot.localAIActivityState), systemImage: "info.circle")
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(Array(presentation.recentActivity.prefix(5).enumerated()), id: \.offset) { _, activity in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(activity.title).font(.callout.weight(.medium))
+                        Text(activity.title).dashboardSemanticFont(.callout.weight(.medium), fallbackPointSize: 12)
                         if let detail = activity.detail {
-                            Text(detail).font(.callout).foregroundStyle(.secondary)
+                            Text(detail).dashboardSemanticFont(.callout, fallbackPointSize: 12).foregroundStyle(.secondary)
                         }
                         if let completionDisclosure = activity.completionDisclosure {
-                            Text(completionDisclosure).font(.caption).foregroundStyle(.secondary)
+                            Text(completionDisclosure).dashboardSemanticFont(.caption, fallbackPointSize: 10).foregroundStyle(.secondary)
                         }
                         ProvenanceBadge(provenance: activity.provenance)
                     }
@@ -274,30 +275,31 @@ struct ActiveWorkloadInstrument: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 14) {
-                Label("Active workload", systemImage: symbol).font(.headline)
+                Label("Active workload", systemImage: symbol).dashboardSemanticFont(.headline, fallbackPointSize: 13)
                 Text(workload.title)
-                    .font(.title2.weight(.semibold))
+                    .dashboardSemanticFont(.title2.weight(.semibold), fallbackPointSize: 17)
                     .fixedSize(horizontal: false, vertical: true)
                 Label(stateTitle, systemImage: symbol)
-                    .font(.body.weight(.medium))
+                    .dashboardSemanticFont(.body.weight(.medium), fallbackPointSize: 13)
                     .foregroundStyle(workload.state == .generating ? Color.accentColor : Color.secondary)
                 if let operation = workload.operation, operation != stateTitle {
-                    Text(operation).font(.callout)
+                    Text(operation).dashboardSemanticFont(.callout, fallbackPointSize: 12)
                 }
                 if let route = workload.route {
-                    Label(route, systemImage: "arrow.triangle.branch").font(.callout)
+                    Label(route, systemImage: "arrow.triangle.branch").dashboardSemanticFont(.callout, fallbackPointSize: 12)
                 }
                 if let completionDisclosure = workload.completionDisclosure {
-                    Text(completionDisclosure).font(.caption).foregroundStyle(.secondary)
+                    Text(completionDisclosure).dashboardSemanticFont(.caption, fallbackPointSize: 10).foregroundStyle(.secondary)
                 }
                 Divider()
                 Text(workload.model ?? workload.modelQualification)
-                    .font(.callout)
+                    .dashboardSemanticFont(.callout, fallbackPointSize: 12)
                 if workload.model != nil {
-                    Text(workload.modelQualification).font(.caption).foregroundStyle(.secondary)
+                    Text(workload.modelQualification).dashboardSemanticFont(.caption, fallbackPointSize: 10).foregroundStyle(.secondary)
                 }
                 ProvenanceBadge(provenance: workload.provenance)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))

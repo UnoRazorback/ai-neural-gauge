@@ -8,11 +8,11 @@ struct HealthSummaryView: View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 7) {
                 Label(health.title, systemImage: symbol)
-                    .font(.title.weight(.semibold))
+                    .dashboardSemanticFont(.title.weight(.semibold), fallbackPointSize: 22)
                     .foregroundStyle(tint)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(explanation)
-                    .font(.callout)
+                    .dashboardSemanticFont(.callout, fallbackPointSize: 12)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 ProvenanceBadge(provenance: .macOSSampled)

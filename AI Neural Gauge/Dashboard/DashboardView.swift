@@ -61,6 +61,32 @@ struct DashboardView: View {
     }
 }
 
+/// macOS semantic fonts do not automatically grow with Dynamic Type. Honor the
+/// native accessibility-size environment without adding a persisted app setting.
+struct DashboardSemanticFont: ViewModifier {
+    let font: Font
+    let fallbackPointSize: CGFloat
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func body(content: Content) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            if #available(macOS 26.0, *) {
+                content.font(font.scaled(by: 1.5))
+            } else {
+                content.font(.system(size: fallbackPointSize * 1.5))
+            }
+        } else {
+            content.font(font)
+        }
+    }
+}
+
+extension View {
+    func dashboardSemanticFont(_ font: Font, fallbackPointSize: CGFloat) -> some View {
+        modifier(DashboardSemanticFont(font: font, fallbackPointSize: fallbackPointSize))
+    }
+}
+
 // Retained for existing consumers; operator-console selection belongs to DashboardPresentation.
 enum DashboardActiveWorkloadSelection {
     static func select(from activities: [WorkloadActivity]) -> WorkloadActivity? {
