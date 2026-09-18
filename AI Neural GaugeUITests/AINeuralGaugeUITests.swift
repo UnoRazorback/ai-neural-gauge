@@ -125,6 +125,50 @@ final class AINeuralGaugeUITests: XCTestCase {
         await Self.assertDashboardExposesAccessibleProvenanceAndBackendState()
     }
 
+    func testDashboardOperatorConsoleHierarchyAndDisclosures() async {
+        await Self.assertDashboardOperatorConsoleHierarchyAndDisclosures()
+    }
+
+    @MainActor
+    private static func assertDashboardOperatorConsoleHierarchyAndDisclosures() {
+        let app = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        app.launchArguments += ["--ui-test-dashboard-fixture", "--ui-test-open-dashboard"]
+        app.launch()
+
+        let identifiers = [
+            "dashboard.systemHealth", "dashboard.activeWorkload", "dashboard.allocation",
+            "dashboard.recentActivity", "dashboard.disclosure.appMemory",
+            "dashboard.disclosure.inactiveBackends", "dashboard.disclosure.hardware",
+            "dashboard.advancedDiagnostics"
+        ]
+        for identifier in identifiers {
+            XCTAssertTrue(
+                app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+                    .waitForExistence(timeout: 5),
+                "Missing operator console section: \(identifier)"
+            )
+        }
+        let tree = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier IN %@", ["dashboard.activeWorkload", "dashboard.recentActivity"]))
+            .allElementsBoundByIndex.map(\.identifier)
+        XCTAssertLessThan(tree.firstIndex(of: "dashboard.activeWorkload")!, tree.firstIndex(of: "dashboard.recentActivity")!)
+        let cpu = app.descendants(matching: .any).matching(identifier: "dashboard.metric.AI CPU").firstMatch
+        XCTAssertTrue(accessibilityText(of: cpu).contains("AI CPU, whole Mac"))
+
+        let inactive = app.descendants(matching: .any)
+            .matching(identifier: "dashboard.disclosure.inactiveBackends").firstMatch
+        let details = app.staticTexts.matching(
+            NSPredicate(format: "value == %@", "No inactive backend observations.")
+        ).firstMatch
+        XCTAssertEqual(inactive.value as? Int, 0, "Inactive backends must initially be collapsed.")
+        XCTAssertFalse(details.exists)
+        expandDisclosure(inactive)
+        XCTAssertTrue(waitForValue(1, of: inactive, timeout: 5))
+        XCTAssertTrue(details.waitForExistence(timeout: 5))
+        XCTAssertFalse(details.frame.isEmpty)
+        XCTAssertTrue(app.windows["dashboard"].frame.contains(details.frame), "Expanded details must be visible in the dashboard.")
+    }
+
     func testLocalAIActivityProvenanceAndEmptyStates() async {
         await Self.assertLocalAIActivityProvenanceAndEmptyStates()
     }
@@ -601,6 +645,14 @@ final class AINeuralGaugeUITests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(message.waitForExistence(timeout: 5))
         XCTAssertEqual(message.value as? String, expected)
+    }
+
+    @MainActor
+    private static func expandDisclosure(_ disclosure: XCUIElement) {
+        XCTAssertTrue(disclosure.waitForExistence(timeout: 5))
+        // Native macOS AX includes the row's leading indentation in the disclosure frame.
+        disclosure.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: 25, dy: 0)).click()
     }
 
     @MainActor

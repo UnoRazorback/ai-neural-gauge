@@ -1,63 +1,52 @@
 import SwiftUI
 
 struct HealthSummaryView: View {
-    let state: GaugePresentationState
-    let assessment: HealthAssessment
+    let health: SystemHealthPresentation
     let lastRefresh: Date?
 
     var body: some View {
-        HStack(spacing: 20) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [.blue, .purple],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                NeuralDialMark()
-                    .padding(9)
-            }
-            .frame(width: 72, height: 72)
-            .accessibilityHidden(true)
-
+        VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 7) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(state.displayTitle)
-                        .font(.system(.largeTitle, design: .rounded, weight: .semibold))
-                        .foregroundStyle(state.tint)
-                    Image(systemName: state.systemImage)
-                        .foregroundStyle(state.tint)
-                    Spacer()
-                    if let lastRefresh {
-                        Text("Updated \(lastRefresh.formatted(.relative(presentation: .named)))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                Label(health.title, systemImage: symbol)
+                    .font(.title.weight(.semibold))
+                    .foregroundStyle(tint)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(explanation)
-                    .font(.title3)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                ProvenanceBadge(provenance: .macOSSampled)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(health.title). \(explanation). \(MetricProvenance.macOSSampled.accessibilityDescription)")
+            .accessibilityIdentifier("dashboard.healthSummary")
+            if let lastRefresh {
+                Text("Updated \(lastRefresh.formatted(.relative(presentation: .named)))")
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
             }
         }
-        .padding(20)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(state.tint.opacity(0.22), lineWidth: 1)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(state.displayTitle). \(explanation)")
-        .accessibilityIdentifier("dashboard.healthSummary")
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("dashboard.systemHealth")
     }
 
     private var explanation: String {
-        if case .paused = state {
-            return OperationalStatusPresentation.pausedMonitoring
-        }
-        return assessment.primaryExplanation
+        "Memory pressure: \(health.memoryPressure.rawValue). Thermal: \(health.thermalState.displayTitle)."
+    }
+
+    private var tint: Color {
+        if health.title == "System health unavailable" { return .secondary }
+        if health.memoryPressure == .critical || health.thermalState == .critical { return .red }
+        if health.memoryPressure == .warning || health.thermalState == .serious || health.thermalState == .fair { return .orange }
+        return .green
+    }
+
+    private var symbol: String {
+        if health.title == "System health unavailable" { return "questionmark.circle" }
+        if health.memoryPressure != .normal || health.thermalState != .nominal { return "exclamationmark.triangle" }
+        return "checkmark.circle"
     }
 }
 

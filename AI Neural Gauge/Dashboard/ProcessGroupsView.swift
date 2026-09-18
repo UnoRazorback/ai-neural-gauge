@@ -56,13 +56,13 @@ struct ProcessGroupsView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                metric(GaugeFormatter.percent(group.totalCPUPercent), label: "summed CPU")
+                                metric(GaugeFormatter.percent(group.totalCPUPercent), label: "CPU core-equivalents")
                                 metric(GaugeFormatter.memory(group.totalMemoryBytes), label: "memory")
                             }
                         }
                         .padding(14)
                         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .accessibilityLabel("\(group.name), \(group.processCount) processes, \(GaugeFormatter.percent(group.totalCPUPercent)) summed CPU, \(GaugeFormatter.memory(group.totalMemoryBytes)) memory")
+                        .accessibilityLabel("\(group.name), \(group.processCount) processes, \(GaugeFormatter.percent(group.totalCPUPercent)) CPU core-equivalents, \(GaugeFormatter.memory(group.totalMemoryBytes)) memory")
                     }
                 }
             }
