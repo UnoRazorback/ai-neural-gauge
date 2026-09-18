@@ -129,6 +129,10 @@ final class AINeuralGaugeUITests: XCTestCase {
         await Self.assertDashboardOperatorConsoleHierarchyAndDisclosures()
     }
 
+    func testDashboardTruthfulActivityScenarios() async {
+        await Self.assertDashboardTruthfulActivityScenarios()
+    }
+
     @MainActor
     private static func assertDashboardOperatorConsoleHierarchyAndDisclosures() {
         let app = makeApplication(settingsSuiteName: freshSettingsSuiteName())
@@ -172,6 +176,98 @@ final class AINeuralGaugeUITests: XCTestCase {
         XCTAssertTrue(details.waitForExistence(timeout: 5))
         XCTAssertFalse(details.frame.isEmpty)
         XCTAssertTrue(app.windows["dashboard"].frame.contains(details.frame), "Expanded details must be visible in the dashboard.")
+    }
+
+    @MainActor
+    private static func assertDashboardTruthfulActivityScenarios() {
+        let activeLocal = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        activeLocal.launchArguments += [
+            "--ui-test-dashboard-scenario", "active-local",
+            "--ui-test-open-dashboard"
+        ]
+        activeLocal.launch()
+
+        let activeSection = activeLocal.descendants(matching: .any)
+            .matching(identifier: "dashboard.activeWorkload")
+            .firstMatch
+        XCTAssertTrue(activeSection.waitForExistence(timeout: 10))
+        guard let activeWorkload = activeLocal.descendants(matching: .any)
+            .allElementsBoundByIndex.first(where: { $0.identifier == "dashboard.workloadSummary" }) else {
+            XCTFail("Missing active workload summary.")
+            return
+        }
+        let activeText = accessibilityText(of: activeWorkload)
+        XCTAssertTrue(activeText.contains("Generating"))
+        XCTAssertTrue(activeText.contains("On device"))
+        XCTAssertTrue(activeText.contains("Reported by a participating app"))
+        XCTAssertTrue(activeText.contains("Model unavailable"))
+        XCTAssertFalse(activeText.contains("Backend-reported model"))
+        activeLocal.terminate()
+
+        let loadedIdle = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        loadedIdle.launchArguments += [
+            "--ui-test-dashboard-scenario", "loaded-idle",
+            "--ui-test-open-dashboard"
+        ]
+        loadedIdle.launch()
+
+        let loadedSection = loadedIdle.descendants(matching: .any)
+            .matching(identifier: "dashboard.activeWorkload")
+            .firstMatch
+        XCTAssertTrue(loadedSection.waitForExistence(timeout: 10))
+        guard let loadedWorkload = loadedIdle.descendants(matching: .any)
+            .allElementsBoundByIndex.first(where: { $0.identifier == "dashboard.backend.llama.cpp" }) else {
+            XCTFail("Missing loaded backend summary.")
+            return
+        }
+        let loadedText = accessibilityText(of: loadedWorkload)
+        XCTAssertTrue(loadedText.contains("Loaded / idle"))
+        XCTAssertFalse(loadedText.contains("Generating"))
+        loadedIdle.terminate()
+
+        let unavailable = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        unavailable.launchArguments += [
+            "--ui-test-dashboard-scenario", "unavailable",
+            "--ui-test-open-dashboard"
+        ]
+        unavailable.launch()
+
+        let unavailableSection = unavailable.descendants(matching: .any)
+            .matching(identifier: "dashboard.activeWorkload")
+            .firstMatch
+        XCTAssertTrue(unavailableSection.waitForExistence(timeout: 10))
+        guard let unavailableWorkload = unavailable.descendants(matching: .any)
+            .allElementsBoundByIndex.first(where: { $0.identifier == "dashboard.workloadSummary" }) else {
+            XCTFail("Missing unavailable workload summary.")
+            return
+        }
+        let unavailableText = accessibilityText(of: unavailableWorkload)
+        XCTAssertTrue(unavailableText.contains("Unavailable"))
+        XCTAssertFalse(unavailableText.contains("0"))
+        XCTAssertFalse(unavailableText.contains("Idle"))
+        XCTAssertFalse(unavailableText.contains("No AI use"))
+
+        unavailable.terminate()
+
+        let completed = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        completed.launchArguments += [
+            "--ui-test-dashboard-scenario", "active-local",
+            "--ui-test-open-dashboard"
+        ]
+        completed.launch()
+
+        XCTAssertTrue(
+            completed.staticTexts
+                .matching(NSPredicate(format: "value CONTAINS %@", "Completed"))
+                .firstMatch
+                .waitForExistence(timeout: 10)
+        )
+        XCTAssertTrue(
+            completed.staticTexts
+                .matching(NSPredicate(format: "value CONTAINS %@", "Completion reports execution, not answer correctness."))
+                .firstMatch
+                .waitForExistence(timeout: 5)
+        )
     }
 
     func testLocalAIActivityProvenanceAndEmptyStates() async {

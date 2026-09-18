@@ -68,6 +68,9 @@ struct AINeuralGaugeApp: App {
         let arguments = ProcessInfo.processInfo.arguments
         let windowRequest = UITestWindowRequest(arguments: arguments)
         let notificationStatus = NotificationController.uiTestAuthorizationStatus(arguments: arguments)
+#if DEBUG
+        let dashboardScenario = DashboardUITestScenario(arguments: arguments)
+#endif
         let settings = AppSettings()
         let localAIActivityConfiguration = LocalAIActivityConfiguration(bundle: .main)
         let localAIActivityComposition = LocalAIActivityAppComposition(
@@ -76,13 +79,20 @@ struct AINeuralGaugeApp: App {
             notificationCenter: DistributedLocalAIActivityNotificationCenter()
         )
         let monitoringService: MonitoringService
+#if DEBUG
         if arguments.contains("--ui-test-alert-fixture") {
             monitoringService = MonitoringService(
                 collector: UITestSnapshotCollector(snapshot: Self.alertFixture()),
                 automaticallyStarts: false
             )
+        } else if let dashboardScenario {
+            monitoringService = MonitoringService(
+                collector: UITestSnapshotCollector(
+                    snapshot: Self.dashboardScenarioFixture(dashboardScenario)
+                ),
+                automaticallyStarts: true
+            )
         } else if arguments.contains("--ui-test-dashboard-fixture") {
-#if DEBUG
             monitoringService = MonitoringService(
                 collector: UITestSnapshotCollector(
                     snapshot: Self.localAIActivityDashboardFixture(
@@ -91,12 +101,6 @@ struct AINeuralGaugeApp: App {
                 ),
                 automaticallyStarts: true
             )
-#else
-            monitoringService = MonitoringService(
-                collector: UITestSnapshotCollector(snapshot: Self.dashboardFixture()),
-                automaticallyStarts: true
-            )
-#endif
         } else if windowRequest == .about || windowRequest == .setup || notificationStatus != nil {
             monitoringService = MonitoringService(
                 collector: UITestSnapshotCollector(snapshot: Self.setupFixture()),
@@ -107,6 +111,28 @@ struct AINeuralGaugeApp: App {
                 collector: localAIActivityComposition.makeSnapshotCollector()
             )
         }
+#else
+        if arguments.contains("--ui-test-alert-fixture") {
+            monitoringService = MonitoringService(
+                collector: UITestSnapshotCollector(snapshot: Self.alertFixture()),
+                automaticallyStarts: false
+            )
+        } else if arguments.contains("--ui-test-dashboard-fixture") {
+            monitoringService = MonitoringService(
+                collector: UITestSnapshotCollector(snapshot: Self.dashboardFixture()),
+                automaticallyStarts: true
+            )
+        } else if windowRequest == .about || windowRequest == .setup || notificationStatus != nil {
+            monitoringService = MonitoringService(
+                collector: UITestSnapshotCollector(snapshot: Self.setupFixture()),
+                automaticallyStarts: false
+            )
+        } else {
+            monitoringService = MonitoringService(
+                collector: localAIActivityComposition.makeSnapshotCollector()
+            )
+        }
+#endif
 
         let notificationController: NotificationController
         if let notificationStatus {
@@ -209,7 +235,8 @@ struct AINeuralGaugeApp: App {
     private static func dashboardFixture(
         at timestamp: Date = .now,
         activities: [WorkloadActivity] = [],
-        localAIActivityState: LocalAIActivitySourceState = .notConfigured
+        localAIActivityState: LocalAIActivitySourceState = .notConfigured,
+        localBackendStates: [LocalBackendState]? = nil
     ) -> DashboardSnapshot {
         DashboardSnapshot(
             timestamp: timestamp,
@@ -230,7 +257,7 @@ struct AINeuralGaugeApp: App {
             aiMemoryBytes: 3_200_000_000,
             leadingAIApplicationName: "UI test fixture",
             hasActiveLocalModel: true,
-            localBackendStates: [
+            localBackendStates: localBackendStates ?? [
                 LocalBackendState(
                     backend: .ollama,
                     status: .loaded,
@@ -250,6 +277,43 @@ struct AINeuralGaugeApp: App {
     }
 
 #if DEBUG
+    private static func dashboardScenarioFixture(
+        _ scenario: DashboardUITestScenario,
+        at timestamp: Date = .now
+    ) -> DashboardSnapshot {
+        switch scenario {
+        case .activeLocal:
+            return dashboardFixture(
+                at: timestamp,
+                activities: scenario.appReportedActivities(at: timestamp),
+                localAIActivityState: .available(activeCount: 1, recentCount: 1, rejectedCount: 0),
+                localBackendStates: []
+            )
+        case .loadedIdle:
+            return dashboardFixture(
+                at: timestamp,
+                localAIActivityState: .available(activeCount: 0, recentCount: 0, rejectedCount: 0),
+                localBackendStates: [
+                    LocalBackendState(
+                        backend: .llamaCpp,
+                        status: .loaded,
+                        model: "gpt-oss",
+                        provenance: .backendReported,
+                        sampledAt: timestamp,
+                        isStale: false,
+                        failureMessage: nil
+                    )
+                ]
+            )
+        case .unavailable:
+            return dashboardFixture(
+                at: timestamp,
+                localAIActivityState: .unavailable,
+                localBackendStates: []
+            )
+        }
+    }
+
     private static func localAIActivityDashboardFixture(
         at timestamp: Date = .now,
         fixture: UITestLocalAIActivityFixture
@@ -399,6 +463,78 @@ private enum UITestLocalAIActivityFixture {
                 provenance: .appReported
             )
         ]
+    }
+}
+
+private enum DashboardUITestScenario: String {
+    case activeLocal = "active-local"
+    case loadedIdle = "loaded-idle"
+    case unavailable = "unavailable"
+
+    init?(arguments: [String]) {
+        guard let flag = arguments.firstIndex(of: "--ui-test-dashboard-scenario") else { return nil }
+        let valueIndex = arguments.index(after: flag)
+        guard arguments.indices.contains(valueIndex) else { return nil }
+        self.init(rawValue: arguments[valueIndex])
+    }
+
+    func appReportedActivities(at timestamp: Date) -> [WorkloadActivity] {
+        let records = LocalAIActivityLedgerSnapshot(
+            active: [record(state: .active, timestamp: timestamp)],
+            recent: [record(state: .ended, timestamp: timestamp)],
+            state: .available(activeCount: 1, recentCount: 1, rejectedCount: 0),
+            validationCounts: [:]
+        )
+        let safeActivities = LocalAIActivityPresentation.activities(from: records, now: timestamp)
+        guard let active = safeActivities.first(where: { $0.detailNote?.hasSuffix("Active") == true }),
+              let recent = safeActivities.first(where: { $0.detailNote?.contains("Completed") == true })
+        else { return [] }
+        let completedDetail = recent.detailNote ?? "Completed"
+
+        return [
+            WorkloadActivity(
+                kind: active.kind,
+                title: active.title,
+                route: active.route,
+                lastActivity: active.lastActivity,
+                detailNote: "Generating · On device · Active",
+                sourceID: active.sourceID,
+                provenance: active.provenance
+            ),
+            WorkloadActivity(
+                kind: recent.kind,
+                title: recent.title,
+                route: recent.route,
+                lastActivity: recent.lastActivity,
+                detailNote: "\(completedDetail) · Completion reports execution, not answer correctness.",
+                sourceID: recent.sourceID,
+                provenance: recent.provenance
+            )
+        ]
+    }
+
+    private func record(state: LocalAIState, timestamp: Date) -> LocalAIActivityRecord {
+        LocalAIActivityRecord(
+            schemaVersion: 1,
+            activityID: state == .active
+                ? UUID(uuidString: "11111111-1111-4111-8111-111111111111")!
+                : UUID(uuidString: "22222222-2222-4222-8222-222222222222")!,
+            producerID: "com.rayconsulting.localocr",
+            producerRole: state == .active ? .studio : .mcp,
+            platform: .macos,
+            runtimeFamily: .foundationModels,
+            runtimeIdentifier: nil,
+            route: .onDevice,
+            operation: .generation,
+            productTask: .summarize,
+            state: state,
+            startedAt: timestamp.addingTimeInterval(-120),
+            heartbeatAt: timestamp,
+            expiresAt: timestamp.addingTimeInterval(30),
+            endedAt: state == .ended ? timestamp.addingTimeInterval(-60) : nil,
+            outcome: state == .ended ? .success : nil,
+            evidence: .participatingAppReported
+        )
     }
 }
 #endif
