@@ -181,15 +181,29 @@ struct PrimaryWorkloadPresentation: Equatable {
     }
 
     fileprivate static func loaded(backend: LocalBackendState) -> Self {
-        Self(
+        let model = displaySafeModelIdentity(backend)
+        return Self(
             state: .loadedIdle,
             title: backend.backend.rawValue,
             operation: "Loaded / idle",
             route: WorkloadRoute.local.rawValue,
-            model: backend.model,
-            modelQualification: "Backend-reported model",
+            model: model,
+            modelQualification: model == nil ? "Model unavailable" : "Backend-reported model",
             provenance: backend.provenance
         )
+    }
+
+    // Backend IDs are arbitrary input: a syntactically tidy string can still be a
+    // private filename, hash, or user-chosen alias. Only reviewed public spellings
+    // are displayable. Never normalize a path or extract a basename here.
+    private static let displaySafeModelAliases = [
+        "gpt-oss", "gemma", "qwen", "qwen2.5-14b", "llama3.2:latest", "phi-4"
+    ]
+
+    private static func displaySafeModelIdentity(_ backend: LocalBackendState) -> String? {
+        guard backend.provenance == .backendReported, let identity = backend.model else { return nil }
+        // Return the catalog literal, not text assembled from backend input.
+        return displaySafeModelAliases.first { $0 == identity }
     }
 
     fileprivate static func empty(

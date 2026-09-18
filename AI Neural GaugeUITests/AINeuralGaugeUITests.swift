@@ -151,7 +151,12 @@ final class AINeuralGaugeUITests: XCTestCase {
         let tree = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier IN %@", ["dashboard.activeWorkload", "dashboard.recentActivity"]))
             .allElementsBoundByIndex.map(\.identifier)
-        XCTAssertLessThan(tree.firstIndex(of: "dashboard.activeWorkload")!, tree.firstIndex(of: "dashboard.recentActivity")!)
+        guard let activeIndex = tree.firstIndex(of: "dashboard.activeWorkload"),
+              let recentIndex = tree.firstIndex(of: "dashboard.recentActivity") else {
+            XCTFail("The accessibility tree must contain both the active workload and recent activity.")
+            return
+        }
+        XCTAssertLessThan(activeIndex, recentIndex)
         let cpu = app.descendants(matching: .any).matching(identifier: "dashboard.metric.AI CPU").firstMatch
         XCTAssertTrue(accessibilityText(of: cpu).contains("AI CPU, whole Mac"))
 

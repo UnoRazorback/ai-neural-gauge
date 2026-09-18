@@ -83,6 +83,57 @@ final class DashboardPresentationTests: XCTestCase {
         XCTAssertEqual(presentation.inactiveBackends, [staleLoaded])
     }
 
+    func testLoadedBackendRejectsPrivateOrUnvalidatedModelIdentities() {
+        let rejectedIdentities: [String?] = [
+            nil, "", "/private/customer-project/model.gguf", "customer-project/model",
+            #"C:\private\customer-project\model.gguf"#, "private-client-finetune.gguf",
+            "gemma.gguf", "/private/models/gpt-oss", "customer-project:gpt-oss",
+            "private-model-name", "gpt-oss-private-client",
+            "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+            "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+            "gpt-oss\n/private/customer", " gpt-oss", "gpt-oss\u{202E}private"
+        ]
+        for identity in rejectedIdentities {
+            let backend = LocalBackendState(
+                backend: .lmStudio, status: .loaded, model: identity,
+                provenance: .backendReported, sampledAt: now, isStale: false, failureMessage: nil
+            )
+            let workload = DashboardPresentation.make(
+                snapshot: snapshot(localBackendStates: [backend]), now: now
+            ).primaryWorkload
+
+            XCTAssertEqual(workload.state, .loadedIdle)
+            XCTAssertNil(workload.model, "Unvalidated model identity must not reach visual or accessibility consumers.")
+            XCTAssertEqual(workload.modelQualification, "Model unavailable")
+        }
+    }
+
+    func testLoadedBackendPreservesKnownDisplaySafeAliasesOnlyWithBackendProvenance() {
+        let aliases = ["gpt-oss", "gemma", "qwen", "qwen2.5-14b", "llama3.2:latest", "phi-4"]
+        for alias in aliases {
+            let backend = LocalBackendState(
+                backend: .lmStudio, status: .loaded, model: alias,
+                provenance: .backendReported, sampledAt: now, isStale: false, failureMessage: nil
+            )
+            let workload = DashboardPresentation.make(
+                snapshot: snapshot(localBackendStates: [backend]), now: now
+            ).primaryWorkload
+            XCTAssertEqual(workload.model, alias)
+            XCTAssertEqual(workload.modelQualification, "Backend-reported model")
+        }
+        for provenance: MetricProvenance in [.estimated, .appReported, .macOSSampled] {
+            let backend = LocalBackendState(
+                backend: .lmStudio, status: .loaded, model: "gpt-oss",
+                provenance: provenance, sampledAt: now, isStale: false, failureMessage: nil
+            )
+            let workload = DashboardPresentation.make(
+                snapshot: snapshot(localBackendStates: [backend]), now: now
+            ).primaryWorkload
+            XCTAssertNil(workload.model)
+            XCTAssertEqual(workload.modelQualification, "Model unavailable")
+        }
+    }
+
     func testActiveAppActivityWinsOverRecentActivityAndLoadedBackendWithoutBorrowingModel() {
         let active = WorkloadActivity(
             kind: .localAIActivity,
