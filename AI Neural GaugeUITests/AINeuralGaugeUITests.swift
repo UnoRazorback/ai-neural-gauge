@@ -125,6 +125,345 @@ final class AINeuralGaugeUITests: XCTestCase {
         await Self.assertDashboardExposesAccessibleProvenanceAndBackendState()
     }
 
+    func testDashboardOperatorConsoleHierarchyAndDisclosures() async {
+        await Self.assertDashboardOperatorConsoleHierarchyAndDisclosures()
+    }
+
+    func testDashboardTruthfulActivityScenarios() async {
+        await Self.assertDashboardTruthfulActivityScenarios()
+    }
+
+    func testDashboardResponsiveWidths() async {
+        await Self.assertDashboardResponsiveWidths()
+    }
+
+    func testDashboardIncreasedTextPreservesMeaning() async {
+        await Self.assertDashboardIncreasedTextPreservesMeaning()
+    }
+
+    func testDashboardApprovedStateScreenshots() async {
+        await Self.captureDashboardApprovedStateScreenshots()
+    }
+
+    func testDashboardCaptureWaitsForFixtureAndFailsClosedOnTimeout() async {
+        await Self.assertDashboardCaptureReadiness()
+    }
+
+    @MainActor
+    private static func assertDashboardCaptureReadiness() {
+        for withheld in [false, true] {
+            let directory = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+                .appendingPathComponent("ai-neural-gauge-dashboard-task4-captures-\(UUID().uuidString)")
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            } catch {
+                XCTFail("Unable to create capture directory: \(error)")
+                return
+            }
+            let screenshotURL = directory.appendingPathComponent("laptop-light.png")
+            let statusURL = screenshotURL.appendingPathExtension("status")
+            let app = dashboardApplication(width: 720)
+            app.launchArguments += [
+                "--ui-test-dashboard-screenshot", screenshotURL.path,
+                withheld ? "--ui-test-dashboard-withhold-fixture" : "--ui-test-dashboard-delay-fixture"
+            ]
+            app.launch()
+            defer { app.terminate() }
+            XCTAssertTrue(app.windows["dashboard"].waitForExistence(timeout: 10))
+            let prematureCapture = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                FileManager.default.fileExists(atPath: screenshotURL.path)
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [prematureCapture], timeout: 3), .timedOut,
+                           "A timer must not capture before the intended fixture arrives")
+            let finished = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                FileManager.default.fileExists(atPath: statusURL.path)
+            }, object: nil)
+            guard XCTWaiter.wait(for: [finished], timeout: 15) == .completed else {
+                XCTFail("Capture must report a bounded readiness result")
+                continue
+            }
+            XCTAssertEqual(try? String(contentsOf: statusURL, encoding: .utf8),
+                           withheld ? "failed:fixture-layout-timeout" : "captured:active-local")
+            XCTAssertEqual(FileManager.default.fileExists(atPath: screenshotURL.path), !withheld)
+            if !withheld {
+                let summaries = app.windows["dashboard"].descendants(matching: .any).allElementsBoundByIndex
+                    .filter { $0.identifier == "dashboard.workloadSummary" }
+                XCTAssertEqual(summaries.count, 1)
+                XCTAssertTrue(summaries.first.map { accessibilityText(of: $0).contains("Generating") } ?? false)
+            }
+        }
+    }
+
+    @MainActor
+    private static func captureDashboardApprovedStateScreenshots() {
+        let directory = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+            .appendingPathComponent("ai-neural-gauge-dashboard-task4-captures-\(UUID().uuidString)")
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        } catch {
+            XCTFail("Unable to create isolated dashboard capture directory: \(error)")
+            return
+        }
+        let states = [
+            ("laptop-light", 720, false, false),
+            ("wide-light", 1200, false, false),
+            ("laptop-dark", 720, false, true),
+            ("laptop-increased-text", 720, true, false)
+        ]
+        for (name, width, increased, dark) in states {
+            let app = Self.dashboardApplication(width: width, increasedText: increased, dark: dark)
+            let screenshotURL = directory.appendingPathComponent("\(name).png")
+            app.launchArguments += ["--ui-test-dashboard-screenshot", screenshotURL.path]
+            app.launch()
+            let window = app.windows["dashboard"]
+            XCTAssertTrue(window.waitForExistence(timeout: 10))
+            XCTAssertEqual(window.frame.width, CGFloat(width), accuracy: 2)
+            guard let workload = window.descendants(matching: .any).allElementsBoundByIndex.first(where: { $0.identifier == "dashboard.workloadSummary" }) else {
+                XCTFail("Missing approved active-local state")
+                return
+            }
+            XCTAssertTrue(Self.accessibilityText(of: workload).contains("Generating"))
+            let captureReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                FileManager.default.fileExists(atPath: screenshotURL.appendingPathExtension("status").path)
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [captureReady], timeout: 5), .completed)
+            XCTAssertEqual(try? String(contentsOf: screenshotURL.appendingPathExtension("status"), encoding: .utf8),
+                           "captured:active-local")
+            guard let data = try? Data(contentsOf: screenshotURL) else {
+                XCTFail("Missing native live-window capture")
+                return
+            }
+            let attachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.png")
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            XCTContext.runActivity(named: name) { $0.add(attachment) }
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    private static func dashboardApplication(width: Int, increasedText: Bool = false, dark: Bool = false) -> XCUIApplication {
+        let app = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        app.launchArguments += [
+            "--ui-test-dashboard-scenario", "active-local", "--ui-test-open-dashboard",
+            "--ui-test-dashboard-width", String(width), "--ui-test-dashboard-appearance", dark ? "dark" : "light"
+        ]
+        if increasedText { app.launchArguments.append("--ui-test-dashboard-increased-text") }
+        return app
+    }
+
+    @MainActor
+    private static func assertDashboardResponsiveWidths() {
+        // A fixed wide-only layout or a missing width harness must fail this check.
+        for width in [720, 1200] {
+            let app = dashboardApplication(width: width)
+            app.launch()
+            let window = app.windows["dashboard"]
+            XCTAssertTrue(window.waitForExistence(timeout: 10))
+            XCTAssertEqual(window.frame.width, CGFloat(width), accuracy: 2)
+            for identifier in ["dashboard.systemHealth", "dashboard.activeWorkload", "dashboard.allocation", "dashboard.recentActivity"] {
+                let section = window.descendants(matching: .any).matching(identifier: identifier).firstMatch
+                XCTAssertTrue(section.waitForExistence(timeout: 5), identifier)
+                XCTAssertGreaterThanOrEqual(section.frame.minX, window.frame.minX)
+                XCTAssertLessThanOrEqual(section.frame.maxX, window.frame.maxX)
+                for _ in 0..<8 where !section.isHittable { window.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -180) }
+                XCTAssertTrue(section.isHittable, "Section must be vertically reachable: \(identifier)")
+            }
+            XCTAssertEqual(window.scrollBars.matching(NSPredicate(format: "label CONTAINS[c] 'horizontal'")).count, 0)
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    private static func assertDashboardIncreasedTextPreservesMeaning() {
+        let normal = dashboardApplication(width: 720)
+        normal.launch()
+        XCTAssertTrue(normal.windows["dashboard"].waitForExistence(timeout: 10))
+        guard let normalSummary = normal.descendants(matching: .any).allElementsBoundByIndex.first(where: { $0.identifier == "dashboard.workloadSummary" }) else {
+            XCTFail("Missing baseline workload accessibility summary")
+            return
+        }
+        let normalHeight = normalSummary.frame.height
+        normal.terminate()
+
+        let app = dashboardApplication(width: 720, increasedText: true)
+        app.launch()
+        XCTAssertTrue(app.windows["dashboard"].waitForExistence(timeout: 10))
+        guard let workload = app.descendants(matching: .any).allElementsBoundByIndex.first(where: { $0.identifier == "dashboard.workloadSummary" }) else {
+            XCTFail("Missing increased-text workload accessibility summary")
+            return
+        }
+        // This catches a no-op increased-text environment as well as a fixed-height card.
+        XCTAssertGreaterThan(workload.frame.height, normalHeight)
+        let text = accessibilityText(of: workload)
+        for meaning in ["Active workload", "Apple Foundation Models · LocalOCR Studio", "Generating", "Summarizing", "On device", "Model unavailable", "Reported by a participating app"] {
+            XCTAssertTrue(text.contains(meaning), "Missing full accessible meaning: \(meaning)")
+        }
+        let health = app.descendants(matching: .any).matching(identifier: "dashboard.healthSummary").firstMatch
+        XCTAssertTrue(accessibilityText(of: health).contains("System healthy. Memory pressure: normal. Thermal: Cool."))
+        assertDashboardAccessibilityContentDoesNotContainPrivateRuntime(app, summaries: [workload, health])
+        app.terminate()
+    }
+
+    @MainActor
+    private static func assertDashboardOperatorConsoleHierarchyAndDisclosures() {
+        let app = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        app.launchArguments += ["--ui-test-dashboard-fixture", "--ui-test-open-dashboard"]
+        app.launch()
+
+        let identifiers = [
+            "dashboard.systemHealth", "dashboard.activeWorkload", "dashboard.allocation",
+            "dashboard.recentActivity", "dashboard.disclosure.appMemory",
+            "dashboard.disclosure.inactiveBackends", "dashboard.disclosure.hardware",
+            "dashboard.advancedDiagnostics"
+        ]
+        for identifier in identifiers {
+            XCTAssertTrue(
+                app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+                    .waitForExistence(timeout: 5),
+                "Missing operator console section: \(identifier)"
+            )
+        }
+        let tree = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier IN %@", ["dashboard.activeWorkload", "dashboard.recentActivity"]))
+            .allElementsBoundByIndex.map(\.identifier)
+        guard let activeIndex = tree.firstIndex(of: "dashboard.activeWorkload"),
+              let recentIndex = tree.firstIndex(of: "dashboard.recentActivity") else {
+            XCTFail("The accessibility tree must contain both the active workload and recent activity.")
+            return
+        }
+        XCTAssertLessThan(activeIndex, recentIndex)
+        let cpu = app.descendants(matching: .any).matching(identifier: "dashboard.metric.AI CPU").firstMatch
+        XCTAssertTrue(accessibilityText(of: cpu).contains("AI CPU, whole Mac"))
+
+        let inactive = app.descendants(matching: .any)
+            .matching(identifier: "dashboard.disclosure.inactiveBackends").firstMatch
+        let details = app.staticTexts.matching(
+            NSPredicate(format: "value == %@", "No inactive backend observations.")
+        ).firstMatch
+        XCTAssertEqual(inactive.value as? Int, 0, "Inactive backends must initially be collapsed.")
+        XCTAssertFalse(details.exists)
+        let dashboard = app.windows["dashboard"]
+        for _ in 0..<8 where !dashboard.frame.contains(inactive.frame) {
+            dashboard.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -120)
+        }
+        XCTAssertTrue(dashboard.frame.contains(inactive.frame), "Reach the disclosure vertically before clicking its triangle.")
+        expandDisclosure(inactive)
+        XCTAssertTrue(waitForValue(1, of: inactive, timeout: 5))
+        XCTAssertTrue(details.waitForExistence(timeout: 5))
+        for _ in 0..<8 where !dashboard.frame.contains(details.frame) {
+            dashboard.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -120)
+        }
+        XCTAssertFalse(details.frame.isEmpty)
+        XCTAssertTrue(app.windows["dashboard"].frame.contains(details.frame), "Expanded details must be visible in the dashboard.")
+    }
+
+    @MainActor
+    private static func assertDashboardTruthfulActivityScenarios() {
+        let activeLocal = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        activeLocal.launchArguments += [
+            "--ui-test-dashboard-scenario", "active-local",
+            "--ui-test-open-dashboard"
+        ]
+        activeLocal.launch()
+
+        let activeSection = activeLocal.descendants(matching: .any)
+            .matching(identifier: "dashboard.activeWorkload")
+            .firstMatch
+        XCTAssertTrue(activeSection.waitForExistence(timeout: 10))
+        guard let activeWorkload = activeLocal.descendants(matching: .any)
+            .allElementsBoundByIndex.first(where: { $0.identifier == "dashboard.workloadSummary" }) else {
+            XCTFail("Missing active workload summary.")
+            return
+        }
+        let activeText = accessibilityText(of: activeWorkload)
+        XCTAssertTrue(activeText.contains("Generating"))
+        XCTAssertTrue(activeText.contains("Summarizing"))
+        XCTAssertTrue(activeText.contains("On device"))
+        XCTAssertTrue(activeText.contains("Reported by a participating app"))
+        XCTAssertTrue(activeText.contains("Model unavailable"))
+        XCTAssertFalse(activeText.contains("Backend-reported model"))
+        assertDashboardAccessibilityContentDoesNotContainPrivateRuntime(
+            activeLocal,
+            summaries: [activeWorkload]
+        )
+        activeLocal.terminate()
+
+        let loadedIdle = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        loadedIdle.launchArguments += [
+            "--ui-test-dashboard-scenario", "loaded-idle",
+            "--ui-test-open-dashboard"
+        ]
+        loadedIdle.launch()
+
+        let loadedSection = loadedIdle.descendants(matching: .any)
+            .matching(identifier: "dashboard.activeWorkload")
+            .firstMatch
+        XCTAssertTrue(loadedSection.waitForExistence(timeout: 10))
+        guard let loadedWorkload = loadedIdle.descendants(matching: .any)
+            .allElementsBoundByIndex.first(where: { $0.identifier == "dashboard.backend.llama.cpp" }) else {
+            XCTFail("Missing loaded backend summary.")
+            return
+        }
+        let loadedText = accessibilityText(of: loadedWorkload)
+        XCTAssertTrue(loadedText.contains("Loaded / idle"))
+        XCTAssertFalse(loadedText.contains("Generating"))
+        assertDashboardAccessibilityContentDoesNotContainPrivateRuntime(
+            loadedIdle,
+            summaries: [loadedWorkload]
+        )
+        loadedIdle.terminate()
+
+        let unavailable = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        unavailable.launchArguments += [
+            "--ui-test-dashboard-scenario", "unavailable",
+            "--ui-test-open-dashboard"
+        ]
+        unavailable.launch()
+
+        let unavailableSection = unavailable.descendants(matching: .any)
+            .matching(identifier: "dashboard.activeWorkload")
+            .firstMatch
+        XCTAssertTrue(unavailableSection.waitForExistence(timeout: 10))
+        guard let unavailableWorkload = unavailable.descendants(matching: .any)
+            .allElementsBoundByIndex.first(where: { $0.identifier == "dashboard.workloadSummary" }) else {
+            XCTFail("Missing unavailable workload summary.")
+            return
+        }
+        let unavailableText = accessibilityText(of: unavailableWorkload)
+        XCTAssertTrue(unavailableText.contains("Unavailable"))
+        XCTAssertFalse(unavailableText.contains("0"))
+        XCTAssertFalse(unavailableText.contains("Idle"))
+        XCTAssertFalse(unavailableText.contains("No AI use"))
+        assertDashboardAccessibilityContentDoesNotContainPrivateRuntime(
+            unavailable,
+            summaries: [unavailableWorkload]
+        )
+
+        unavailable.terminate()
+
+        let completed = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        completed.launchArguments += [
+            "--ui-test-dashboard-scenario", "active-local",
+            "--ui-test-open-dashboard"
+        ]
+        completed.launch()
+
+        XCTAssertTrue(
+            completed.staticTexts
+                .matching(NSPredicate(format: "value CONTAINS %@", "Completed"))
+                .firstMatch
+                .waitForExistence(timeout: 10)
+        )
+        XCTAssertTrue(
+            completed.staticTexts
+                .matching(NSPredicate(format: "value CONTAINS %@", "Completion reports execution, not answer correctness."))
+                .firstMatch
+                .waitForExistence(timeout: 5)
+        )
+        assertDashboardAccessibilityContentDoesNotContainPrivateRuntime(completed, summaries: [])
+    }
+
     func testLocalAIActivityProvenanceAndEmptyStates() async {
         await Self.assertLocalAIActivityProvenanceAndEmptyStates()
     }
@@ -302,9 +641,10 @@ final class AINeuralGaugeUITests: XCTestCase {
             "App notifications: ",
             "Ollama: ",
             "LM Studio: ",
+            "llama.cpp: ",
             "Local AI Activity: "
         ]
-        XCTAssertEqual(lines.count, 14, "Diagnostics preview must contain only the 14 allowlisted lines: \(report)")
+        XCTAssertEqual(lines.count, 15, "Diagnostics preview must contain only the 15 allowlisted lines: \(report)")
         for (line, prefix) in zip(lines.dropLast(), exactPrefixes) {
             XCTAssertTrue(line.hasPrefix(prefix), "Expected diagnostics prefix \(prefix.debugDescription), got \(line.debugDescription)")
             XCTAssertGreaterThan(line.count, prefix.count, "Allowlisted diagnostics field must have a value: \(line)")
@@ -317,7 +657,7 @@ final class AINeuralGaugeUITests: XCTestCase {
             "Diagnostics version/build must be runtime bundle-derived semantic metadata: \(lines[0])"
         )
         XCTAssertEqual(lines[3], "Architecture: arm64")
-        XCTAssertEqual(lines[13], "Review this text before sharing it.")
+        XCTAssertEqual(lines[14], "Review this text before sharing it.")
     }
 
     func testDeniedNotificationsOfferSystemSettingsRecoveryWithoutToggle() async {
@@ -387,6 +727,7 @@ final class AINeuralGaugeUITests: XCTestCase {
         let cancel = app.sheets.firstMatch.buttons["Cancel"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 5))
         cancel.click()
+        XCTAssertTrue(app.sheets.firstMatch.waitForNonExistence(timeout: 5), "Cancel must dismiss the preset confirmation before checking unchanged values.")
         assertBalancedAlertValues(in: app)
 
         choosePreset("Quiet", in: app)
@@ -396,7 +737,10 @@ final class AINeuralGaugeUITests: XCTestCase {
         )
         let applyQuiet = app.sheets.firstMatch.buttons["Apply Quiet"]
         XCTAssertTrue(applyQuiet.waitForExistence(timeout: 5))
-        applyQuiet.click()
+        // Native alert hit-testing can report invalid display geometry. Return activates
+        // its existing default action without relying on the button's screen coordinates.
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(app.sheets.firstMatch.waitForNonExistence(timeout: 5), "Apply Quiet must dismiss the preset confirmation before checking applied values.")
         assertStepperValue(90, displayedText: "AI CPU threshold: 90%", identifier: "alerts.cpuThreshold", in: app)
         assertStepperValue(7, displayedText: "AI memory threshold: 7 GB", identifier: "alerts.memoryThreshold", in: app)
         XCTAssertEqual(app.popUpButtons["alerts.cpuDuration"].value as? String, "5 minutes")
@@ -412,7 +756,8 @@ final class AINeuralGaugeUITests: XCTestCase {
         )
         let applyReset = app.sheets.firstMatch.buttons["Reset to Balanced"]
         XCTAssertTrue(applyReset.waitForExistence(timeout: 5))
-        applyReset.click()
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(app.sheets.firstMatch.waitForNonExistence(timeout: 5), "Reset must dismiss the preset confirmation before checking restored values.")
         assertBalancedAlertValues(in: app)
     }
 
@@ -586,6 +931,7 @@ final class AINeuralGaugeUITests: XCTestCase {
     ) {
         let stepper = app.steppers[identifier]
         XCTAssertTrue(stepper.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitForValue(expectedValue, of: stepper, timeout: 5), "Wait for the confirmed preset's value to reach the settings control.")
         XCTAssertEqual(stepper.value as? Int, expectedValue)
         XCTAssertTrue(
             app.staticTexts.matching(NSPredicate(format: "value == %@", displayedText)).firstMatch
@@ -604,10 +950,30 @@ final class AINeuralGaugeUITests: XCTestCase {
     }
 
     @MainActor
+    private static func expandDisclosure(_ disclosure: XCUIElement) {
+        XCTAssertTrue(disclosure.waitForExistence(timeout: 5))
+        // Native macOS AX includes the row's leading indentation in the disclosure frame.
+        disclosure.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: 25, dy: 0)).click()
+    }
+
+    @MainActor
     private static func accessibilityText(of element: XCUIElement) -> String {
         if let value = element.value as? String, !value.isEmpty { return value }
         if !element.label.isEmpty { return element.label }
         return element.title
+    }
+
+    @MainActor
+    private static func assertDashboardAccessibilityContentDoesNotContainPrivateRuntime(
+        _ app: XCUIApplication,
+        summaries: [XCUIElement]
+    ) {
+        let forbiddenRuntime = "SystemLanguageModel.default"
+        let renderedText = app.windows["dashboard"].staticTexts.allElementsBoundByIndex
+            .map(accessibilityText(of:))
+        let content = (summaries.map(accessibilityText(of:)) + renderedText).joined(separator: "\n")
+        XCTAssertFalse(content.contains(forbiddenRuntime))
     }
 
     @MainActor
