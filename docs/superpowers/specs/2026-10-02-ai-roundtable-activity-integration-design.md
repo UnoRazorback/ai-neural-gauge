@@ -1,7 +1,7 @@
 # AI Roundtable Activity Integration Design
 
 **Date:** 2026-10-02
-**Status:** Chat design approved; written specification awaiting review
+**Status:** Approved by Scott on 2026-10-02
 **Gauge source baseline:** `feature/dashboard-redesign` at `b92aa8b474886b4af3dca7c69337318812c439c0`
 **Roundtable workspace:** `~/Documents/ChatGPT/Round Table`
 **Initial platform:** macOS on Scott's MacBook Pro
