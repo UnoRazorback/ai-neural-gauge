@@ -609,6 +609,7 @@ git commit -m "feat: show truthful Roundtable activity status"
 **Interfaces:**
 - Native target product: `ai-gauge-reporter` (`com.apple.product-type.tool`).
 - App copy phase destination: `Contents/Helpers/ai-gauge-reporter`.
+- The tool target sets `CREATE_INFOPLIST_SECTION_IN_BINARY = YES` and compiles `AI Gauge Reporter/Info.plist` into the Mach-O so the signed helper can read the same App Group configuration without a caller-supplied identifier.
 - Helper and app resolve the same configured App Group; helper fails closed if missing.
 - Release verification checks helper presence, executable bit, Team ID/signing order, hardened runtime, and exact App Group entitlement after a signed build.
 
@@ -630,7 +631,7 @@ Expected: the final `test -x` fails because the helper target/copy phase does no
 
 - [ ] **Step 3: Add helper target, dependency, copy phase, and configuration**
 
-Compile shared contract/store/protocol/session sources into the helper, exclude `main.swift` from app/tests, and include testable helper sources in the unit-test target. Make the helper target a dependency and copy its product into `Contents/Helpers`.
+Compile shared contract/store/protocol/session sources into the helper, exclude `main.swift` from app/tests, and include testable helper sources in the unit-test target. Make the helper target a dependency, enable the embedded Info-plist section, and copy its product into `Contents/Helpers`.
 
 - [ ] **Step 4: Run unsigned topology and interoperability checks and verify GREEN**
 
