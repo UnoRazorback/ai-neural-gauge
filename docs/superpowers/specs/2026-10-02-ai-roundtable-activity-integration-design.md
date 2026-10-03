@@ -407,3 +407,9 @@ The following are separate gates:
 12. separately authorize any push, pull request, tag, publication, campaign, or public release.
 
 Approval of one gate does not imply approval of later gates.
+
+## Source Implementation Status — 2026-10-03
+
+The Gauge reader, strict v2 contract, secure lease writer, bounded reporter protocol, lifecycle controller, exact process association, App-reported presentation, diagnostics, embedded helper target, and nested-signing release checks are implemented on the feature branch. Focused source tests and an unsigned application build verify the source integration and helper embedding.
+
+This status is source/build evidence only. It does not establish a signed or notarized release, installation on any Mac, a configured Roundtable client, live reporter interoperability, merge, tag, publication, or public release. Those remain the separate authorization and acceptance gates above.

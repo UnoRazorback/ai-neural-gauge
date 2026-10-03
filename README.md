@@ -26,6 +26,7 @@ AI Neural Gauge is a private, local-first macOS menu-bar monitor for understandi
 - Battery-aware refresh intervals, pause/manual refresh, launch at login, and opt-in sustained alerts with severity, the triggering condition, local correlation context when available, and a suggested action.
 - Per-alert-kind **Mute for 1 hour** controls plus a Settings list for reviewing or clearing active mutes; muting one kind does not suppress another.
 - Provenance labels distinguish **macOS sampled**, **Backend reported**, **App reported**, and **Estimated** values throughout diagnostic views.
+- A content-free, embedded `ai-gauge-reporter` lets cooperating AI Roundtable runs report participant, panel role, phase, stage, execution route, lifecycle, and safe outcome without exposing prompts or responses.
 - Explicit stale and unavailable states; failed samplers are never silently rendered as zero.
 - No analytics, crash reporting, remote telemetry, persistent monitoring history, or third-party runtime dependencies.
 
@@ -33,7 +34,7 @@ AI Neural Gauge is a private, local-first macOS menu-bar monitor for understandi
 
 - Apple-silicon Mac (`arm64`).
 - macOS 13.0 or later.
-- To build: Xcode 27 beta 4, exactly `Xcode 27.0` build `27A5228h`.
+- To build: Xcode 27.0, exactly build `27A266a`.
 
 The release scripts use `DEVELOPER_DIR` when supplied, then
 `XCODE_BETA_PATH`, then the active developer directory from `xcode-select`.
@@ -50,7 +51,7 @@ xcodebuild build \
   -destination "platform=macOS,arch=arm64"
 ```
 
-The version check must print both `Xcode 27.0` and `Build version 27A5228h`.
+The version check must print both `Xcode 27.0` and `Build version 27A266a`.
 
 ## Privacy and local data sources
 
@@ -64,7 +65,7 @@ The app reads:
 - loopback-only Ollama (`127.0.0.1:11434`) and LM Studio (`127.0.0.1:1234`) status endpoints;
 - recent local Codex and Claude Code JSONL session metadata for model/token activity;
 - titles and URLs of active tabs in visible supported browser windows, only long enough to classify supported AI services;
-- a configured shared local activity ledger containing only participating-app, content-free activity metadata.
+- a configured shared local activity ledger containing only participating-app, content-free activity metadata. AI Roundtable records use fixed, allowlisted participant/role/phase/stage/route values and never store the loopback port.
 
 Prompts, completions, browser titles, URLs, process arguments, and local session-log contents are not persisted or transmitted by the app. See [PRIVACY.md](PRIVACY.md) for the complete data and retention contract.
 
@@ -122,14 +123,14 @@ scripts/build-release.sh
 
 release_verify_dir="$(mktemp -d /tmp/ai-neural-gauge-release-verify.XXXXXX)"
 ditto -x -k \
-  "dist/AI-Neural-Gauge-0.3.1-beta.1.zip" \
+  "dist/AI-Neural-Gauge-0.3.1-5.zip" \
   "$release_verify_dir"
 XCODE_BETA_PATH="/Applications/Xcode-beta.app" \
 scripts/verify-release.sh \
-  "$release_verify_dir/AI-Neural-Gauge-0.3.1-beta.1/AI Neural Gauge.app"
+  "$release_verify_dir/AI-Neural-Gauge-0.3.1-5/AI Neural Gauge.app"
 ```
 
-This produces `dist/AI-Neural-Gauge-0.3.1-beta.1.zip` and its separately downloadable `dist/AI-Neural-Gauge-0.3.1-beta.1.zip.sha256` checksum with marketing version 0.3.1 and build 4. Signing, verification, and ZIP creation occur in a temporary local build root so File Provider metadata cannot race the code signature; only the immutable ZIP and checksum are copied into `dist`. The build verifies the checksum before reporting success. The local release is ad-hoc signed for integrity verification by default. If `AI_GAUGE_SIGNING_IDENTITY` is set, the packaged app is signed with that exact identity, hardened runtime, and a timestamp. Public distribution still requires an appropriate Developer ID identity and Apple notarization.
+This produces `dist/AI-Neural-Gauge-0.3.1-5.zip` and its separately downloadable `dist/AI-Neural-Gauge-0.3.1-5.zip.sha256` checksum with marketing version 0.3.1 and build 5. Signing, verification, and ZIP creation occur in a temporary local build root so File Provider metadata cannot race the code signature; only the immutable ZIP and checksum are copied into `dist`. The build verifies the checksum before reporting success. The embedded reporter helper is signed and verified before the outer app. The local release is ad-hoc signed for integrity verification by default. If `AI_GAUGE_SIGNING_IDENTITY` is set, the helper and packaged app are signed with that exact identity, hardened runtime, and a timestamp. Public distribution still requires an appropriate Developer ID identity and Apple notarization.
 
 ## Known telemetry limitations
 
@@ -147,7 +148,9 @@ This produces `dist/AI-Neural-Gauge-0.3.1-beta.1.zip` and its separately downloa
 - Recent Codex/Claude activity is inferred from local session metadata and modification time; the app does not inspect prompt text for display.
 - The dashboard trend is a short, in-memory session window and resets when the app exits.
 
-The production App Group identifier, participation configuration, and entitlements remain separate pre-release decisions. This documentation does not claim that a current production build has configured participating apps.
+The source configures the Gauge app and its embedded reporter helper for the same App Group. A successful source or unsigned build does not prove that an installed copy is correctly signed, entitled, notarized, or receiving cooperating-app reports; those remain separate release and installed-acceptance gates.
+
+The reporter is not a daemon, login item, or independent background service. It runs only when a cooperating Roundtable client launches the embedded helper. Stop using that integration to stop new reports; quitting Gauge stops display and scheduled reads, active leases expire within 45 seconds, and uninstalling Gauge removes the embedded helper. Recent records expire within 24 hours and can be cleared from the app.
 
 ## Roadmap and license
 

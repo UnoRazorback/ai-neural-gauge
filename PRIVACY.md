@@ -17,6 +17,7 @@ The app may read the following local sources while monitoring is active:
 | Codex and Claude Code session logs | Recent JSONL metadata including model, token counts, modification time, and session presence | Indicate recent local AI-tool activity |
 | Browser Automation | Title and URL of the active tab in each visible supported browser window | Classify whether a supported AI web service is active |
 | Shared local activity ledger, when configured | Content-free participating-app activity metadata; never prompts, responses, filenames, paths, document content, extracted values, or error messages | Show **App reported** participating-app activity without inferring it from system processes or daemons |
+| Embedded AI Roundtable reporter, when launched by a cooperating client | Fixed allowlisted participant/role, phase, stage, execution route, random operation identifiers, validated local PID/start identity, timestamps, lifecycle, and safe outcome | Report Roundtable activity through an independently versioned ledger without storing prompts, answers, ports, raw exceptions, or credentials |
 
 The app does not connect to non-loopback AI service endpoints. Normal macOS framework behavior, such as notification delivery by the operating system, remains controlled by macOS.
 
@@ -50,19 +51,22 @@ Process command lines, browser titles/URLs, and local JSONL contents are transie
 - AI Neural Gauge does not measure per-app Neural Engine utilization.
 - Active records expire with a 45-second lease; recent completion records expire within 24 hours and can be cleared.
 - The ledger contains no prompts, responses, filenames, paths, document content, extracted values, or error messages and is not synchronized through iCloud.
+- Local AI Activity v1 and Roundtable Activity v2 are read independently. A malformed or unavailable source fails closed without being rendered as zero and without disabling the other source.
 - On iOS and iPadOS, participating-app records can be read only while AI Neural Gauge is in the foreground or during system-granted background execution; delivery is not immediate, continuous, or complete while the app is suspended.
 - Current snapshots and the short trend buffer are held only in memory and are discarded when the app exits.
 - There is no persistent monitoring history.
 - User-selected preferences—refresh cadence, menu-bar mode and metric, notification thresholds, and per-alert one-hour mute expirations—are stored locally with macOS preferences.
 - Notification authorization and launch-at-login registration are managed by macOS.
 
-The production App Group identifier, participation configuration, and entitlements remain separate pre-release decisions. This document does not claim that a current production build has configured participating apps.
+The source configures the Gauge app and embedded reporter helper for the same App Group. Source configuration is not proof that an installed copy is correctly signed, entitled, notarized, or receiving cooperating-app reports.
 
 ## Permissions and control
 
 Browser inspection requires macOS Automation permission and remains useful only for browsers the user authorizes. Notification access is requested only after the user enables notifications. Either permission can be revoked in System Settings without disabling core process and system-health monitoring.
 
 Pausing monitoring stops scheduled samples. Quitting the app clears all in-memory monitoring state.
+
+The reporter is not a daemon, login item, or standalone background service. It runs only when a cooperating Roundtable client launches the helper embedded in Gauge. Stopping that client integration prevents new reports; active leases expire within 45 seconds, recent records expire within 24 hours and can be cleared, and uninstalling Gauge removes the helper.
 
 ## Network behavior
 
