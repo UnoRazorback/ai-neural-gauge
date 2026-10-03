@@ -231,7 +231,7 @@ private struct RawAIActivityRecord: Decodable {
     }
 }
 
-private enum AIActivityTopLevelJSONMemberValidator {
+enum AIActivityTopLevelJSONMemberValidator {
     enum Result { case valid, duplicateMember, malformed }
 
     static func validate(_ data: Data) -> Result {
