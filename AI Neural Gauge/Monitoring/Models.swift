@@ -149,11 +149,12 @@ public enum DiagnosticSource: String, CaseIterable, Sendable {
     case systemHealth
     case workloads
     case localAIActivity
+    case aiActivity
 
     public var provenance: MetricProvenance {
         switch self {
         case .ollama, .lmStudio, .llamaCpp: .backendReported
-        case .localAIActivity: .appReported
+        case .localAIActivity, .aiActivity: .appReported
         case .browser, .codex, .claudeCode, .workloads: .estimated
         case .processList, .coreUsage, .gpu, .systemHealth: .macOSSampled
         }
@@ -168,7 +169,7 @@ public extension WorkloadActivity.Kind {
     var provenance: MetricProvenance {
         switch self {
         case .ollama, .lmStudio, .llamaCpp: .backendReported
-        case .localAIActivity: .appReported
+        case .localAIActivity, .aiActivity: .appReported
         default: .estimated
         }
     }
@@ -240,6 +241,7 @@ public struct DashboardSnapshot: Equatable, Sendable {
     public let activities: [WorkloadActivity]
     public let sourceAvailability: [String: SourceAvailability]
     public let localAIActivityState: LocalAIActivitySourceState
+    public let aiActivityState: AIActivitySourceState
     public let processMetricAvailability: ProcessMetricAvailability
     public let processMetricsSampledAt: Date?
 
@@ -264,6 +266,7 @@ public struct DashboardSnapshot: Equatable, Sendable {
         activities: [WorkloadActivity] = [],
         sourceAvailability: [String: SourceAvailability] = [:],
         localAIActivityState: LocalAIActivitySourceState = .notConfigured,
+        aiActivityState: AIActivitySourceState = .notConfigured,
         processMetricAvailability: ProcessMetricAvailability = .available,
         processMetricsSampledAt: Date? = nil
     ) {
@@ -287,6 +290,7 @@ public struct DashboardSnapshot: Equatable, Sendable {
         self.activities = activities
         self.sourceAvailability = sourceAvailability
         self.localAIActivityState = localAIActivityState
+        self.aiActivityState = aiActivityState
         self.processMetricAvailability = processMetricAvailability
         self.processMetricsSampledAt = processMetricsSampledAt
     }
@@ -335,6 +339,7 @@ public struct DashboardSnapshot: Equatable, Sendable {
             activities: activities,
             sourceAvailability: sourceAvailability,
             localAIActivityState: localAIActivityState,
+            aiActivityState: aiActivityState,
             processMetricAvailability: processMetricAvailability,
             processMetricsSampledAt: processMetricsSampledAt
         )

@@ -11,6 +11,7 @@ public extension SnapshotCollecting {
 
 public actor SnapshotCollector: SnapshotCollecting {
     nonisolated let localAIActivityController: LocalAIActivitySourceController?
+    nonisolated let aiActivityController: AIActivitySourceController?
     private let processSample: @Sendable () async -> SampleResult<[ProcessRecord]>
     private let coreSample: @Sendable () async -> SampleResult<[CoreUsage]>
     private let gpuSample: @Sendable () async -> SampleResult<GpuTelemetry>
@@ -19,6 +20,7 @@ public actor SnapshotCollector: SnapshotCollecting {
     private let now: @Sendable () -> Date
     private let classifier: AIProcessClassifier
     private let logicalCoreCount: Int
+    private let runtimeIdentityResolver: any RuntimeProcessIdentityResolving
     private var lastSuccessfulProcessRecords: [ProcessRecord]?
     private var lastSuccessfulProcessSampledAt: Date?
 
@@ -27,17 +29,29 @@ public actor SnapshotCollector: SnapshotCollecting {
             localAIActivityController: LocalAIActivitySourceController(
                 reader: nil,
                 enabled: true
-            )
+            ),
+            aiActivityController: AIActivitySourceController(reader: nil, enabled: true)
         )
     }
 
     public init(localAIActivityController: LocalAIActivitySourceController) {
+        self.init(
+            localAIActivityController: localAIActivityController,
+            aiActivityController: AIActivitySourceController(reader: nil, enabled: true)
+        )
+    }
+
+    init(
+        localAIActivityController: LocalAIActivitySourceController,
+        aiActivityController: AIActivitySourceController
+    ) {
         let processes = ProcessListSampler()
         let cores = CoreUsageSampler()
         let gpu = GpuSampler()
         let health = SystemHealthSampler()
         self.init(
             localAIActivityController: localAIActivityController,
+            aiActivityController: aiActivityController,
             processSample: { await Self.offMain { processes.sampleResult() } },
             coreSample: { await cores.sampleResult() },
             gpuSample: { await Self.offMain { gpu.sampleResult() } },
@@ -50,6 +64,7 @@ public actor SnapshotCollector: SnapshotCollecting {
 
     init(
         localAIActivityController: LocalAIActivitySourceController,
+        aiActivityController: AIActivitySourceController = AIActivitySourceController(reader: nil, enabled: true),
         processSample: @escaping @Sendable () async -> SampleResult<[ProcessRecord]>,
         coreSample: @escaping @Sendable () async -> SampleResult<[CoreUsage]>,
         gpuSample: @escaping @Sendable () async -> SampleResult<GpuTelemetry>,
@@ -62,12 +77,16 @@ public actor SnapshotCollector: SnapshotCollecting {
         logicalCoreCount: Int = ProcessInfo.processInfo.activeProcessorCount
     ) {
         self.localAIActivityController = localAIActivityController
+        self.aiActivityController = aiActivityController
         let workloads = WorkloadSourceSampler(
             browser: browser,
             ollamaSample: ollamaSample,
             lmStudioSample: lmStudioSample,
             localAIActivitySample: { now in
                 await localAIActivityController.sample(now: now)
+            },
+            aiActivitySample: { now in
+                await aiActivityController.sample(now: now)
             }
         )
         self.processSample = processSample
@@ -80,6 +99,7 @@ public actor SnapshotCollector: SnapshotCollecting {
         self.now = now
         self.classifier = classifier
         self.logicalCoreCount = max(1, logicalCoreCount)
+        runtimeIdentityResolver = SystemRuntimeProcessIdentityResolver()
     }
 
     public init(
@@ -92,7 +112,27 @@ public actor SnapshotCollector: SnapshotCollecting {
         classifier: AIProcessClassifier = AIProcessClassifier(),
         logicalCoreCount: Int = ProcessInfo.processInfo.activeProcessorCount
     ) {
+        self.init(
+            processSample: processSample, coreSample: coreSample, gpuSample: gpuSample,
+            healthSample: healthSample, workloadSample: workloadSample, now: now,
+            classifier: classifier, logicalCoreCount: logicalCoreCount,
+            runtimeIdentityResolver: SystemRuntimeProcessIdentityResolver()
+        )
+    }
+
+    init(
+        processSample: @escaping @Sendable () async -> SampleResult<[ProcessRecord]>,
+        coreSample: @escaping @Sendable () async -> SampleResult<[CoreUsage]>,
+        gpuSample: @escaping @Sendable () async -> SampleResult<GpuTelemetry>,
+        healthSample: @escaping @Sendable () async -> SystemHealthSnapshot,
+        workloadSample: @escaping @Sendable (Bool) async -> WorkloadSample = { _ in .unavailable },
+        now: @escaping @Sendable () -> Date = Date.init,
+        classifier: AIProcessClassifier = AIProcessClassifier(),
+        logicalCoreCount: Int = ProcessInfo.processInfo.activeProcessorCount,
+        runtimeIdentityResolver: any RuntimeProcessIdentityResolving
+    ) {
         localAIActivityController = nil
+        aiActivityController = nil
         self.processSample = processSample
         self.coreSample = coreSample
         self.gpuSample = gpuSample
@@ -101,6 +141,7 @@ public actor SnapshotCollector: SnapshotCollecting {
         self.now = now
         self.classifier = classifier
         self.logicalCoreCount = max(1, logicalCoreCount)
+        self.runtimeIdentityResolver = runtimeIdentityResolver
     }
 
     public func collect(forceWorkloads: Bool) async -> DashboardSnapshot {
@@ -115,7 +156,12 @@ public actor SnapshotCollector: SnapshotCollecting {
             from: processesResult,
             sampledAt: collectedAt
         )
-        let processes = classifier.classify(records)
+        let classifiedProcesses = classifier.classify(records)
+        let processes = RoundtableProcessAttribution.relabel(
+            processes: classifiedProcesses,
+            records: workloadValue.activeAIActivityRecords,
+            resolver: runtimeIdentityResolver
+        )
         let groups = ProcessGrouper.group(processes)
         let summary = ResourceSummary(processes: processes)
         let diagnostics = [coresResult.diagnostic, gpuResultValue.diagnostic].compactMap { $0 }
@@ -151,6 +197,7 @@ public actor SnapshotCollector: SnapshotCollecting {
             activities: workloadValue.activities,
             sourceAvailability: sourceAvailability,
             localAIActivityState: workloadValue.localAIActivityState,
+            aiActivityState: workloadValue.aiActivityState,
             processMetricAvailability: processMetricAvailability,
             processMetricsSampledAt: lastSuccessfulProcessSampledAt
         )

@@ -10,7 +10,7 @@ protocol AIActivityContainerLocating: Sendable {
     func containerURL() throws -> URL
 }
 
-enum AIActivitySourceState: Equatable, Sendable {
+public enum AIActivitySourceState: Equatable, Sendable {
     case notConfigured
     case disabled
     case unavailable

@@ -100,6 +100,8 @@ public struct WorkloadSample: Equatable, Sendable {
     public let sources: [String: SourceAvailability]
     public let backendStates: [LocalBackendState]
     public let localAIActivityState: LocalAIActivitySourceState
+    let aiActivityState: AIActivitySourceState
+    let activeAIActivityRecords: [AIActivityRecord]
 
     public init(
         activities: [WorkloadActivity],
@@ -107,10 +109,27 @@ public struct WorkloadSample: Equatable, Sendable {
         backendStates: [LocalBackendState] = [],
         localAIActivityState: LocalAIActivitySourceState = .notConfigured
     ) {
+        self.init(
+            activities: activities, sources: sources, backendStates: backendStates,
+            localAIActivityState: localAIActivityState, aiActivityState: .notConfigured,
+            activeAIActivityRecords: []
+        )
+    }
+
+    init(
+        activities: [WorkloadActivity],
+        sources: [String: SourceAvailability],
+        backendStates: [LocalBackendState] = [],
+        localAIActivityState: LocalAIActivitySourceState = .notConfigured,
+        aiActivityState: AIActivitySourceState,
+        activeAIActivityRecords: [AIActivityRecord]
+    ) {
         self.activities = activities
         self.sources = sources
         self.backendStates = backendStates
         self.localAIActivityState = localAIActivityState
+        self.aiActivityState = aiActivityState
+        self.activeAIActivityRecords = activeAIActivityRecords
     }
 
     public static let unavailable = WorkloadSample(
@@ -216,6 +235,7 @@ public actor WorkloadSourceSampler {
     private let lmStudioSample: @Sendable () -> LocalModelSourceSample
     private let localModelSampleJoinObserver: @Sendable () async -> Void
     private let localAIActivitySample: @Sendable (Date) async -> LocalAIActivityLedgerSnapshot
+    private let aiActivitySample: @Sendable (Date) async -> AIActivityLedgerSnapshot
 
     public init(
         browser: BrowserActivityScanner = BrowserActivityScanner(),
@@ -225,11 +245,28 @@ public actor WorkloadSourceSampler {
         localAIActivitySample: @escaping @Sendable (Date) async -> LocalAIActivityLedgerSnapshot = { _ in .notConfigured },
         localModelInterval: TimeInterval = 15
     ) {
+        self.init(
+            browser: browser, ollamaSample: ollamaSample, lmStudioSample: lmStudioSample,
+            llamaCppSample: llamaCppSample, localAIActivitySample: localAIActivitySample,
+            aiActivitySample: { _ in .notConfigured }, localModelInterval: localModelInterval
+        )
+    }
+
+    init(
+        browser: BrowserActivityScanner = BrowserActivityScanner(),
+        ollamaSample: @escaping @Sendable () -> LocalModelSourceSample = { OllamaStatusClient().sample() },
+        lmStudioSample: @escaping @Sendable () -> LocalModelSourceSample = { LMStudioStatusClient().sample() },
+        llamaCppSample: @escaping @Sendable () -> LocalModelSourceSample = { LlamaCppStatusClient().sample() },
+        localAIActivitySample: @escaping @Sendable (Date) async -> LocalAIActivityLedgerSnapshot = { _ in .notConfigured },
+        aiActivitySample: @escaping @Sendable (Date) async -> AIActivityLedgerSnapshot,
+        localModelInterval: TimeInterval = 15
+    ) {
         self.browser = browser
         self.ollamaSample = ollamaSample
         self.lmStudioSample = lmStudioSample
         self.llamaCppSample = llamaCppSample
         self.localAIActivitySample = localAIActivitySample
+        self.aiActivitySample = aiActivitySample
         self.localModelInterval = max(15, localModelInterval)
         localModelSampleJoinObserver = {}
     }
@@ -241,13 +278,15 @@ public actor WorkloadSourceSampler {
         llamaCppSample: @escaping @Sendable () -> LocalModelSourceSample = { LlamaCppStatusClient().sample() },
         localModelInterval: TimeInterval = 15,
         localModelSampleJoinObserver: @escaping @Sendable () async -> Void,
-        localAIActivitySample: @escaping @Sendable (Date) async -> LocalAIActivityLedgerSnapshot = { _ in .notConfigured }
+        localAIActivitySample: @escaping @Sendable (Date) async -> LocalAIActivityLedgerSnapshot = { _ in .notConfigured },
+        aiActivitySample: @escaping @Sendable (Date) async -> AIActivityLedgerSnapshot = { _ in .notConfigured }
     ) {
         self.browser = browser
         self.ollamaSample = ollamaSample
         self.lmStudioSample = lmStudioSample
         self.llamaCppSample = llamaCppSample
         self.localAIActivitySample = localAIActivitySample
+        self.aiActivitySample = aiActivitySample
         self.localModelInterval = max(15, localModelInterval)
         self.localModelSampleJoinObserver = localModelSampleJoinObserver
     }
@@ -259,17 +298,20 @@ public actor WorkloadSourceSampler {
         async let browserSample = browser.scan(now: now)
         async let sessionActivities: [WorkloadActivity] = Self.offMain { claude.scan(now: now) + codex.scan(now: now) }
         async let localAIActivity = localAIActivitySample(now)
+        async let aiActivity = aiActivitySample(now)
 
         await refreshLocalModels(now: now, forceLocalModels: forceLocalModels)
 
         let browserResult = await browserSample
         let sessions = await sessionActivities
         let localAIActivityResult = await localAIActivity
+        let aiActivityResult = await aiActivity
         let localModels = cachedLocalModels
         let activities = sessions
             + (localModels?.activities ?? [])
             + browserResult.activities
             + LocalAIActivityPresentation.activities(from: localAIActivityResult, now: now)
+            + AIActivityPresentation.activities(from: aiActivityResult, now: now)
         return WorkloadSample(
             activities: activities.sorted { ($0.lastActivity ?? .distantPast) > ($1.lastActivity ?? .distantPast) },
             sources: [
@@ -283,10 +325,13 @@ public actor WorkloadSourceSampler {
                 "browser": browserResult.availability,
                 "localAIActivity": LocalAIActivityPresentation.sourceAvailability(
                     from: localAIActivityResult.state
-                )
+                ),
+                "aiActivity": AIActivityPresentation.sourceAvailability(from: aiActivityResult.state)
             ],
             backendStates: localModels?.backendStates ?? [],
-            localAIActivityState: localAIActivityResult.state
+            localAIActivityState: localAIActivityResult.state,
+            aiActivityState: aiActivityResult.state,
+            activeAIActivityRecords: aiActivityResult.active
         )
     }
 

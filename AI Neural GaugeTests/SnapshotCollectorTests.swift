@@ -427,6 +427,69 @@ final class SnapshotCollectorTests: XCTestCase {
 
         XCTAssertNil(snapshot.processMetricsSampledAt)
     }
+
+    func testActiveRoundtableRuntimeRelabelsOneSampledProcessWithoutChangingTotals() async throws {
+        let timestamp = Date(timeIntervalSince1970: 2_000_000_000)
+        let startedAt = Date(timeIntervalSince1970: 1_999_999_990)
+        let activity = snapshotRoundtableRecord(startedAt: startedAt)
+        let collector = SnapshotCollector(
+            processSample: {
+                .success([
+                    ProcessRecord(
+                        pid: 43_210, ppid: 1, cpuPercent: 37.5, memoryPercent: 2,
+                        rssKilobytes: 2_048, commandName: "llama-server",
+                        arguments: "/usr/local/bin/llama-server"
+                    )
+                ])
+            },
+            coreSample: { .success([]) },
+            gpuSample: { .success(.unavailable("GPU unavailable in test")) },
+            healthSample: { .fixture(timestamp: timestamp) },
+            workloadSample: { _ in
+                WorkloadSample(
+                    activities: [], sources: ["aiActivity": .available],
+                    aiActivityState: .available(activeCount: 1, recentCount: 0, rejectedCount: 0),
+                    activeAIActivityRecords: [activity]
+                )
+            },
+            now: { timestamp },
+            logicalCoreCount: 10,
+            runtimeIdentityResolver: SnapshotRuntimeIdentityResolver(
+                identity: .init(executableBasename: "llama-server", startedAt: startedAt)
+            )
+        )
+
+        let snapshot = await collector.collect(forceWorkloads: false)
+
+        XCTAssertEqual(snapshot.processes.count, 1)
+        XCTAssertEqual(snapshot.processes.first?.rootName, "AI Roundtable · Gemma")
+        XCTAssertEqual(snapshot.summary.totalCPUPercent, 37.5, accuracy: 0.001)
+        XCTAssertEqual(snapshot.summary.totalMemoryBytes, 2_097_152)
+        XCTAssertEqual(snapshot.aiSummedCPUPercent, 37.5, accuracy: 0.001)
+        XCTAssertEqual(snapshot.aiCPUPercent, 3.75, accuracy: 0.001)
+        XCTAssertEqual(snapshot.aiActivityState, .available(activeCount: 1, recentCount: 0, rejectedCount: 0))
+        XCTAssertEqual(snapshot.sourceAvailability["aiActivity"], .available)
+    }
+}
+
+private struct SnapshotRuntimeIdentityResolver: RuntimeProcessIdentityResolving {
+    let identity: RuntimeProcessIdentity
+    func resolve(pid: pid_t) throws -> RuntimeProcessIdentity { identity }
+}
+
+private func snapshotRoundtableRecord(startedAt: Date) -> AIActivityRecord {
+    let heartbeat = Date(timeIntervalSince1970: 2_000_000_000)
+    return .init(
+        schemaVersion: 2, activityID: UUID(), sessionID: UUID(),
+        producerID: RoundtableProducerProfile.producerID, producerRole: .orchestrator,
+        platform: .macos, participant: .gemma,
+        participantRole: .strategicArchitectSynthesizer, phase: .answer, stage: .generation,
+        runtimeFamily: .llamaCpp, runtimeIdentifier: .gemma4_26BA4BQ8,
+        route: .onDeviceLoopback, runtimePID: 43_210, runtimeStartedAt: startedAt,
+        state: .active, startedAt: startedAt, heartbeatAt: heartbeat,
+        expiresAt: heartbeat.addingTimeInterval(45), endedAt: nil, outcome: nil,
+        evidence: .participatingAppReported
+    )
 }
 
 private final class LockedDateSequence: @unchecked Sendable {

@@ -20,6 +20,7 @@ public struct WorkloadActivity: Equatable, Identifiable, Sendable {
         case grokWeb = "Grok Web"
         case otherAIWeb = "AI Web"
         case localAIActivity = "Local AI Activity"
+        case aiActivity = "AI Activity"
     }
 
     public let kind: Kind
@@ -76,7 +77,7 @@ public struct WorkloadActivity: Equatable, Identifiable, Sendable {
         if let memoryBytes {
             parts.append("\(ByteCountFormatter.string(fromByteCount: memoryBytes, countStyle: .memory)) VRAM")
         }
-        if let lastActivity, kind != .localAIActivity {
+        if let lastActivity, kind != .localAIActivity, kind != .aiActivity {
             let minutes = max(0, Int(now.timeIntervalSince(lastActivity) / 60))
             parts.append(minutes == 0 ? "active now" : "\(minutes)m ago")
         }
