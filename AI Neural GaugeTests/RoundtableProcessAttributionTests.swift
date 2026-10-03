@@ -1,0 +1,189 @@
+import Foundation
+import XCTest
+@testable import AI_Neural_Gauge
+
+final class RoundtableProcessAttributionTests: XCTestCase {
+    func testRelabelsExactActiveLocalRuntimeAndPreservesMetrics() {
+        let startedAt = attributionDate("2026-10-02T13:59:50Z")
+        let processes = [classifiedRuntime(pid: 43_210, cpu: 37.5, rss: 2_048)]
+        let resolver = StubRuntimeIdentityResolver(results: [
+            43_210: .success(.init(executableBasename: "llama-server", startedAt: startedAt))
+        ])
+
+        let result = RoundtableProcessAttribution.relabel(
+            processes: processes,
+            records: [attributionRecord(pid: 43_210, runtimeStartedAt: startedAt)],
+            resolver: resolver
+        )
+
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result[0].rootName, "AI Roundtable · Gemma")
+        XCTAssertEqual(result[0].reason, "Verified AI Roundtable runtime")
+        XCTAssertEqual(result[0].record, processes[0].record)
+        XCTAssertEqual(result.reduce(0) { $0 + $1.record.cpuPercent }, 37.5, accuracy: 0.001)
+        XCTAssertEqual(result.reduce(Int64(0)) { $0 + $1.record.memoryBytes }, 2_097_152)
+    }
+
+    func testMatchesStartTimeWithinWholeSecondPrecision() {
+        let recorded = attributionDate("2026-10-02T13:59:50Z")
+        let resolved = recorded.addingTimeInterval(0.75)
+        let process = classifiedRuntime(pid: 43_210)
+
+        let result = RoundtableProcessAttribution.relabel(
+            processes: [process],
+            records: [attributionRecord(pid: 43_210, runtimeStartedAt: recorded)],
+            resolver: StubRuntimeIdentityResolver(results: [
+                43_210: .success(.init(executableBasename: "llama-server", startedAt: resolved))
+            ])
+        )
+
+        XCTAssertEqual(result[0].rootName, "AI Roundtable · Gemma")
+    }
+
+    func testPIDReuseExecutableMismatchAndMissingProcessRemainUnchanged() {
+        let startedAt = attributionDate("2026-10-02T13:59:50Z")
+        let process = classifiedRuntime(pid: 43_210)
+        let records = [attributionRecord(pid: 43_210, runtimeStartedAt: startedAt)]
+        let cases: [Result<RuntimeProcessIdentity, Error>] = [
+            .success(.init(executableBasename: "llama-server", startedAt: startedAt.addingTimeInterval(2))),
+            .success(.init(executableBasename: "ollama", startedAt: startedAt)),
+            .failure(RuntimeIdentityTestError.missing)
+        ]
+
+        for result in cases {
+            let attributed = RoundtableProcessAttribution.relabel(
+                processes: [process],
+                records: records,
+                resolver: StubRuntimeIdentityResolver(results: [43_210: result])
+            )
+            XCTAssertEqual(attributed, [process])
+        }
+    }
+
+    func testCloudEndedAndRecordForMissingSampledProcessNeverRelabel() {
+        let process = classifiedRuntime(pid: 43_210)
+        let local = attributionRecord(pid: 43_210)
+        let cloud = attributionRecord(pid: nil, participant: .fable, route: .cloud, runtimeStartedAt: nil)
+        let ended = replacingAttributionLifecycle(local, state: .ended, outcome: .success)
+        let missing = attributionRecord(pid: 99_999)
+        let resolver = StubRuntimeIdentityResolver(results: [
+            43_210: .success(.init(executableBasename: "llama-server", startedAt: local.runtimeStartedAt!))
+        ])
+
+        for records in [[cloud], [ended], [missing]] {
+            XCTAssertEqual(
+                RoundtableProcessAttribution.relabel(processes: [process], records: records, resolver: resolver),
+                [process]
+            )
+        }
+    }
+
+    func testTwoActiveRecordsTargetingOneProcessFailClosedWithoutRelabeling() {
+        let process = classifiedRuntime(pid: 43_210)
+        let first = attributionRecord(pid: 43_210, phase: .answer)
+        let second = attributionRecord(pid: 43_210, phase: .critique)
+        let resolver = StubRuntimeIdentityResolver(results: [
+            43_210: .success(.init(executableBasename: "llama-server", startedAt: first.runtimeStartedAt!))
+        ])
+
+        let result = RoundtableProcessAttribution.relabel(
+            processes: [process], records: [first, second], resolver: resolver
+        )
+
+        XCTAssertEqual(result, [process])
+    }
+
+    func testOnlyTargetProcessChangesAndAggregateProcessCountAndResourcesStayExact() {
+        let target = classifiedRuntime(pid: 43_210, cpu: 20, rss: 3_000)
+        let other = classifiedRuntime(pid: 43_211, cpu: 10, rss: 4_000)
+        let record = attributionRecord(pid: 43_210)
+        let resolver = StubRuntimeIdentityResolver(results: [
+            43_210: .success(.init(executableBasename: "llama-server", startedAt: record.runtimeStartedAt!))
+        ])
+
+        let result = RoundtableProcessAttribution.relabel(
+            processes: [target, other], records: [record], resolver: resolver
+        )
+
+        XCTAssertEqual(result.count, 2)
+        XCTAssertEqual(result[0].rootName, "AI Roundtable · Gemma")
+        XCTAssertEqual(result[1], other)
+        XCTAssertEqual(result.reduce(0) { $0 + $1.record.cpuPercent }, 30, accuracy: 0.001)
+        XCTAssertEqual(result.reduce(Int64(0)) { $0 + $1.record.memoryBytes }, Int64(7_000 * 1_024))
+    }
+}
+
+private struct StubRuntimeIdentityResolver: RuntimeProcessIdentityResolving {
+    let results: [pid_t: Result<RuntimeProcessIdentity, Error>]
+
+    func resolve(pid: pid_t) throws -> RuntimeProcessIdentity {
+        try results[pid, default: .failure(RuntimeIdentityTestError.missing)].get()
+    }
+}
+
+private enum RuntimeIdentityTestError: Error { case missing }
+
+private func classifiedRuntime(pid: Int, cpu: Double = 4, rss: Int = 1_024) -> ClassifiedProcess {
+    ClassifiedProcess(
+        record: .init(
+            pid: pid, ppid: 1, cpuPercent: cpu, memoryPercent: 0.1,
+            rssKilobytes: rss, commandName: "llama-server", arguments: "/usr/local/bin/llama-server"
+        ),
+        confidence: .possibleHelper,
+        reason: "Process name observed; backend identity and inference not verified",
+        rootName: "llama.cpp (process observed)"
+    )
+}
+
+private func attributionRecord(
+    pid: Int?,
+    participant: RoundtableParticipant = .gemma,
+    phase: AIActivityPhase = .answer,
+    route: AIActivityRoute = .onDeviceLoopback,
+    runtimeStartedAt: Date? = attributionDate("2026-10-02T13:59:50Z")
+) -> AIActivityRecord {
+    let isCloud = route == .cloud
+    return AIActivityRecord(
+        schemaVersion: 2,
+        activityID: UUID(),
+        sessionID: UUID(),
+        producerID: RoundtableProducerProfile.producerID,
+        producerRole: .orchestrator,
+        platform: .macos,
+        participant: participant,
+        participantRole: isCloud ? .independentReviewer : .strategicArchitectSynthesizer,
+        phase: phase,
+        stage: .generation,
+        runtimeFamily: isCloud ? .claude : .llamaCpp,
+        runtimeIdentifier: isCloud ? .claudeFable5_1 : .gemma4_26BA4BQ8,
+        route: route,
+        runtimePID: pid,
+        runtimeStartedAt: runtimeStartedAt,
+        state: .active,
+        startedAt: attributionDate("2026-10-02T13:59:55Z"),
+        heartbeatAt: attributionDate("2026-10-02T14:00:00Z"),
+        expiresAt: attributionDate("2026-10-02T14:00:45Z"),
+        endedAt: nil,
+        outcome: nil,
+        evidence: .participatingAppReported
+    )
+}
+
+private func replacingAttributionLifecycle(
+    _ record: AIActivityRecord,
+    state: AIActivityState,
+    outcome: AIActivityOutcome
+) -> AIActivityRecord {
+    AIActivityRecord(
+        schemaVersion: record.schemaVersion, activityID: record.activityID, sessionID: record.sessionID,
+        producerID: record.producerID, producerRole: record.producerRole, platform: record.platform,
+        participant: record.participant, participantRole: record.participantRole, phase: record.phase,
+        stage: record.stage, runtimeFamily: record.runtimeFamily, runtimeIdentifier: record.runtimeIdentifier,
+        route: record.route, runtimePID: record.runtimePID, runtimeStartedAt: record.runtimeStartedAt,
+        state: state, startedAt: record.startedAt, heartbeatAt: record.heartbeatAt,
+        expiresAt: record.heartbeatAt.addingTimeInterval(24 * 60 * 60),
+        endedAt: record.heartbeatAt, outcome: outcome, evidence: record.evidence
+    )
+}
+
+private func attributionDate(_ value: String) -> Date { ISO8601DateFormatter().date(from: value)! }

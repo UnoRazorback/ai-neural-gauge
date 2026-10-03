@@ -62,6 +62,10 @@ public struct ClassifiedProcess: Equatable, Identifiable, Sendable {
         self.reason = reason
         self.rootName = rootName ?? record.commandName
     }
+
+    func relabeling(rootName: String, reason: String) -> Self {
+        .init(record: record, confidence: confidence, reason: reason, rootName: rootName)
+    }
 }
 
 public struct HistorySample: Equatable, Sendable {
