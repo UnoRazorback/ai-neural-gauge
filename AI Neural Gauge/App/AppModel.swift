@@ -266,7 +266,8 @@ final class AppModel: ObservableObject {
                 lmStudio: diagnosticsBackend(.lmStudio, in: snapshot),
                 llamaCpp: diagnosticsBackend(.llamaCpp, in: snapshot)
             ),
-            localAIActivity: diagnosticsLocalAIActivity(snapshot.localAIActivityState)
+            localAIActivity: diagnosticsLocalAIActivity(snapshot.localAIActivityState),
+            aiActivity: diagnosticsAIActivity(snapshot.aiActivityState)
         ))
     }
 
@@ -330,6 +331,16 @@ final class AppModel: ObservableObject {
             .unavailable
         case let .available(activeCount, recentCount, rejectedCount):
             .available(active: activeCount, recent: recentCount, rejected: rejectedCount)
+        }
+    }
+
+    private func diagnosticsAIActivity(_ state: AIActivitySourceState) -> DiagnosticsAIActivityState {
+        switch state {
+        case .notConfigured: .notConfigured
+        case .disabled: .disabled
+        case .unavailable: .unavailable
+        case let .available(active, recent, rejected):
+            .available(active: active, recent: recent, rejected: rejected)
         }
     }
 

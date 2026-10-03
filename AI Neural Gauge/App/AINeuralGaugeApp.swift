@@ -5,6 +5,7 @@ struct LocalAIActivityAppComposition {
     let settings: AppSettings
     let localAIActivityController: LocalAIActivitySourceController
     let localAIActivityWakeObserver: LocalAIActivityWakeObserver
+    let aiActivityController: AIActivitySourceController
     private let configurationEnabled: Bool
 
     init(
@@ -26,6 +27,18 @@ struct LocalAIActivityAppComposition {
             reader: reader,
             enabled: configuration.isEnabled && settings.localAIActivityEnabled
         )
+        let aiReader = configuration.groupIdentifier.map { groupIdentifier in
+            AIActivityLedgerReader(
+                containerLocator: ConfiguredAIActivityContainer(
+                    groupIdentifier: groupIdentifier,
+                    fileManager: .default
+                )
+            )
+        }
+        aiActivityController = AIActivitySourceController(
+            reader: aiReader,
+            enabled: configuration.isEnabled
+        )
         localAIActivityWakeObserver = LocalAIActivityWakeObserver(
             center: notificationCenter,
             name: configuration.wakeNotificationName
@@ -34,7 +47,10 @@ struct LocalAIActivityAppComposition {
     }
 
     func makeSnapshotCollector() -> SnapshotCollector {
-        SnapshotCollector(localAIActivityController: localAIActivityController)
+        SnapshotCollector(
+            localAIActivityController: localAIActivityController,
+            aiActivityController: aiActivityController
+        )
     }
 
     func makeAppModel(

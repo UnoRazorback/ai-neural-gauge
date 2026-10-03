@@ -85,6 +85,27 @@ final class DashboardPresentationTests: XCTestCase {
         XCTAssertEqual(presentation.primaryWorkload.provenance, .appReported)
     }
 
+    func testRoundtableActivityShowsParticipantRolePhaseStageRouteAndProvenance() {
+        let activity = WorkloadActivity(
+            kind: .aiActivity, title: "Fable", route: .cloud, lastActivity: now,
+            detailNote: "Independent reviewer · Critique · Generating · Cloud · Active",
+            sourceID: "roundtable-active", provenance: .appReported
+        )
+
+        let presentation = DashboardPresentation.make(
+            snapshot: snapshot(activities: [activity], aiActivityState: .available(activeCount: 1, recentCount: 0, rejectedCount: 0)),
+            now: now
+        )
+
+        XCTAssertEqual(presentation.primaryWorkload.state, .generating)
+        XCTAssertEqual(presentation.primaryWorkload.title, "Fable")
+        XCTAssertEqual(presentation.primaryWorkload.operation, "Critique · Generating")
+        XCTAssertEqual(presentation.primaryWorkload.route, "Cloud")
+        XCTAssertEqual(presentation.primaryWorkload.role, "Independent reviewer")
+        XCTAssertEqual(presentation.primaryWorkload.provenance, .appReported)
+        XCTAssertNil(presentation.primaryWorkload.model)
+    }
+
     func testBackendLoadedModelIsLoadedIdleNotGenerating() {
         let backend = LocalBackendState(
             backend: .llamaCpp,
@@ -349,7 +370,8 @@ final class DashboardPresentationTests: XCTestCase {
         localBackendStates: [LocalBackendState] = [],
         activities: [WorkloadActivity] = [],
         groups: [AppGroup] = [],
-        localAIActivityState: LocalAIActivitySourceState = .notConfigured
+        localAIActivityState: LocalAIActivitySourceState = .notConfigured,
+        aiActivityState: AIActivitySourceState = .notConfigured
     ) -> DashboardSnapshot {
         DashboardSnapshot(
             timestamp: now,
@@ -374,7 +396,8 @@ final class DashboardPresentationTests: XCTestCase {
             localBackendStates: localBackendStates,
             groups: groups,
             activities: activities,
-            localAIActivityState: localAIActivityState
+            localAIActivityState: localAIActivityState,
+            aiActivityState: aiActivityState
         )
     }
 

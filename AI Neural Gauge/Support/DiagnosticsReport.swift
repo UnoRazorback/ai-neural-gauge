@@ -131,6 +131,8 @@ enum DiagnosticsLocalAIActivityState: Equatable, Sendable {
     }
 }
 
+typealias DiagnosticsAIActivityState = DiagnosticsLocalAIActivityState
+
 struct DiagnosticsContext: Equatable, Sendable {
     let metadata: AppMetadata
     let displayMode: MenuBarDisplayMode
@@ -141,6 +143,7 @@ struct DiagnosticsContext: Equatable, Sendable {
     let notificationPreferenceEnabled: Bool
     let backendStates: DiagnosticsBackendStates
     let localAIActivity: DiagnosticsLocalAIActivityState
+    let aiActivity: DiagnosticsAIActivityState
 }
 
 enum DiagnosticsReport {
@@ -160,6 +163,7 @@ enum DiagnosticsReport {
             "LM Studio: \(context.backendStates.availability(for: .lmStudio).renderedValue)",
             "llama.cpp: \(context.backendStates.availability(for: .llamaCpp).renderedValue)",
             "Local AI Activity: \(context.localAIActivity.renderedValue)",
+            "AI Roundtable Activity: \(context.aiActivity.renderedValue)",
             "Review this text before sharing it."
         ].joined(separator: "\n")
     }

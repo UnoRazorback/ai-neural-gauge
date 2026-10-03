@@ -92,6 +92,7 @@ struct OperatorConsoleView: View {
                 backendStates: snapshot.localBackendStates,
                 activities: snapshot.activities,
                 localAIActivityState: snapshot.localAIActivityState,
+                aiActivityState: snapshot.aiActivityState,
                 now: snapshot.timestamp
             )
         }
@@ -284,6 +285,9 @@ struct ActiveWorkloadInstrument: View {
                     .foregroundStyle(workload.state == .generating ? Color.accentColor : Color.secondary)
                 if let operation = workload.operation, operation != stateTitle {
                     Text(operation).dashboardSemanticFont(.callout, fallbackPointSize: 12)
+                }
+                if let role = workload.role {
+                    Text(role).dashboardSemanticFont(.callout, fallbackPointSize: 12).foregroundStyle(.secondary)
                 }
                 if let route = workload.route {
                     Label(route, systemImage: "arrow.triangle.branch").dashboardSemanticFont(.callout, fallbackPointSize: 12)

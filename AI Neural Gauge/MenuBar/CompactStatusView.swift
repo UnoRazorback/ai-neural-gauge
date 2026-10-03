@@ -50,6 +50,7 @@ struct CompactStatusView: View {
 
 
             localAIActivitySummary
+            roundtableActivitySummary
 
             backendStateRow
         }
@@ -151,7 +152,28 @@ struct CompactStatusView: View {
     }
 
     private var appReportedActivities: [WorkloadActivity] {
-        snapshot.activities.filter { $0.provenance == .appReported }
+        snapshot.activities.filter { $0.kind == .localAIActivity && $0.provenance == .appReported }
+    }
+
+    private var boundedRoundtableActivities: [WorkloadActivity] {
+        let records = snapshot.activities.filter { $0.kind == .aiActivity && $0.provenance == .appReported }
+        let active = records.first(where: LocalAIActivityUI.isActive)
+        let recent = records.first { !LocalAIActivityUI.isActive($0) }
+        return [active, recent].compactMap { $0 }
+    }
+
+    private var roundtableActivitySummary: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Text("AI Roundtable").font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("menu.aiActivity")
+                ProvenanceBadge(provenance: .appReported)
+            }
+            Text(AIActivityUI.sourceTitle(snapshot.aiActivityState)).font(.caption).foregroundStyle(.secondary)
+            ForEach(boundedRoundtableActivities) { activity in LocalAIActivityRow(activity: activity) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
     }
 
     private var boundedLocalAIActivity: WorkloadActivity? {

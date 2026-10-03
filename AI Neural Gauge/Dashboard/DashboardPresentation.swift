@@ -12,7 +12,7 @@ struct DashboardPresentation: Equatable {
 
     static func make(snapshot: DashboardSnapshot, now: Date) -> Self {
         let localActivities = snapshot.activities.filter {
-            $0.kind == .localAIActivity && $0.provenance == .appReported
+            ($0.kind == .localAIActivity || $0.kind == .aiActivity) && $0.provenance == .appReported
         }
         let activeActivities = localActivities.filter(isActiveLease).sorted(by: latestFirst)
         let recentActivities = localActivities.filter { !isActiveLease($0) }.sorted(by: latestFirst)
@@ -50,7 +50,8 @@ struct DashboardPresentation: Equatable {
         }
         return PrimaryWorkloadPresentation.empty(
             isSnapshotAvailable: snapshot.isAvailable,
-            localAIActivityState: snapshot.localAIActivityState
+            localAIActivityState: snapshot.localAIActivityState,
+            aiActivityState: snapshot.aiActivityState
         )
     }
 
@@ -159,6 +160,7 @@ struct PrimaryWorkloadPresentation: Equatable {
     let modelQualification: String
     let provenance: ObservationProvenance
     let completionDisclosure: String?
+    let role: String?
 
     var stateTitle: String {
         switch state {
@@ -172,15 +174,17 @@ struct PrimaryWorkloadPresentation: Equatable {
 
     fileprivate static func active(activity: WorkloadActivity) -> Self {
         let detail = activity.detailNote?.split(separator: " · ").map(String.init) ?? []
+        let isRoundtable = activity.kind == .aiActivity
         return Self(
             state: .generating,
             title: activity.title,
-            operation: detail.first,
-            route: detail.dropFirst().first,
+            operation: isRoundtable ? detail.dropFirst().prefix(2).joined(separator: " · ") : detail.first,
+            route: isRoundtable ? activity.route.rawValue : detail.dropFirst().first,
             model: nil,
             modelQualification: "Model unavailable",
             provenance: activity.provenance,
-            completionDisclosure: nil
+            completionDisclosure: nil,
+            role: isRoundtable ? detail.first : nil
         )
     }
 
@@ -194,7 +198,8 @@ struct PrimaryWorkloadPresentation: Equatable {
             model: nil,
             modelQualification: "Model unavailable",
             provenance: activity.provenance,
-            completionDisclosure: DashboardActivityDisclosure.forCompletedActivity(activity)
+            completionDisclosure: DashboardActivityDisclosure.forCompletedActivity(activity),
+            role: activity.kind == .aiActivity ? detail.first : nil
         )
     }
 
@@ -208,7 +213,8 @@ struct PrimaryWorkloadPresentation: Equatable {
             model: model,
             modelQualification: model == nil ? "Model unavailable" : "Backend-reported model",
             provenance: backend.provenance,
-            completionDisclosure: nil
+            completionDisclosure: nil,
+            role: nil
         )
     }
 
@@ -227,10 +233,13 @@ struct PrimaryWorkloadPresentation: Equatable {
 
     fileprivate static func empty(
         isSnapshotAvailable: Bool,
-        localAIActivityState: LocalAIActivitySourceState
+        localAIActivityState: LocalAIActivitySourceState,
+        aiActivityState: AIActivitySourceState
     ) -> Self {
         let isConfigured: Bool
         if case .available = localAIActivityState {
+            isConfigured = true
+        } else if case .available = aiActivityState {
             isConfigured = true
         } else {
             isConfigured = false
@@ -244,7 +253,8 @@ struct PrimaryWorkloadPresentation: Equatable {
                 model: nil,
                 modelQualification: "Qualification unavailable",
                 provenance: .appReported,
-                completionDisclosure: nil
+                completionDisclosure: nil,
+                role: nil
             )
         }
         return Self(
@@ -255,7 +265,8 @@ struct PrimaryWorkloadPresentation: Equatable {
             model: nil,
             modelQualification: "Qualification unavailable",
             provenance: .estimated,
-            completionDisclosure: nil
+            completionDisclosure: nil,
+            role: nil
         )
     }
 }

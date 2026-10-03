@@ -10,6 +10,21 @@ protocol AIActivityContainerLocating: Sendable {
     func containerURL() throws -> URL
 }
 
+struct ConfiguredAIActivityContainer: AIActivityContainerLocating, @unchecked Sendable {
+    let groupIdentifier: String?
+    let fileManager: FileManager
+
+    func containerURL() throws -> URL {
+        guard let groupIdentifier, !groupIdentifier.isEmpty else {
+            throw AIActivityContainerError.notConfigured
+        }
+        guard let url = fileManager.containerURL(forSecurityApplicationGroupIdentifier: groupIdentifier) else {
+            throw AIActivityContainerError.unavailable
+        }
+        return url
+    }
+}
+
 public enum AIActivitySourceState: Equatable, Sendable {
     case notConfigured
     case disabled

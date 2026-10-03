@@ -19,6 +19,7 @@ struct AdvancedDiagnosticsView: View {
     let backendStates: [LocalBackendState]
     let activities: [WorkloadActivity]
     let localAIActivityState: LocalAIActivitySourceState
+    let aiActivityState: AIActivitySourceState
     let now: Date
     @State private var isExpanded: Bool
 
@@ -28,6 +29,7 @@ struct AdvancedDiagnosticsView: View {
         backendStates: [LocalBackendState],
         activities: [WorkloadActivity],
         localAIActivityState: LocalAIActivitySourceState,
+        aiActivityState: AIActivitySourceState = .notConfigured,
         now: Date,
         expandedByDefault: Bool = false
     ) {
@@ -36,6 +38,7 @@ struct AdvancedDiagnosticsView: View {
         self.backendStates = backendStates
         self.activities = activities
         self.localAIActivityState = localAIActivityState
+        self.aiActivityState = aiActivityState
         self.now = now
         _isExpanded = State(initialValue: expandedByDefault)
     }
@@ -44,6 +47,7 @@ struct AdvancedDiagnosticsView: View {
         DisclosureGroup(isExpanded: $isExpanded) {
             VStack(alignment: .leading, spacing: 12) {
                 localAIActivitySection
+                aiActivitySection
                 if sourceAvailability.isEmpty && diagnostics.isEmpty && backendStates.isEmpty {
                     HStack(spacing: 6) {
                         Label(
@@ -54,7 +58,7 @@ struct AdvancedDiagnosticsView: View {
                     }
                     .foregroundStyle(.secondary)
                 } else {
-                    ForEach(sourceAvailability.keys.filter { $0 != "localAIActivity" }.sorted(), id: \.self) { source in
+                    ForEach(sourceAvailability.keys.filter { $0 != "localAIActivity" && $0 != "aiActivity" }.sorted(), id: \.self) { source in
                         if let availability = sourceAvailability[source] {
                             sourceRow(
                                 source,
@@ -88,17 +92,38 @@ struct AdvancedDiagnosticsView: View {
     }
 
     private var issueCount: Int {
-        let sourceIssues = sourceAvailability.filter { $0.key != "localAIActivity" }.reduce(uniqueDiagnostics.count) { count, entry in
+        let sourceIssues = sourceAvailability.filter { $0.key != "localAIActivity" && $0.key != "aiActivity" }.reduce(uniqueDiagnostics.count) { count, entry in
             let (source, availability) = entry
             if isOptionalBackendSource(source) { return count }
             if case .available = availability { return count }
             return count + 1
         }
-        return sourceIssues + (AdvancedDiagnosticsIssueSummary.localAIActivityIsIssue(localAIActivityState) ? 1 : 0)
+        let aiIssue: Bool = switch aiActivityState {
+        case .unavailable: true
+        case let .available(_, _, rejected): rejected > 0
+        case .notConfigured, .disabled: false
+        }
+        return sourceIssues + (AdvancedDiagnosticsIssueSummary.localAIActivityIsIssue(localAIActivityState) ? 1 : 0) + (aiIssue ? 1 : 0)
     }
 
     private var appReportedActivities: [WorkloadActivity] {
-        activities.filter { $0.provenance == .appReported }
+        activities.filter { $0.kind == .localAIActivity && $0.provenance == .appReported }
+    }
+
+    private var aiActivitySection: some View {
+        let roundtable = activities.filter { $0.kind == .aiActivity && $0.provenance == .appReported }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("AI Roundtable Activity").font(.callout.weight(.medium))
+                    .accessibilityIdentifier("dashboard.aiActivity")
+                ProvenanceBadge(provenance: .appReported)
+            }
+            Text(AIActivityUI.sourceTitle(aiActivityState)).font(.caption).foregroundStyle(.secondary)
+            ForEach(roundtable.prefix(6)) { activity in LocalAIActivityRow(activity: activity) }
+            Text("Per-app GPU and Neural Engine utilization is unavailable")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var displayedLocalAIActivities: [WorkloadActivity] {
@@ -342,6 +367,18 @@ enum LocalAIActivityUI {
             .compactMap { $0 }
             .flatMap { $0.components(separatedBy: " · ") }
             .joined(separator: ", ")
+    }
+}
+
+enum AIActivityUI {
+    static func sourceTitle(_ state: AIActivitySourceState) -> String {
+        switch state {
+        case .notConfigured: "Roundtable activity source not configured"
+        case .disabled: "Roundtable activity sharing disabled"
+        case .unavailable: "Roundtable activity sharing unavailable"
+        case let .available(active, recent, rejected):
+            "Available · \(active) active · \(recent) recent · \(rejected) rejected"
+        }
     }
 }
 

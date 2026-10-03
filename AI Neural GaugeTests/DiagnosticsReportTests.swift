@@ -50,6 +50,20 @@ final class DiagnosticsReportTests: XCTestCase {
         XCTAssertFalse(report.localizedCaseInsensitiveContains("response"))
     }
 
+    func testDiagnosticsIncludeOnlySafeRoundtableActivityAggregates() {
+        let context = DiagnosticsContext.fixture(
+            aiActivity: .available(active: 2, recent: 1, rejected: 3)
+        )
+
+        let report = DiagnosticsReport.render(context: context)
+
+        XCTAssertTrue(report.contains("AI Roundtable Activity: available; active 2; recent 1; rejected 3"))
+        XCTAssertFalse(report.contains("22222222-2222"))
+        XCTAssertFalse(report.contains("54321"))
+        XCTAssertFalse(report.localizedCaseInsensitiveContains("prompt"))
+        XCTAssertFalse(report.localizedCaseInsensitiveContains("response"))
+    }
+
     func testDiagnosticsRenderEveryUnavailableLocalAIActivityStateWithoutClaimingZeroActivity() {
         let cases: [(DiagnosticsLocalAIActivityState, String)] = [
             (.notConfigured, "Local AI Activity: not configured"),
@@ -77,7 +91,8 @@ private extension DiagnosticsContext {
         processSample: DiagnosticsProcessSample = .available(age: .seconds(42)),
         ollama: DiagnosticsBackendAvailability = .loaded,
         lmStudio: DiagnosticsBackendAvailability = .unavailable,
-        localAIActivity: DiagnosticsLocalAIActivityState = .notConfigured
+        localAIActivity: DiagnosticsLocalAIActivityState = .notConfigured,
+        aiActivity: DiagnosticsAIActivityState = .notConfigured
     ) -> DiagnosticsContext {
         DiagnosticsContext(
             metadata: AppMetadata(
@@ -95,7 +110,8 @@ private extension DiagnosticsContext {
             notificationAuthorization: .blocked,
             notificationPreferenceEnabled: true,
             backendStates: DiagnosticsBackendStates(ollama: ollama, lmStudio: lmStudio),
-            localAIActivity: localAIActivity
+            localAIActivity: localAIActivity,
+            aiActivity: aiActivity
         )
     }
 }
