@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.scottray.ai-neural-gauge.reporter</string>
+    <key>CFBundleName</key>
+    <string>ai-gauge-reporter</string>
+    <key>CFBundleVersion</key>
+    <string>5</string>
+    <key>LocalAIActivityAppGroupIdentifier</key>
+    <string>DZ8B5454ZN.com.rayconsulting.local-ai-activity</string>
+</dict>
+</plist>

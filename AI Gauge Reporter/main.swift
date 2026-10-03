@@ -75,3 +75,25 @@ final class BoundedJSONLineReader {
         }
     }
 }
+
+private func configuredReporterSession() -> ReporterSession? {
+    guard let groupIdentifier = Bundle.main.object(
+        forInfoDictionaryKey: "LocalAIActivityAppGroupIdentifier"
+    ) as? String,
+    !groupIdentifier.isEmpty,
+    let containerURL = FileManager.default.containerURL(
+        forSecurityApplicationGroupIdentifier: groupIdentifier
+    ) else {
+        return nil
+    }
+    return ReporterSession(
+        writer: SecureAIActivityFileStore(containerURL: containerURL),
+        factory: RoundtableRecordFactory(resolver: SystemRuntimeProcessIdentityResolver()),
+        clock: SystemReporterClock(),
+        scheduler: TaskHeartbeatScheduler()
+    )
+}
+
+if let session = configuredReporterSession() {
+    await ReporterExecutable.run(session: session)
+}

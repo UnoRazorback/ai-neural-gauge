@@ -9,6 +9,7 @@ readonly ROOT_DIR
 readonly PROJECT_PATH="${ROOT_DIR}/AI Neural Gauge.xcodeproj"
 readonly SCHEME="AI Neural Gauge"
 readonly RELEASE_ENTITLEMENTS="${ROOT_DIR}/AI Neural Gauge/Resources/AI-Neural-Gauge.entitlements"
+readonly REPORTER_ENTITLEMENTS="${ROOT_DIR}/AI Gauge Reporter/AI-Gauge-Reporter.entitlements"
 readonly MARKETING_VERSION="0.3.1"
 readonly ARTIFACT_VERSION="0.3.1-5"
 BUILD_ROOT="$(mktemp -d "/tmp/ai-neural-gauge-release.XXXXXX")"
@@ -96,11 +97,16 @@ readonly ARCHIVED_APP="${ARCHIVE_PATH}/Products/Applications/AI Neural Gauge.app
 # Local packages use an ad-hoc signature so integrity can be verified. A public
 # download still requires Developer ID signing and Apple notarization.
 /usr/bin/xattr -cr "${SIGNING_APP}"
+readonly SIGNING_HELPER="${SIGNING_APP}/Contents/Helpers/ai-gauge-reporter"
+[[ -x "${SIGNING_HELPER}" ]] || fail "archive did not contain the reporter helper"
 if [[ -n "${AI_GAUGE_SIGNING_IDENTITY:-}" ]]; then
-    /usr/bin/codesign --force --deep --options runtime --timestamp \
+    /usr/bin/codesign --force --options runtime --timestamp \
+        --entitlements "${REPORTER_ENTITLEMENTS}" --sign "${AI_GAUGE_SIGNING_IDENTITY}" "${SIGNING_HELPER}"
+    /usr/bin/codesign --force --options runtime --timestamp \
         --entitlements "${RELEASE_ENTITLEMENTS}" --sign "${AI_GAUGE_SIGNING_IDENTITY}" "${SIGNING_APP}"
 else
-    /usr/bin/codesign --force --deep --options runtime --entitlements "${RELEASE_ENTITLEMENTS}" --sign - "${SIGNING_APP}"
+    /usr/bin/codesign --force --options runtime --entitlements "${REPORTER_ENTITLEMENTS}" --sign - "${SIGNING_HELPER}"
+    /usr/bin/codesign --force --options runtime --entitlements "${RELEASE_ENTITLEMENTS}" --sign - "${SIGNING_APP}"
 fi
 
 if [[ -n "${AI_GAUGE_SIGNING_IDENTITY:-}" ]]; then

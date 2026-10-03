@@ -52,6 +52,7 @@ readonly APP_PATH="$1"
 readonly INFO_PLIST="${APP_PATH}/Contents/Info.plist"
 readonly EXECUTABLE="${APP_PATH}/Contents/MacOS/AI Neural Gauge"
 readonly RESOURCES="${APP_PATH}/Contents/Resources"
+readonly REPORTER="${APP_PATH}/Contents/Helpers/ai-gauge-reporter"
 
 verify_toolchain
 
@@ -59,6 +60,9 @@ verify_toolchain
 [[ -f "${INFO_PLIST}" ]] || fail "Info.plist not found"
 [[ -x "${EXECUTABLE}" ]] || fail "app executable not found or not executable"
 [[ -d "${RESOURCES}" ]] || fail "resource directory not found"
+[[ -x "${REPORTER}" ]] || fail "reporter helper not found or not executable"
+[[ "$(/usr/bin/find "${APP_PATH}/Contents/Helpers" -type f -name ai-gauge-reporter | wc -l | tr -d ' ')" == "1" ]] ||
+    fail "expected exactly one reporter helper"
 verify_no_local_ai_fixture_markers "${EXECUTABLE}" ||
     fail "release executable contains local AI UI-test fixture data"
 
@@ -93,6 +97,7 @@ readonly ICON_NAME
 # its signature; do not traverse or mutate any broader directory.
 /usr/bin/xattr -cr "${APP_PATH}"
 /usr/bin/codesign --verify --deep --strict --verbose=2 "${APP_PATH}"
+/usr/bin/codesign --verify --strict --verbose=2 "${REPORTER}"
 CODESIGN_DETAILS="$(/usr/bin/codesign -d --verbose=4 "${APP_PATH}" 2>&1)"
 readonly CODESIGN_DETAILS
 verify_release_signer "${CODESIGN_DETAILS}" "${ALLOW_ADHOC}" ||
@@ -107,11 +112,25 @@ fi
 grep -Eq '^CodeDirectory .*flags=.*\([^)]*runtime[^)]*\)' <<<"${CODESIGN_DETAILS}" ||
     fail "hardened runtime flag is missing"
 
+REPORTER_CODESIGN_DETAILS="$(/usr/bin/codesign -d --verbose=4 "${REPORTER}" 2>&1)"
+readonly REPORTER_CODESIGN_DETAILS
+verify_release_signer "${REPORTER_CODESIGN_DETAILS}" "${ALLOW_ADHOC}" ||
+    fail "reporter helper must use the same approved signing boundary"
+grep -Eq '^CodeDirectory .*flags=.*\([^)]*runtime[^)]*\)' <<<"${REPORTER_CODESIGN_DETAILS}" ||
+    fail "reporter hardened runtime flag is missing"
+
 ENTITLEMENTS_FILE="$(mktemp /tmp/gauge-release-entitlements.XXXXXX)"
-trap 'rm -f "${ENTITLEMENTS_FILE}"' EXIT
+REPORTER_ENTITLEMENTS_FILE="$(mktemp /tmp/gauge-reporter-entitlements.XXXXXX)"
+trap 'rm -f "${ENTITLEMENTS_FILE}" "${REPORTER_ENTITLEMENTS_FILE}"' EXIT
 /usr/bin/codesign -d --entitlements :- "${APP_PATH}" >"${ENTITLEMENTS_FILE}" 2>/dev/null
 verify_release_activity_configuration "${INFO_PLIST}" "${ENTITLEMENTS_FILE}" ||
     fail "signed activity entitlement and production Info configuration must match"
+/usr/bin/codesign -d --entitlements :- "${REPORTER}" >"${REPORTER_ENTITLEMENTS_FILE}" 2>/dev/null
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups:0' "${REPORTER_ENTITLEMENTS_FILE}" 2>/dev/null)" == "${RELEASE_ACTIVITY_GROUP}" ]] ||
+    fail "reporter App Group entitlement does not match the app"
+if /usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups:1' "${REPORTER_ENTITLEMENTS_FILE}" >/dev/null 2>&1; then
+    fail "reporter has an unexpected additional App Group entitlement"
+fi
 
 INFO_XML="$(/usr/bin/plutil -convert xml1 -o - "${INFO_PLIST}")"
 readonly INFO_XML
