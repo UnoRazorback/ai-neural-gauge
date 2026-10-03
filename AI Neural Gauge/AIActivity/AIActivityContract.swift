@@ -48,6 +48,36 @@ struct AIActivityRecord: Codable, Equatable, Sendable {
         case outcome
         case evidence
     }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(schemaVersion, forKey: .schemaVersion)
+        try container.encode(activityID, forKey: .activityID)
+        try container.encode(sessionID, forKey: .sessionID)
+        try container.encode(producerID, forKey: .producerID)
+        try container.encode(producerRole, forKey: .producerRole)
+        try container.encode(platform, forKey: .platform)
+        try container.encode(participant, forKey: .participant)
+        try container.encode(participantRole, forKey: .participantRole)
+        try container.encode(phase, forKey: .phase)
+        try container.encode(stage, forKey: .stage)
+        try container.encode(runtimeFamily, forKey: .runtimeFamily)
+        try container.encode(runtimeIdentifier, forKey: .runtimeIdentifier)
+        try container.encode(route, forKey: .route)
+        if let runtimePID { try container.encode(runtimePID, forKey: .runtimePID) }
+        else { try container.encodeNil(forKey: .runtimePID) }
+        if let runtimeStartedAt { try container.encode(runtimeStartedAt, forKey: .runtimeStartedAt) }
+        else { try container.encodeNil(forKey: .runtimeStartedAt) }
+        try container.encode(state, forKey: .state)
+        try container.encode(startedAt, forKey: .startedAt)
+        try container.encode(heartbeatAt, forKey: .heartbeatAt)
+        try container.encode(expiresAt, forKey: .expiresAt)
+        if let endedAt { try container.encode(endedAt, forKey: .endedAt) }
+        else { try container.encodeNil(forKey: .endedAt) }
+        if let outcome { try container.encode(outcome, forKey: .outcome) }
+        else { try container.encodeNil(forKey: .outcome) }
+        try container.encode(evidence, forKey: .evidence)
+    }
 }
 
 enum AIActivityProducerRole: String, Codable, Sendable, Hashable {
