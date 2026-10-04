@@ -33,49 +33,6 @@ enum ReporterExecutable {
     }
 }
 
-final class BoundedJSONLineReader {
-    private let handle: FileHandle
-    private let maximumBytes: Int
-    private var buffer = Data()
-    private var discardingOversizedLine = false
-
-    init(handle: FileHandle, maximumBytes: Int) {
-        self.handle = handle
-        self.maximumBytes = maximumBytes
-    }
-
-    func nextLine() throws -> Data? {
-        while true {
-            if let newline = buffer.firstIndex(of: 0x0A) {
-                if discardingOversizedLine {
-                    buffer.removeSubrange(...newline)
-                    discardingOversizedLine = false
-                    return Data(repeating: 0x20, count: maximumBytes + 1)
-                }
-                let line = buffer[..<newline]
-                buffer.removeSubrange(...newline)
-                guard line.count <= maximumBytes else { return Data(repeating: 0x20, count: maximumBytes + 1) }
-                return Data(line)
-            }
-            let chunk = try handle.read(upToCount: 1_024) ?? Data()
-            if chunk.isEmpty {
-                guard !buffer.isEmpty else { return nil }
-                defer { buffer.removeAll() }
-                guard !discardingOversizedLine, buffer.count <= maximumBytes else {
-                    discardingOversizedLine = false
-                    return Data(repeating: 0x20, count: maximumBytes + 1)
-                }
-                return buffer
-            }
-            buffer.append(chunk)
-            if buffer.count > maximumBytes, !buffer.contains(0x0A) {
-                discardingOversizedLine = true
-                buffer.removeAll(keepingCapacity: true)
-            }
-        }
-    }
-}
-
 private func configuredReporterSession() -> ReporterSession? {
     guard let groupIdentifier = Bundle.main.object(
         forInfoDictionaryKey: "LocalAIActivityAppGroupIdentifier"

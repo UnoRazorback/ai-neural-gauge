@@ -3,6 +3,30 @@ import XCTest
 @testable import AI_Neural_Gauge
 
 final class ReporterProtocolTests: XCTestCase {
+    func testBoundedReaderReturnsCompleteLineWhilePipeWriterRemainsOpen() throws {
+        let pipe = Pipe()
+        let reader = BoundedJSONLineReader(
+            handle: pipe.fileHandleForReading,
+            maximumBytes: ReporterRequestDecoder.maximumLineBytes
+        )
+        let result = ReaderResultBox()
+        let completed = expectation(description: "reader returned one line")
+        DispatchQueue.global().async {
+            result.store(Result { try reader.nextLine() })
+            completed.fulfill()
+        }
+
+        let line = Data("{\"command\":\"start_session\"}\n".utf8)
+        pipe.fileHandleForWriting.write(line)
+        let outcome = XCTWaiter.wait(for: [completed], timeout: 0.5)
+        pipe.fileHandleForWriting.closeFile()
+
+        XCTAssertEqual(outcome, .completed, "a complete line must not wait for pipe EOF")
+        if outcome == .completed {
+            XCTAssertEqual(try XCTUnwrap(result.value).get(), line.dropLast())
+        }
+    }
+
     func testDecodesEveryCommandWithExactKeys() throws {
         let decoder = ReporterRequestDecoder()
         XCTAssertEqual(
@@ -170,6 +194,14 @@ final class ReporterProtocolTests: XCTestCase {
         XCTAssertEqual(failureObject["error_code"] as? String, "invalid_request")
         XCTAssertFalse(String(data: try encoder.encode(failure), encoding: .utf8)!.contains("caller"))
     }
+}
+
+private final class ReaderResultBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Result<Data?, Error>?
+
+    var value: Result<Data?, Error>? { lock.withLock { stored } }
+    func store(_ value: Result<Data?, Error>) { lock.withLock { stored = value } }
 }
 
 private let ids = (

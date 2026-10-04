@@ -2,6 +2,65 @@ import CoreFoundation
 import Darwin
 import Foundation
 
+private enum BoundedJSONLineReaderError: Error { case readFailed }
+
+final class BoundedJSONLineReader: @unchecked Sendable {
+    private let handle: FileHandle
+    private let maximumBytes: Int
+    private var buffer = Data()
+    private var discardingOversizedLine = false
+
+    init(handle: FileHandle, maximumBytes: Int) {
+        self.handle = handle
+        self.maximumBytes = maximumBytes
+    }
+
+    func nextLine() throws -> Data? {
+        while true {
+            if let newline = buffer.firstIndex(of: 0x0A) {
+                if discardingOversizedLine {
+                    buffer.removeSubrange(...newline)
+                    discardingOversizedLine = false
+                    return Data(repeating: 0x20, count: maximumBytes + 1)
+                }
+                let line = buffer[..<newline]
+                buffer.removeSubrange(...newline)
+                guard line.count <= maximumBytes else {
+                    return Data(repeating: 0x20, count: maximumBytes + 1)
+                }
+                return Data(line)
+            }
+            let chunk = try readChunk()
+            if chunk.isEmpty {
+                guard !buffer.isEmpty else { return nil }
+                defer { buffer.removeAll() }
+                guard !discardingOversizedLine, buffer.count <= maximumBytes else {
+                    discardingOversizedLine = false
+                    return Data(repeating: 0x20, count: maximumBytes + 1)
+                }
+                return buffer
+            }
+            buffer.append(chunk)
+            if buffer.count > maximumBytes, !buffer.contains(0x0A) {
+                discardingOversizedLine = true
+                buffer.removeAll(keepingCapacity: true)
+            }
+        }
+    }
+
+    private func readChunk() throws -> Data {
+        var bytes = [UInt8](repeating: 0, count: 1_024)
+        while true {
+            let count = bytes.withUnsafeMutableBytes {
+                Darwin.read(handle.fileDescriptor, $0.baseAddress, $0.count)
+            }
+            if count > 0 { return Data(bytes.prefix(count)) }
+            if count == 0 { return Data() }
+            if errno != EINTR { throw BoundedJSONLineReaderError.readFailed }
+        }
+    }
+}
+
 enum ReporterRequest: Equatable, Sendable {
     case startSession(requestID: UUID)
     case begin(ReporterBeginRequest)
