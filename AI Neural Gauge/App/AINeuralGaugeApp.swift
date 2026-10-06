@@ -255,6 +255,7 @@ struct AINeuralGaugeApp: App {
         at timestamp: Date = .now,
         activities: [WorkloadActivity] = [],
         localAIActivityState: LocalAIActivitySourceState = .notConfigured,
+        aiActivityState: AIActivitySourceState = .notConfigured,
         localBackendStates: [LocalBackendState]? = nil
     ) -> DashboardSnapshot {
         DashboardSnapshot(
@@ -290,6 +291,7 @@ struct AINeuralGaugeApp: App {
             activities: activities,
             sourceAvailability: [LocalBackendKind.ollama.rawValue: .available],
             localAIActivityState: localAIActivityState,
+            aiActivityState: aiActivityState,
             processMetricAvailability: .available,
             processMetricsSampledAt: timestamp
         )
@@ -306,6 +308,19 @@ struct AINeuralGaugeApp: App {
                 at: timestamp,
                 activities: scenario.appReportedActivities(at: timestamp),
                 localAIActivityState: .available(activeCount: 1, recentCount: 1, rejectedCount: 0),
+                localBackendStates: []
+            )
+        case .completedRoundtable, .failedRoundtable, .interruptedRoundtable,
+             .expiredRoundtable, .unknownRoundtable, .activeWithHistory:
+            let activities = scenario.roundtableActivities(at: timestamp)
+            return dashboardFixture(
+                at: timestamp,
+                activities: activities,
+                aiActivityState: .available(
+                    activeCount: activities.filter { $0.lifecycle == .active }.count,
+                    recentCount: activities.filter { $0.lifecycle != .active }.count,
+                    rejectedCount: 0
+                ),
                 localBackendStates: []
             )
         case .loadedIdle:
@@ -644,6 +659,8 @@ private enum UITestLocalAIActivityFixture {
             WorkloadActivity(
                 kind: .localAIActivity,
                 title: "Apple Foundation Models · LocalOCR Studio",
+                operation: "Summarizing",
+                lifecycle: .active,
                 route: .local,
                 lastActivity: timestamp,
                 detailNote: "Summarizing · On device · Active",
@@ -653,6 +670,8 @@ private enum UITestLocalAIActivityFixture {
             WorkloadActivity(
                 kind: .localAIActivity,
                 title: "Apple Foundation Models · LocalOCR MCP",
+                operation: "Extracting",
+                lifecycle: .completed(.success),
                 route: .local,
                 lastActivity: timestamp.addingTimeInterval(-720),
                 detailNote: "Extracting · On device · Completed 12 minutes ago",
@@ -665,6 +684,12 @@ private enum UITestLocalAIActivityFixture {
 
 private enum DashboardUITestScenario: String {
     case activeLocal = "active-local"
+    case completedRoundtable = "completed-roundtable"
+    case failedRoundtable = "failed-roundtable"
+    case interruptedRoundtable = "interrupted-roundtable"
+    case expiredRoundtable = "expired-roundtable"
+    case unknownRoundtable = "unknown-roundtable"
+    case activeWithHistory = "active-with-history"
     case loadedIdle = "loaded-idle"
     case unavailable = "unavailable"
 
@@ -684,6 +709,58 @@ private enum DashboardUITestScenario: String {
         )
         let safeActivities = LocalAIActivityPresentation.activities(from: records, now: timestamp)
         return safeActivities
+    }
+
+    func roundtableActivities(at timestamp: Date) -> [WorkloadActivity] {
+        switch self {
+        case .completedRoundtable:
+            [roundtableActivity(title: "Gemma", lifecycle: .completed(.success), timestamp: timestamp)]
+        case .failedRoundtable:
+            [roundtableActivity(title: "Gemma", lifecycle: .completed(.failure), timestamp: timestamp)]
+        case .interruptedRoundtable:
+            [roundtableActivity(title: "Gemma", lifecycle: .completed(.interrupted), timestamp: timestamp)]
+        case .expiredRoundtable:
+            [roundtableActivity(title: "Gemma", lifecycle: .reportingExpired, timestamp: timestamp)]
+        case .unknownRoundtable:
+            [roundtableActivity(title: "Gemma", lifecycle: .unknown, timestamp: timestamp)]
+        case .activeWithHistory:
+            [
+                WorkloadActivity(
+                    kind: .aiActivity,
+                    title: "GPT-OSS",
+                    model: "GPT-OSS 120B MXFP4",
+                    role: "Contrarian reviewer",
+                    operation: "Review · Generating",
+                    lifecycle: .active,
+                    route: .local,
+                    lastActivity: timestamp,
+                    sourceID: "roundtable-current",
+                    provenance: .appReported
+                ),
+                roundtableActivity(title: "Gemma", lifecycle: .completed(.success), timestamp: timestamp)
+            ]
+        case .activeLocal, .loadedIdle, .unavailable:
+            []
+        }
+    }
+
+    private func roundtableActivity(
+        title: String,
+        lifecycle: WorkloadActivityLifecycle,
+        timestamp: Date
+    ) -> WorkloadActivity {
+        WorkloadActivity(
+            kind: .aiActivity,
+            title: title,
+            model: "Gemma 4 26B A4B Q8",
+            role: "Strategic architect & synthesizer",
+            operation: "Synthesis · Generating",
+            lifecycle: lifecycle,
+            route: .local,
+            lastActivity: timestamp.addingTimeInterval(-60),
+            sourceID: "roundtable-gemma-history",
+            provenance: .appReported
+        )
     }
 
     private func record(state: LocalAIState, timestamp: Date) -> LocalAIActivityRecord {

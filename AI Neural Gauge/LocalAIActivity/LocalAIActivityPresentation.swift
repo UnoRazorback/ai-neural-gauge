@@ -31,12 +31,33 @@ enum LocalAIActivityPresentation {
         WorkloadActivity(
             kind: .localAIActivity,
             title: "\(runtimeTitle(record.runtimeFamily)) · \(producerTitle(record.producerRole))",
+            model: runtimeIdentifierTitle(record),
+            operation: taskTitle(record),
+            lifecycle: lifecycle(record),
             route: .local,
+            routeDetail: routeTitle(record.route),
             lastActivity: record.endedAt ?? record.heartbeatAt,
             detailNote: detail(record, now: now),
             sourceID: record.activityID.uuidString,
             provenance: .appReported
         )
+    }
+
+    private static func runtimeIdentifierTitle(_ record: LocalAIActivityRecord) -> String? {
+        guard record.runtimeFamily == .foundationModels,
+              record.runtimeIdentifier == "SystemLanguageModel.default"
+        else { return nil }
+        return "Apple system language model"
+    }
+
+    private static func lifecycle(_ record: LocalAIActivityRecord) -> WorkloadActivityLifecycle {
+        switch (record.state, record.outcome) {
+        case (.active, _): .active
+        case (.ended, .success): .completed(.success)
+        case (.ended, .failure): .completed(.failure)
+        case (.ended, .cancelled): .completed(.interrupted)
+        case (.ended, nil): .unknown
+        }
     }
 
     private static func runtimeTitle(_ runtime: LocalAIRuntimeFamily) -> String {

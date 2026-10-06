@@ -4,6 +4,7 @@ enum AIActivityPresentation {
     static func activities(from snapshot: AIActivityLedgerSnapshot, now: Date) -> [WorkloadActivity] {
         snapshot.active.map { activity(from: $0, now: now) }
             + snapshot.recent.map { activity(from: $0, now: now) }
+            + snapshot.expired.map { activity(from: $0, now: now, lifecycle: .reportingExpired) }
     }
 
     static func sourceAvailability(from state: AIActivitySourceState) -> SourceAvailability {
@@ -19,11 +20,18 @@ enum AIActivityPresentation {
         }
     }
 
-    private static func activity(from record: AIActivityRecord, now: Date) -> WorkloadActivity {
+    private static func activity(
+        from record: AIActivityRecord,
+        now: Date,
+        lifecycle lifecycleOverride: WorkloadActivityLifecycle? = nil
+    ) -> WorkloadActivity {
         WorkloadActivity(
             kind: .aiActivity,
             title: participantTitle(record.participant),
-            model: nil,
+            model: runtimeTitle(record.runtimeIdentifier),
+            role: roleTitle(record.participantRole),
+            operation: "\(phaseTitle(record.phase)) · \(stageTitle(record.stage))",
+            lifecycle: lifecycleOverride ?? lifecycle(record),
             route: record.route == .cloud ? .cloud : .local,
             tokensIn: nil,
             tokensOut: nil,
@@ -49,6 +57,24 @@ enum AIActivityPresentation {
         case .strategicArchitectSynthesizer: "Strategic architect & synthesizer"
         case .contrarianReasoningAnalyst: "Contrarian reasoning analyst"
         case .independentReviewer: "Independent reviewer"
+        }
+    }
+
+    private static func runtimeTitle(_ runtime: AIActivityRuntimeIdentifier) -> String {
+        switch runtime {
+        case .gemma4_26BA4BQ8: "Gemma 4 26B A4B Q8"
+        case .gptOSS120BMXFP4: "GPT-OSS 120B MXFP4"
+        case .claudeFable5_1: "Claude Fable 5.1"
+        }
+    }
+
+    private static func lifecycle(_ record: AIActivityRecord) -> WorkloadActivityLifecycle {
+        guard record.state == .ended else { return .active }
+        return switch record.outcome {
+        case .success: .completed(.success)
+        case .failure: .completed(.failure)
+        case .cancelled: .completed(.interrupted)
+        case .none: .unknown
         }
     }
 

@@ -105,15 +105,20 @@ struct OperatorConsoleView: View {
                 .dashboardSemanticFont(.headline, fallbackPointSize: 13)
                 .fixedSize(horizontal: false, vertical: true)
             allocationMetric(
-                title: "AI CPU, whole Mac",
+                title: presentation.allocation.wholeMacCPULabel,
                 value: processValue(GaugeFormatter.percent(presentation.allocation.wholeMacCPUPercent)),
                 identifier: "dashboard.metric.AI CPU"
             )
             allocationMetric(
-                title: "AI memory",
+                title: presentation.allocation.aiMemoryLabel,
                 value: processValue(GaugeFormatter.memory(presentation.allocation.aiMemoryBytes)),
                 identifier: "dashboard.metric.AI memory"
             )
+            Text(presentation.allocation.scopeDisclosure)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("dashboard.allocation.scope")
             Divider()
             allocationMetric(
                 title: "Memory available",
@@ -276,13 +281,16 @@ struct ActiveWorkloadInstrument: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 14) {
-                Label("Active workload", systemImage: symbol).dashboardSemanticFont(.headline, fallbackPointSize: 13)
+                Label(workload.sectionTitle, systemImage: symbol).dashboardSemanticFont(.headline, fallbackPointSize: 13)
                 Text(workload.title)
                     .dashboardSemanticFont(.title2.weight(.semibold), fallbackPointSize: 17)
                     .fixedSize(horizontal: false, vertical: true)
                 Label(stateTitle, systemImage: symbol)
                     .dashboardSemanticFont(.body.weight(.medium), fallbackPointSize: 13)
-                    .foregroundStyle(workload.state == .generating ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(workload.state == .running ? Color.accentColor : Color.secondary)
+                if let statusDetail = workload.statusDetail {
+                    Text(statusDetail).dashboardSemanticFont(.callout, fallbackPointSize: 12).foregroundStyle(.secondary)
+                }
                 if let operation = workload.operation, operation != stateTitle {
                     Text(operation).dashboardSemanticFont(.callout, fallbackPointSize: 12)
                 }
@@ -309,7 +317,7 @@ struct ActiveWorkloadInstrument: View {
             .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
             .overlay(alignment: .leading) {
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(workload.state == .generating ? Color.accentColor : Color.secondary)
+                    .fill(workload.state == .running ? Color.accentColor : Color.secondary)
                     .frame(width: 3)
                     .padding(.vertical, 16)
                     .accessibilityHidden(true)
@@ -328,17 +336,21 @@ struct ActiveWorkloadInstrument: View {
 
     private var symbol: String {
         switch workload.state {
-        case .generating: "waveform"
-        case .recentlyActive: "clock.arrow.circlepath"
+        case .running: "waveform"
+        case .completed: "checkmark.circle"
+        case .failed: "exclamationmark.triangle"
+        case .interrupted: "pause.circle"
+        case .reportingExpired: "clock.badge.exclamationmark"
+        case .unknown: "questionmark.circle"
         case .loadedIdle: "pause.circle"
         case .unavailable, .unverified: "questionmark.circle"
         }
     }
 
     private var summary: String {
-        ["Active workload", workload.title, stateTitle,
+        [workload.sectionTitle, workload.title, stateTitle, workload.statusDetail,
          workload.operation == stateTitle ? nil : workload.operation,
-         workload.route, workload.completionDisclosure, workload.model, workload.modelQualification,
+         workload.role, workload.route, workload.completionDisclosure, workload.model, workload.modelQualification,
          workload.provenance.accessibilityDescription]
             .compactMap { $0 }.joined(separator: ", ")
     }

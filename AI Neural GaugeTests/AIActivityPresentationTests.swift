@@ -3,6 +3,44 @@ import XCTest
 @testable import AI_Neural_Gauge
 
 final class AIActivityPresentationTests: XCTestCase {
+    func testCarriesStructuredRuntimeRoleOperationAndLifecycle() throws {
+        let now = presentationDate("2026-10-02T14:02:00Z")
+        let records = [
+            presentationRecord(participant: .gemma, phase: .synthesis, stage: .generation),
+            presentationRecord(
+                participant: .gptOSS, phase: .critique, stage: .generation,
+                state: .ended, outcome: .success
+            ),
+            presentationRecord(
+                participant: .fable, phase: .answer, stage: .generation,
+                state: .ended, outcome: .failure
+            ),
+            presentationRecord(
+                participant: .gemma, phase: .answer, stage: .generation,
+                state: .ended, outcome: .cancelled
+            ),
+            presentationRecord(participant: .gptOSS, phase: .answer, stage: .loading)
+        ]
+        let snapshot = AIActivityLedgerSnapshot(
+            active: [records[0]], recent: Array(records[1...3]), expired: [records[4]],
+            state: .available(activeCount: 1, recentCount: 3, rejectedCount: 0),
+            rejectedCount: 0
+        )
+
+        let activities = AIActivityPresentation.activities(from: snapshot, now: now)
+
+        XCTAssertEqual(activities[0].model, "Gemma 4 26B A4B Q8")
+        XCTAssertEqual(activities[0].role, "Strategic architect & synthesizer")
+        XCTAssertEqual(activities[0].operation, "Synthesis · Generating")
+        XCTAssertEqual(activities[0].lifecycle, .active)
+        XCTAssertEqual(activities[1].model, "GPT-OSS 120B MXFP4")
+        XCTAssertEqual(activities[1].lifecycle, .completed(.success))
+        XCTAssertEqual(activities[2].model, "Claude Fable 5.1")
+        XCTAssertEqual(activities[2].lifecycle, .completed(.failure))
+        XCTAssertEqual(activities[3].lifecycle, .completed(.interrupted))
+        XCTAssertEqual(activities[4].lifecycle, .reportingExpired)
+    }
+
     func testMapsActiveLocalParticipantsAndCloudFableWithoutFabricatedMetrics() throws {
         let now = presentationDate("2026-10-02T14:00:15Z")
         let records = [

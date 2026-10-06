@@ -35,8 +35,23 @@ public enum AIActivitySourceState: Equatable, Sendable {
 struct AIActivityLedgerSnapshot: Equatable, Sendable {
     let active: [AIActivityRecord]
     let recent: [AIActivityRecord]
+    let expired: [AIActivityRecord]
     let state: AIActivitySourceState
     let rejectedCount: Int
+
+    init(
+        active: [AIActivityRecord],
+        recent: [AIActivityRecord],
+        expired: [AIActivityRecord] = [],
+        state: AIActivitySourceState,
+        rejectedCount: Int
+    ) {
+        self.active = active
+        self.recent = recent
+        self.expired = expired
+        self.state = state
+        self.rejectedCount = rejectedCount
+    }
 
     static let notConfigured = Self(active: [], recent: [], state: .notConfigured, rejectedCount: 0)
     static let disabled = Self(active: [], recent: [], state: .disabled, rejectedCount: 0)
@@ -99,13 +114,18 @@ struct AIActivityLedgerReader: AIActivityLedgerReading, @unchecked Sendable {
             rejectedCount: &rejectedCount
         )
         let recentIDs = Set(recent.map(\.activityID))
-        let active = records(
+        let activeCandidates = records(
             entries: activeEntries,
             directoryDescriptor: directories.activeDescriptor,
             expectedState: .active,
             now: now,
+            includeExpired: true,
             rejectedCount: &rejectedCount
         ).filter { !recentIDs.contains($0.activityID) }
+        let active = activeCandidates.filter { $0.expiresAt > now }
+        let expired = activeCandidates.filter {
+            $0.expiresAt <= now && now.timeIntervalSince($0.expiresAt) < 24 * 60 * 60
+        }
 
         let sortedActive = active.sorted {
             if $0.startedAt != $1.startedAt { return $0.startedAt < $1.startedAt }
@@ -117,13 +137,18 @@ struct AIActivityLedgerReader: AIActivityLedgerReading, @unchecked Sendable {
             if first != second { return first > second }
             return $0.activityID.uuidString < $1.activityID.uuidString
         }
+        let sortedExpired = expired.sorted {
+            if $0.expiresAt != $1.expiresAt { return $0.expiresAt > $1.expiresAt }
+            return $0.activityID.uuidString < $1.activityID.uuidString
+        }
 
         return .init(
             active: sortedActive,
             recent: sortedRecent,
+            expired: sortedExpired,
             state: .available(
                 activeCount: sortedActive.count,
-                recentCount: sortedRecent.count,
+                recentCount: sortedRecent.count + sortedExpired.count,
                 rejectedCount: rejectedCount
             ),
             rejectedCount: rejectedCount
@@ -226,6 +251,7 @@ struct AIActivityLedgerReader: AIActivityLedgerReading, @unchecked Sendable {
         directoryDescriptor: Int32,
         expectedState: AIActivityState,
         now: Date,
+        includeExpired: Bool = false,
         rejectedCount: inout Int
     ) -> [AIActivityRecord] {
         var candidates: [(String, AIActivityRecord)] = []
@@ -245,7 +271,7 @@ struct AIActivityLedgerReader: AIActivityLedgerReading, @unchecked Sendable {
                 rejectedCount += 1
                 continue
             }
-            guard record.expiresAt > now else { continue }
+            guard includeExpired || record.expiresAt > now else { continue }
             candidates.append((entry.name, record))
         }
 

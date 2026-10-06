@@ -92,6 +92,75 @@ final class ReporterSessionTests: XCTestCase {
         XCTAssertTrue(completedShutdown)
     }
 
+    func testSuccessfulEndAndOrderlyShutdownRemainCompletedThroughDashboard() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("reporter-dashboard-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: root,
+            withIntermediateDirectories: false,
+            attributes: [.posixPermissions: 0o700]
+        )
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let clock = MutableReporterClock(now: reporterDate("2026-10-02T14:00:00Z"))
+        let scheduler = ManualHeartbeatScheduler()
+        let activityID = UUID(uuidString: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")!
+        let sessionID = UUID(uuidString: "11111111-2222-4333-8444-555555555555")!
+        let session = ReporterSession(
+            writer: SecureAIActivityFileStore(containerURL: root),
+            factory: RoundtableRecordFactory(
+                resolver: ReporterIdentityResolver(),
+                activityID: { activityID }
+            ),
+            clock: clock,
+            scheduler: scheduler,
+            sessionID: { sessionID }
+        )
+
+        let startedSessionID = await session.start()
+        XCTAssertEqual(startedSessionID, sessionID)
+        let begunID = try await session.begin(.init(
+            requestID: UUID(), sessionID: sessionID, participant: .gemma,
+            phase: .synthesis, stage: .generation, runtimePID: 43_210, loopbackPort: 54_321
+        ))
+        clock.now = reporterDate("2026-10-02T14:00:20Z")
+        try await session.end(activityID: begunID, outcome: .success)
+        await session.shutdown(reason: .orderly)
+        let didShutdown = await session.isShutdown
+        XCTAssertTrue(didShutdown)
+
+        let ledger = await AIActivityLedgerReader(
+            containerLocator: ReporterDashboardContainer(url: root)
+        ).read(now: clock.now)
+        let activities = AIActivityPresentation.activities(from: ledger, now: clock.now)
+        let dashboard = DashboardPresentation.make(
+            snapshot: DashboardSnapshot(
+                timestamp: clock.now,
+                isAvailable: true,
+                health: .init(
+                    timestamp: clock.now, systemCPUPercent: nil, perCoreCPUPercent: nil,
+                    availableMemoryBytes: nil, memoryPressure: .normal, swapUsedBytes: nil,
+                    thermalState: .nominal, powerSource: .ac,
+                    isLowPowerModeEnabled: false, batteryChargePercent: nil
+                ),
+                aiCPUPercent: 0,
+                aiMemoryBytes: 0,
+                leadingAIApplicationName: nil,
+                hasActiveLocalModel: false,
+                activities: activities,
+                aiActivityState: ledger.state
+            ),
+            now: clock.now
+        )
+
+        XCTAssertTrue(ledger.active.isEmpty)
+        XCTAssertEqual(ledger.recent.map(\.outcome), [.success])
+        XCTAssertEqual(dashboard.primaryWorkload.state, .completed)
+        XCTAssertEqual(dashboard.primaryWorkload.sectionTitle, "Last completed workload")
+        XCTAssertEqual(dashboard.primaryWorkload.stateTitle, "Completed successfully")
+        XCTAssertEqual(dashboard.primaryWorkload.model, "Gemma 4 26B A4B Q8")
+    }
+
     func testEOFEndsOpenActivitiesAsFailureAndInterruptAsCancelled() async throws {
         for (reason, expected) in [(ReporterShutdownReason.eof, AIActivityOutcome.failure), (.interrupt, .cancelled)] {
             let fixture = ReporterSessionFixture()
@@ -188,6 +257,11 @@ private struct ReporterIdentityResolver: RuntimeProcessIdentityResolving {
     func resolve(pid: pid_t) throws -> RuntimeProcessIdentity {
         .init(executableBasename: "llama-server", startedAt: reporterDate("2026-10-02T13:59:50Z"))
     }
+}
+
+private struct ReporterDashboardContainer: AIActivityContainerLocating {
+    let url: URL
+    func containerURL() throws -> URL { url }
 }
 
 private final class MutableReporterClock: ReporterClock, @unchecked Sendable {

@@ -40,7 +40,7 @@ struct DashboardPresentation: Equatable {
             return PrimaryWorkloadPresentation.active(activity: active)
         }
         if let recent = recentActivities.first {
-            return PrimaryWorkloadPresentation.recent(activity: recent)
+            return PrimaryWorkloadPresentation.recent(activity: recent, now: snapshot.timestamp)
         }
         if let backend = snapshot.localBackendStates
             .filter(isQualifiedLoadedBackend)
@@ -56,7 +56,7 @@ struct DashboardPresentation: Equatable {
     }
 
     private static func isActiveLease(_ activity: WorkloadActivity) -> Bool {
-        activity.detailNote?.split(separator: " · ").last == "Active"
+        activity.lifecycle == .active
     }
 
     private static func latestFirst(_ lhs: WorkloadActivity, _ rhs: WorkloadActivity) -> Bool {
@@ -132,20 +132,28 @@ struct AllocationPresentation: Equatable {
     let wholeMacCPUPercent: Double
     let summedProcessCPULabel: String
     let summedProcessCPUPercent: Double
+    let aiMemoryLabel: String
     let aiMemoryBytes: Int64
+    let scopeDisclosure: String
 
     init(snapshot: DashboardSnapshot) {
         wholeMacCPULabel = "AI CPU — whole Mac"
         wholeMacCPUPercent = snapshot.aiCPUPercent
         summedProcessCPULabel = "AI process CPU — core-equivalents"
         summedProcessCPUPercent = snapshot.aiSummedCPUPercent
+        aiMemoryLabel = "Aggregate AI process memory"
         aiMemoryBytes = snapshot.aiMemoryBytes
+        scopeDisclosure = "Aggregate measurements cover detected AI processes and are not attributed to the selected workload."
     }
 }
 
 enum PrimaryWorkloadState: Equatable {
-    case generating
-    case recentlyActive
+    case running
+    case completed
+    case failed
+    case interrupted
+    case reportingExpired
+    case unknown
     case loadedIdle
     case unavailable
     case unverified
@@ -153,7 +161,9 @@ enum PrimaryWorkloadState: Equatable {
 
 struct PrimaryWorkloadPresentation: Equatable {
     let state: PrimaryWorkloadState
+    let sectionTitle: String
     let title: String
+    let statusDetail: String?
     let operation: String?
     let route: String?
     let model: String?
@@ -164,8 +174,12 @@ struct PrimaryWorkloadPresentation: Equatable {
 
     var stateTitle: String {
         switch state {
-        case .generating: "Generating"
-        case .recentlyActive: "Recently active"
+        case .running: "Running"
+        case .completed: "Completed successfully"
+        case .failed: "Failed"
+        case .interrupted: "Interrupted"
+        case .reportingExpired: "Reporting expired"
+        case .unknown: "Status unknown"
         case .loadedIdle: "Loaded / idle"
         case .unavailable: "Unavailable"
         case .unverified: "Unverified"
@@ -173,33 +187,61 @@ struct PrimaryWorkloadPresentation: Equatable {
     }
 
     fileprivate static func active(activity: WorkloadActivity) -> Self {
-        let detail = activity.detailNote?.split(separator: " · ").map(String.init) ?? []
-        let isRoundtable = activity.kind == .aiActivity
         return Self(
-            state: .generating,
+            state: .running,
+            sectionTitle: "Current workload",
             title: activity.title,
-            operation: isRoundtable ? detail.dropFirst().prefix(2).joined(separator: " · ") : detail.first,
-            route: isRoundtable ? activity.route.rawValue : detail.dropFirst().first,
-            model: nil,
-            modelQualification: "Model unavailable",
+            statusDetail: nil,
+            operation: activity.operation,
+            route: activity.routeDetail ?? activity.route.rawValue,
+            model: activity.model,
+            modelQualification: activity.model == nil ? "Model identity not reported" : "Reported runtime identity",
             provenance: activity.provenance,
             completionDisclosure: nil,
-            role: isRoundtable ? detail.first : nil
+            role: activity.role
         )
     }
 
-    fileprivate static func recent(activity: WorkloadActivity) -> Self {
-        let detail = activity.detailNote?.split(separator: " · ").map(String.init) ?? []
+    fileprivate static func recent(activity: WorkloadActivity, now: Date) -> Self {
+        let state: PrimaryWorkloadState
+        let sectionTitle: String
+        let statusDetail: String?
+        switch activity.lifecycle {
+        case .completed(.success):
+            state = .completed
+            sectionTitle = "Last completed workload"
+            statusDetail = activityAgeTitle(prefix: "Completed", activity.lastActivity, now: now)
+        case .completed(.failure):
+            state = .failed
+            sectionTitle = "Last completed workload"
+            statusDetail = activityAgeTitle(prefix: "Ended", activity.lastActivity, now: now)
+        case .completed(.interrupted):
+            state = .interrupted
+            sectionTitle = "Last completed workload"
+            statusDetail = activityAgeTitle(prefix: "Ended", activity.lastActivity, now: now)
+        case .reportingExpired:
+            state = .reportingExpired
+            sectionTitle = "Recent activity"
+            statusDetail = activityAgeTitle(prefix: "Last report", activity.lastActivity, now: now)
+        case .active:
+            return active(activity: activity)
+        case .unknown, .none:
+            state = .unknown
+            sectionTitle = "Recent activity"
+            statusDetail = activityAgeTitle(prefix: "Last activity", activity.lastActivity, now: now)
+        }
         return Self(
-            state: .recentlyActive,
+            state: state,
+            sectionTitle: sectionTitle,
             title: activity.title,
-            operation: detail.first,
-            route: detail.dropFirst().first,
-            model: nil,
-            modelQualification: "Model unavailable",
+            statusDetail: statusDetail,
+            operation: activity.operation,
+            route: activity.routeDetail ?? activity.route.rawValue,
+            model: activity.model,
+            modelQualification: activity.model == nil ? "Model identity not reported" : "Reported runtime identity",
             provenance: activity.provenance,
             completionDisclosure: DashboardActivityDisclosure.forCompletedActivity(activity),
-            role: activity.kind == .aiActivity ? detail.first : nil
+            role: activity.role
         )
     }
 
@@ -207,7 +249,9 @@ struct PrimaryWorkloadPresentation: Equatable {
         let model = displaySafeModelIdentity(backend)
         return Self(
             state: .loadedIdle,
+            sectionTitle: "Loaded model",
             title: backend.backend.rawValue,
+            statusDetail: nil,
             operation: "Loaded / idle",
             route: WorkloadRoute.local.rawValue,
             model: model,
@@ -247,7 +291,9 @@ struct PrimaryWorkloadPresentation: Equatable {
         if isSnapshotAvailable && isConfigured {
             return Self(
                 state: .unverified,
+                sectionTitle: "Workload status",
                 title: "Unverified",
+                statusDetail: nil,
                 operation: nil,
                 route: nil,
                 model: nil,
@@ -259,7 +305,9 @@ struct PrimaryWorkloadPresentation: Equatable {
         }
         return Self(
             state: .unavailable,
+            sectionTitle: "Workload status",
             title: "Unavailable",
+            statusDetail: nil,
             operation: nil,
             route: nil,
             model: nil,
@@ -269,13 +317,25 @@ struct PrimaryWorkloadPresentation: Equatable {
             role: nil
         )
     }
+
+    private static func activityAgeTitle(prefix: String, _ date: Date?, now: Date) -> String? {
+        guard let date else { return nil }
+        let seconds = max(0, Int(now.timeIntervalSince(date)))
+        if seconds < 60 { return "\(prefix) just now" }
+        if seconds < 3_600 {
+            let minutes = seconds / 60
+            return "\(prefix) \(minutes) minute\(minutes == 1 ? "" : "s") ago"
+        }
+        let hours = seconds / 3_600
+        return "\(prefix) \(hours) hour\(hours == 1 ? "" : "s") ago"
+    }
 }
 
 private enum DashboardActivityDisclosure {
     static let completion = "Completion reports execution, not answer correctness."
 
     static func forCompletedActivity(_ activity: WorkloadActivity) -> String? {
-        guard activity.detailNote?.contains("Completed") == true else { return nil }
+        guard activity.lifecycle == .completed(.success) else { return nil }
         return completion
     }
 }

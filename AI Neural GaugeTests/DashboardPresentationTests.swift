@@ -62,11 +62,14 @@ final class DashboardPresentationTests: XCTestCase {
         XCTAssertEqual(presentation.allocation.aiMemoryBytes, 72_000_000_000)
     }
 
-    func testActiveAppReportedLeaseIsGeneratingWithoutModelIdentity() {
+    func testActiveAppReportedLeaseIsRunningWithoutModelIdentity() {
         let active = WorkloadActivity(
             kind: .localAIActivity,
             title: "Apple Foundation Models · LocalOCR Studio",
+            operation: "Summarizing",
+            lifecycle: .active,
             route: .local,
+            routeDetail: "On device",
             lastActivity: now,
             detailNote: "Summarizing · On device · Active",
             sourceID: "active-lease",
@@ -75,19 +78,22 @@ final class DashboardPresentationTests: XCTestCase {
 
         let presentation = DashboardPresentation.make(snapshot: snapshot(activities: [active]), now: now)
 
-        XCTAssertEqual(presentation.primaryWorkload.state, .generating)
-        XCTAssertEqual(presentation.primaryWorkload.stateTitle, "Generating")
+        XCTAssertEqual(presentation.primaryWorkload.state, .running)
+        XCTAssertEqual(presentation.primaryWorkload.sectionTitle, "Current workload")
+        XCTAssertEqual(presentation.primaryWorkload.stateTitle, "Running")
         XCTAssertEqual(presentation.primaryWorkload.title, active.title)
         XCTAssertEqual(presentation.primaryWorkload.operation, "Summarizing")
         XCTAssertEqual(presentation.primaryWorkload.route, "On device")
         XCTAssertNil(presentation.primaryWorkload.model)
-        XCTAssertEqual(presentation.primaryWorkload.modelQualification, "Model unavailable")
+        XCTAssertEqual(presentation.primaryWorkload.modelQualification, "Model identity not reported")
         XCTAssertEqual(presentation.primaryWorkload.provenance, .appReported)
     }
 
     func testRoundtableActivityShowsParticipantRolePhaseStageRouteAndProvenance() {
         let activity = WorkloadActivity(
-            kind: .aiActivity, title: "Fable", route: .cloud, lastActivity: now,
+            kind: .aiActivity, title: "Fable", model: "Claude Fable 5.1",
+            role: "Independent reviewer", operation: "Critique · Generating", lifecycle: .active,
+            route: .cloud, lastActivity: now,
             detailNote: "Independent reviewer · Critique · Generating · Cloud · Active",
             sourceID: "roundtable-active", provenance: .appReported
         )
@@ -97,13 +103,79 @@ final class DashboardPresentationTests: XCTestCase {
             now: now
         )
 
-        XCTAssertEqual(presentation.primaryWorkload.state, .generating)
+        XCTAssertEqual(presentation.primaryWorkload.state, .running)
         XCTAssertEqual(presentation.primaryWorkload.title, "Fable")
         XCTAssertEqual(presentation.primaryWorkload.operation, "Critique · Generating")
         XCTAssertEqual(presentation.primaryWorkload.route, "Cloud")
         XCTAssertEqual(presentation.primaryWorkload.role, "Independent reviewer")
         XCTAssertEqual(presentation.primaryWorkload.provenance, .appReported)
-        XCTAssertNil(presentation.primaryWorkload.model)
+        XCTAssertEqual(presentation.primaryWorkload.model, "Claude Fable 5.1")
+        XCTAssertEqual(presentation.primaryWorkload.modelQualification, "Reported runtime identity")
+    }
+
+    func testCompletedRoundtableUsesCompletedHeadingOnceAndReportedRuntimeIdentity() {
+        let completed = WorkloadActivity(
+            kind: .aiActivity,
+            title: "Gemma",
+            model: "Gemma 4 26B A4B Q8",
+            role: "Strategic architect & synthesizer",
+            operation: "Synthesis · Generating",
+            lifecycle: .completed(.success),
+            route: .local,
+            lastActivity: now.addingTimeInterval(-60),
+            detailNote: "Strategic architect & synthesizer · Synthesis · Generating · Completed 1 minute ago",
+            sourceID: "roundtable-completed",
+            provenance: .appReported
+        )
+
+        let workload = DashboardPresentation.make(
+            snapshot: snapshot(activities: [completed]),
+            now: now
+        ).primaryWorkload
+
+        XCTAssertEqual(workload.state, .completed)
+        XCTAssertEqual(workload.sectionTitle, "Last completed workload")
+        XCTAssertEqual(workload.stateTitle, "Completed successfully")
+        XCTAssertEqual(workload.statusDetail, "Completed 1 minute ago")
+        XCTAssertEqual(workload.operation, "Synthesis · Generating")
+        XCTAssertEqual(workload.role, "Strategic architect & synthesizer")
+        XCTAssertEqual(workload.model, "Gemma 4 26B A4B Q8")
+        XCTAssertEqual(workload.modelQualification, "Reported runtime identity")
+    }
+
+    func testTerminalAndUncertainLifecycleStatesRemainDistinct() {
+        let cases: [(WorkloadActivityLifecycle, PrimaryWorkloadState, String, String, String)] = [
+            (.completed(.failure), .failed, "Last completed workload", "Failed", "Ended 1 minute ago"),
+            (.completed(.interrupted), .interrupted, "Last completed workload", "Interrupted", "Ended 1 minute ago"),
+            (.reportingExpired, .reportingExpired, "Recent activity", "Reporting expired", "Last report 1 minute ago"),
+            (.unknown, .unknown, "Recent activity", "Status unknown", "Last activity 1 minute ago")
+        ]
+
+        for (lifecycle, state, sectionTitle, stateTitle, statusDetail) in cases {
+            let activity = WorkloadActivity(
+                kind: .aiActivity,
+                title: "Gemma",
+                model: "Gemma 4 26B A4B Q8",
+                role: "Strategic architect & synthesizer",
+                operation: "Synthesis · Generating",
+                lifecycle: lifecycle,
+                route: .local,
+                lastActivity: now.addingTimeInterval(-60),
+                sourceID: UUID().uuidString,
+                provenance: .appReported
+            )
+
+            let workload = DashboardPresentation.make(
+                snapshot: snapshot(activities: [activity]),
+                now: now
+            ).primaryWorkload
+
+            XCTAssertEqual(workload.state, state)
+            XCTAssertEqual(workload.sectionTitle, sectionTitle)
+            XCTAssertEqual(workload.stateTitle, stateTitle)
+            XCTAssertEqual(workload.statusDetail, statusDetail)
+            XCTAssertNil(workload.completionDisclosure)
+        }
     }
 
     func testBackendLoadedModelIsLoadedIdleNotGenerating() {
@@ -202,6 +274,8 @@ final class DashboardPresentationTests: XCTestCase {
         let active = WorkloadActivity(
             kind: .localAIActivity,
             title: "Apple Foundation Models · LocalOCR Studio",
+            operation: "Summarizing",
+            lifecycle: .active,
             route: .local,
             lastActivity: now,
             detailNote: "Summarizing · On device · Active",
@@ -211,6 +285,8 @@ final class DashboardPresentationTests: XCTestCase {
         let recent = WorkloadActivity(
             kind: .localAIActivity,
             title: "Core ML · LocalOCR Studio",
+            operation: "Extracting",
+            lifecycle: .completed(.success),
             route: .local,
             lastActivity: now.addingTimeInterval(-60),
             detailNote: "Extracting · On device · Completed 1 minute ago",
@@ -235,7 +311,8 @@ final class DashboardPresentationTests: XCTestCase {
             now: now
         )
 
-        XCTAssertEqual(presentation.primaryWorkload.state, .generating)
+        XCTAssertEqual(presentation.primaryWorkload.state, .running)
+        XCTAssertEqual(presentation.primaryWorkload.sectionTitle, "Current workload")
         XCTAssertEqual(presentation.primaryWorkload.title, active.title)
         XCTAssertEqual(presentation.primaryWorkload.operation, "Summarizing")
         XCTAssertEqual(presentation.primaryWorkload.provenance, .appReported)
@@ -247,6 +324,8 @@ final class DashboardPresentationTests: XCTestCase {
         let recent = WorkloadActivity(
             kind: .localAIActivity,
             title: "Apple Foundation Models · LocalOCR Studio",
+            operation: "Summarizing",
+            lifecycle: .completed(.success),
             route: .local,
             lastActivity: now.addingTimeInterval(-60),
             detailNote: "Summarizing · On device · Completed 1 minute ago",
@@ -258,7 +337,8 @@ final class DashboardPresentationTests: XCTestCase {
         let recentActivity = try XCTUnwrap(presentation.recentActivity.first)
         let recentCopy = try XCTUnwrap(recentActivity.detail)
 
-        XCTAssertEqual(presentation.primaryWorkload.state, .recentlyActive)
+        XCTAssertEqual(presentation.primaryWorkload.state, .completed)
+        XCTAssertEqual(presentation.primaryWorkload.sectionTitle, "Last completed workload")
         XCTAssertEqual(recentCopy, recent.detailNote)
         XCTAssertEqual(
             presentation.primaryWorkload.completionDisclosure,
@@ -274,6 +354,7 @@ final class DashboardPresentationTests: XCTestCase {
         let recent = WorkloadActivity(
             kind: .localAIActivity,
             title: "Apple Foundation Models · LocalOCR Studio",
+            lifecycle: .unknown,
             route: .local,
             lastActivity: now.addingTimeInterval(-60),
             detailNote: nil,
@@ -283,7 +364,8 @@ final class DashboardPresentationTests: XCTestCase {
 
         let presentation = DashboardPresentation.make(snapshot: snapshot(activities: [recent]), now: now)
 
-        XCTAssertEqual(presentation.primaryWorkload.state, .recentlyActive)
+        XCTAssertEqual(presentation.primaryWorkload.state, .unknown)
+        XCTAssertEqual(presentation.primaryWorkload.sectionTitle, "Recent activity")
         XCTAssertNil(try XCTUnwrap(presentation.recentActivity.first).detail)
         XCTAssertNil(presentation.primaryWorkload.completionDisclosure)
         XCTAssertNil(try XCTUnwrap(presentation.recentActivity.first).completionDisclosure)
@@ -358,6 +440,11 @@ final class DashboardPresentationTests: XCTestCase {
 
         XCTAssertEqual(presentation.allocation.wholeMacCPULabel, "AI CPU — whole Mac")
         XCTAssertEqual(presentation.allocation.summedProcessCPULabel, "AI process CPU — core-equivalents")
+        XCTAssertEqual(presentation.allocation.aiMemoryLabel, "Aggregate AI process memory")
+        XCTAssertEqual(
+            presentation.allocation.scopeDisclosure,
+            "Aggregate measurements cover detected AI processes and are not attributed to the selected workload."
+        )
         XCTAssertNotEqual(presentation.allocation.wholeMacCPULabel, presentation.allocation.summedProcessCPULabel)
     }
 

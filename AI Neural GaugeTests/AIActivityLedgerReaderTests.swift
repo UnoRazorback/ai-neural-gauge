@@ -43,7 +43,7 @@ final class AIActivityLedgerReaderTests: XCTestCase {
         XCTAssertEqual(snapshot.rejectedCount, 0)
     }
 
-    func testExpiredRecordsAreExcludedWithoutBecomingRejections() async throws {
+    func testExpiredActiveIsPreservedAsReporterExpiryWhileExpiredRecentIsDropped() async throws {
         let ledger = try TemporaryAIActivityLedger()
         try ledger.write(.active, id: ActivityIDs.first, replacing: [
             "runtime_started_at": "2026-10-02T13:58:50Z",
@@ -60,6 +60,22 @@ final class AIActivityLedgerReaderTests: XCTestCase {
 
         XCTAssertTrue(snapshot.active.isEmpty)
         XCTAssertTrue(snapshot.recent.isEmpty)
+        XCTAssertEqual(snapshot.expired.map(\.activityID), [ActivityIDs.first])
+        XCTAssertEqual(snapshot.state, .available(activeCount: 0, recentCount: 1, rejectedCount: 0))
+    }
+
+    func testExpiredActiveOlderThanRecentRetentionIsDropped() async throws {
+        let ledger = try TemporaryAIActivityLedger()
+        try ledger.write(.active, id: ActivityIDs.first, replacing: [
+            "runtime_started_at": "2026-09-30T13:58:50Z",
+            "started_at": "2026-09-30T13:58:55Z",
+            "heartbeat_at": "2026-09-30T13:59:00Z",
+            "expires_at": "2026-09-30T13:59:45Z"
+        ])
+
+        let snapshot = await ledger.reader.read(now: now)
+
+        XCTAssertTrue(snapshot.expired.isEmpty)
         XCTAssertEqual(snapshot.state, .available(activeCount: 0, recentCount: 0, rejectedCount: 0))
     }
 

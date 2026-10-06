@@ -27,6 +27,53 @@ final class LocalAIActivityPresentationTests: XCTestCase {
         XCTAssertNil(activity.tokensOut)
     }
 
+    func testCarriesStructuredOperationAndExplicitLifecycle() throws {
+        let active = try XCTUnwrap(
+            LocalAIActivityPresentation.activities(
+                from: ledgerSnapshot(active: [record(productTask: .summarize)]),
+                now: now
+            ).first
+        )
+        XCTAssertEqual(active.operation, "Summarizing")
+        XCTAssertEqual(active.lifecycle, .active)
+
+        let outcomes: [(LocalAIOutcome, WorkloadActivityLifecycle)] = [
+            (.success, .completed(.success)),
+            (.failure, .completed(.failure)),
+            (.cancelled, .completed(.interrupted))
+        ]
+        for (outcome, expectedLifecycle) in outcomes {
+            let ended = try XCTUnwrap(
+                LocalAIActivityPresentation.activities(
+                    from: ledgerSnapshot(recent: [
+                        record(
+                            productTask: .extract,
+                            state: .ended,
+                            endedAt: now.addingTimeInterval(-60),
+                            outcome: outcome
+                        )
+                    ]),
+                    now: now
+                ).first
+            )
+            XCTAssertEqual(ended.operation, "Extracting")
+            XCTAssertEqual(ended.lifecycle, expectedLifecycle)
+        }
+    }
+
+    func testMapsValidatedFoundationRuntimeToReviewedPublicLabel() throws {
+        let snapshot = ledgerSnapshot(active: [
+            record(runtimeIdentifier: "SystemLanguageModel.default")
+        ])
+
+        let activity = try XCTUnwrap(
+            LocalAIActivityPresentation.activities(from: snapshot, now: now).first
+        )
+
+        XCTAssertEqual(activity.model, "Apple system language model")
+        XCTAssertFalse(activity.detailDisplay(now: now).contains("SystemLanguageModel.default"))
+    }
+
     func testRecentFailureUsesPastTenseWithoutErrorOrRuntimeContent() throws {
         let privateRuntime = "SystemLanguageModel.default"
         let snapshot = ledgerSnapshot(

@@ -296,7 +296,7 @@ final class AINeuralGaugeUITests: XCTestCase {
         // This catches a no-op increased-text environment as well as a fixed-height card.
         XCTAssertGreaterThan(workload.frame.height, normalHeight)
         let text = accessibilityText(of: workload)
-        for meaning in ["Active workload", "Apple Foundation Models · LocalOCR Studio", "Generating", "Summarizing", "On device", "Model unavailable", "Reported by a participating app"] {
+        for meaning in ["Current workload", "Apple Foundation Models · LocalOCR Studio", "Running", "Summarizing", "On device", "Model identity not reported", "Reported by a participating app"] {
             XCTAssertTrue(text.contains(meaning), "Missing full accessible meaning: \(meaning)")
         }
         let health = app.descendants(matching: .any).matching(identifier: "dashboard.healthSummary").firstMatch
@@ -334,7 +334,15 @@ final class AINeuralGaugeUITests: XCTestCase {
         }
         XCTAssertLessThan(activeIndex, recentIndex)
         let cpu = app.descendants(matching: .any).matching(identifier: "dashboard.metric.AI CPU").firstMatch
-        XCTAssertTrue(accessibilityText(of: cpu).contains("AI CPU, whole Mac"))
+        XCTAssertTrue(accessibilityText(of: cpu).contains("AI CPU — whole Mac"))
+        let memory = app.descendants(matching: .any).matching(identifier: "dashboard.metric.AI memory").firstMatch
+        XCTAssertTrue(accessibilityText(of: memory).contains("Aggregate AI process memory"))
+        let scope = app.descendants(matching: .any).matching(identifier: "dashboard.allocation.scope").firstMatch
+        XCTAssertTrue(
+            accessibilityText(of: scope).contains(
+                "Aggregate measurements cover detected AI processes and are not attributed to the selected workload."
+            )
+        )
 
         let inactive = app.descendants(matching: .any)
             .matching(identifier: "dashboard.disclosure.inactiveBackends").firstMatch
@@ -377,11 +385,12 @@ final class AINeuralGaugeUITests: XCTestCase {
             return
         }
         let activeText = accessibilityText(of: activeWorkload)
-        XCTAssertTrue(activeText.contains("Generating"))
+        XCTAssertTrue(activeText.contains("Current workload"))
+        XCTAssertTrue(activeText.contains("Running"))
         XCTAssertTrue(activeText.contains("Summarizing"))
         XCTAssertTrue(activeText.contains("On device"))
         XCTAssertTrue(activeText.contains("Reported by a participating app"))
-        XCTAssertTrue(activeText.contains("Model unavailable"))
+        XCTAssertTrue(activeText.contains("Model identity not reported"))
         XCTAssertFalse(activeText.contains("Backend-reported model"))
         assertDashboardAccessibilityContentDoesNotContainPrivateRuntime(
             activeLocal,
@@ -442,26 +451,78 @@ final class AINeuralGaugeUITests: XCTestCase {
 
         unavailable.terminate()
 
-        let completed = makeApplication(settingsSuiteName: freshSettingsSuiteName())
-        completed.launchArguments += [
-            "--ui-test-dashboard-scenario", "active-local",
-            "--ui-test-open-dashboard"
-        ]
-        completed.launch()
+        assertRoundtableScenario(
+            "completed-roundtable",
+            expected: ["Last completed workload", "Completed successfully", "Completed 1 minute ago", "Gemma 4 26B A4B Q8", "Reported runtime identity", "Completion reports execution, not answer correctness."],
+            excluded: ["Current workload", "Model unavailable"]
+        ) { text in
+            XCTAssertEqual(text.components(separatedBy: "Strategic architect & synthesizer").count - 1, 1)
+        }
+        assertRoundtableScenario(
+            "failed-roundtable",
+            expected: ["Last completed workload", "Failed", "Ended 1 minute ago"],
+            excluded: ["Completed successfully"]
+        )
+        assertRoundtableScenario(
+            "interrupted-roundtable",
+            expected: ["Last completed workload", "Interrupted", "Ended 1 minute ago"],
+            excluded: ["Completed successfully"]
+        )
+        assertRoundtableScenario(
+            "expired-roundtable",
+            expected: ["Recent activity", "Reporting expired", "Last report 1 minute ago"],
+            excluded: ["Completed successfully"]
+        )
+        assertRoundtableScenario(
+            "unknown-roundtable",
+            expected: ["Recent activity", "Status unknown", "Last activity 1 minute ago"],
+            excluded: ["Completed successfully"]
+        )
+        assertRoundtableScenario(
+            "active-with-history",
+            expected: ["Current workload", "GPT-OSS", "Running", "GPT-OSS 120B MXFP4"],
+            excluded: ["Gemma 4 26B A4B Q8"],
+            recentExpected: ["Gemma"]
+        )
+    }
 
-        XCTAssertTrue(
-            completed.staticTexts
-                .matching(NSPredicate(format: "value CONTAINS %@", "Completed"))
-                .firstMatch
-                .waitForExistence(timeout: 10)
-        )
-        XCTAssertTrue(
-            completed.staticTexts
-                .matching(NSPredicate(format: "value CONTAINS %@", "Completion reports execution, not answer correctness."))
-                .firstMatch
-                .waitForExistence(timeout: 5)
-        )
-        assertDashboardAccessibilityContentDoesNotContainPrivateRuntime(completed, summaries: [])
+    @MainActor
+    private static func assertRoundtableScenario(
+        _ scenario: String,
+        expected: [String],
+        excluded: [String],
+        recentExpected: [String] = [],
+        additionalAssertions: (String) -> Void = { _ in }
+    ) {
+        let app = makeApplication(settingsSuiteName: freshSettingsSuiteName())
+        app.launchArguments += ["--ui-test-dashboard-scenario", scenario, "--ui-test-open-dashboard"]
+        app.launch()
+        defer { app.terminate() }
+        let section = app.descendants(matching: .any).matching(identifier: "dashboard.activeWorkload").firstMatch
+        XCTAssertTrue(section.waitForExistence(timeout: 10), "Missing workload section for \(scenario).")
+        guard let workload = app.descendants(matching: .any).allElementsBoundByIndex.first(where: {
+            $0.identifier == "dashboard.workloadSummary"
+        }) else {
+            XCTFail("Missing workload summary for \(scenario).")
+            return
+        }
+        let text = accessibilityText(of: workload)
+        for value in expected {
+            XCTAssertTrue(text.contains(value), "Missing \(value) in \(scenario): \(text)")
+        }
+        for value in excluded {
+            XCTAssertFalse(text.contains(value), "Unexpected \(value) in \(scenario): \(text)")
+        }
+        additionalAssertions(text)
+        if !recentExpected.isEmpty {
+            let recent = app.descendants(matching: .any).matching(identifier: "dashboard.recentActivity").firstMatch
+            XCTAssertTrue(recent.waitForExistence(timeout: 5))
+            let recentText = accessibilityText(of: recent)
+            for value in recentExpected {
+                XCTAssertTrue(recentText.contains(value), "Missing recent value \(value) in \(scenario): \(recentText)")
+            }
+        }
+        assertDashboardAccessibilityContentDoesNotContainPrivateRuntime(app, summaries: [workload])
     }
 
     func testLocalAIActivityProvenanceAndEmptyStates() async {

@@ -1,5 +1,18 @@
 import Foundation
 
+public enum WorkloadActivityOutcome: Equatable, Sendable {
+    case success
+    case failure
+    case interrupted
+}
+
+public enum WorkloadActivityLifecycle: Equatable, Sendable {
+    case active
+    case completed(WorkloadActivityOutcome)
+    case reportingExpired
+    case unknown
+}
+
 /// A local-only observation of AI work. It deliberately contains no tab title,
 /// URL, prompt, command arguments, or filesystem path.
 public struct WorkloadActivity: Equatable, Identifiable, Sendable {
@@ -27,7 +40,11 @@ public struct WorkloadActivity: Equatable, Identifiable, Sendable {
     /// A generic source label or local model identifier; never a session/tab title.
     public let title: String
     public let model: String?
+    public let role: String?
+    public let operation: String?
+    public let lifecycle: WorkloadActivityLifecycle?
     public let route: WorkloadRoute
+    public let routeDetail: String?
     public let tokensIn: Int?
     public let tokensOut: Int?
     public let contextUsedTokens: Int?
@@ -45,7 +62,11 @@ public struct WorkloadActivity: Equatable, Identifiable, Sendable {
         kind: Kind,
         title: String,
         model: String? = nil,
+        role: String? = nil,
+        operation: String? = nil,
+        lifecycle: WorkloadActivityLifecycle? = nil,
         route: WorkloadRoute,
+        routeDetail: String? = nil,
         tokensIn: Int? = nil,
         tokensOut: Int? = nil,
         contextUsedTokens: Int? = nil,
@@ -58,7 +79,11 @@ public struct WorkloadActivity: Equatable, Identifiable, Sendable {
         self.kind = kind
         self.title = title
         self.model = model
+        self.role = role
+        self.operation = operation
+        self.lifecycle = lifecycle
         self.route = route
+        self.routeDetail = routeDetail
         self.tokensIn = tokensIn
         self.tokensOut = tokensOut
         self.contextUsedTokens = contextUsedTokens
