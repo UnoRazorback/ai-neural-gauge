@@ -4,7 +4,7 @@ import XCTest
 final class GaugeFormatterTests: XCTestCase {
     func testDiagnosticMetricsExposeTruthfulProvenance() {
         XCTAssertEqual(DiagnosticMetric.aiCPU.provenance, .macOSSampled)
-        XCTAssertEqual(DiagnosticMetric.memoryPressure.provenance, .macOSSampled)
+        XCTAssertEqual(DiagnosticMetric.memoryPressure.provenance, .estimated)
         XCTAssertEqual(DiagnosticMetric.ollamaModel.provenance, .backendReported)
         XCTAssertEqual(DiagnosticMetric.processClassification.provenance, .estimated)
     }

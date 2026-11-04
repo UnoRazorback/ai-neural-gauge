@@ -6,6 +6,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AB1200000000000000000003 /* gauge-task in Resources */ = {isa = PBXBuildFile; fileRef = AB1200000000000000000004 /* gauge-task */; };
+		AB1200000000000000000001 /* TaskResourceAttribution.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1200000000000000000002 /* TaskResourceAttribution.swift */; };
 		T50000000000000000000001 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = T50000000000000000000011 /* AboutView.swift */; };
 		T50000000000000000000002 /* GeneralSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = T50000000000000000000012 /* GeneralSettingsView.swift */; };
 		T50000000000000000000003 /* MonitoringSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = T50000000000000000000013 /* MonitoringSettingsView.swift */; };
@@ -155,6 +157,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		AB1200000000000000000004 /* gauge-task */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = scripts/gauge-task; sourceTree = SOURCE_ROOT; };
+		AB1200000000000000000002 /* TaskResourceAttribution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskResourceAttribution.swift; sourceTree = "<group>"; };
 		T50000000000000000000011 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		T50000000000000000000012 /* GeneralSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneralSettingsView.swift; sourceTree = "<group>"; };
 		T50000000000000000000013 /* MonitoringSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitoringSettingsView.swift; sourceTree = "<group>"; };
@@ -320,7 +324,7 @@
 		S40000000000000000000041 /* AI Neural Gauge Sandbox Probe */ = {isa = PBXGroup; children = (S40000000000000000000013 /* AppSandboxProbeApp.swift */, S40000000000000000000014 /* SandboxProbeRunner.swift */, S40000000000000000000042 /* Resources */); path = "AI Neural Gauge Sandbox Probe"; sourceTree = "<group>"; };
 		S40000000000000000000042 /* Resources */ = {isa = PBXGroup; children = (S40000000000000000000015 /* Info.plist */, S40000000000000000000016 /* AI-Neural-Gauge-Sandbox.entitlements */); path = Resources; sourceTree = "<group>"; };
 		R20000000000000000000021 /* LocalAIActivity */ = {isa = PBXGroup; children = (R20000000000000000000013 /* LocalAIActivityContract.swift */, R20000000000000000000014 /* LocalAIActivityDecoder.swift */, R30000000000000000000013 /* LocalAIActivityLedgerReader.swift */, R30000000000000000000014 /* LocalAIActivitySourceController.swift */, R40000000000000000000012 /* LocalAIActivityPresentation.swift */, R50000000000000000000012 /* LocalAIActivityWakeObserver.swift */); path = LocalAIActivity; sourceTree = "<group>"; };
-		V20000000000000000000021 /* AIActivity */ = {isa = PBXGroup; children = (V20000000000000000000013 /* AIActivityContract.swift */, V20000000000000000000014 /* AIActivityDecoder.swift */, V30000000000000000000012 /* AIActivityLedgerReader.swift */, V30000000000000000000013 /* AIActivitySourceController.swift */, V80000000000000000000012 /* AIActivityPresentation.swift */, V50000000000000000000012 /* RuntimeProcessIdentity.swift */, V50000000000000000000013 /* RoundtableProcessAttribution.swift */); path = AIActivity; sourceTree = "<group>"; };
+		V20000000000000000000021 /* AIActivity */ = {isa = PBXGroup; children = (V20000000000000000000013 /* AIActivityContract.swift */, V20000000000000000000014 /* AIActivityDecoder.swift */, V30000000000000000000012 /* AIActivityLedgerReader.swift */, V30000000000000000000013 /* AIActivitySourceController.swift */, V80000000000000000000012 /* AIActivityPresentation.swift */, V50000000000000000000012 /* RuntimeProcessIdentity.swift */, V50000000000000000000013 /* RoundtableProcessAttribution.swift */, AB1200000000000000000002 /* TaskResourceAttribution.swift */); path = AIActivity; sourceTree = "<group>"; };
 		V40000000000000000000021 /* AI Gauge Reporter */ = {isa = PBXGroup; children = (V40000000000000000000012 /* AIActivityFileStore.swift */, V60000000000000000000012 /* ReporterProtocol.swift */, V70000000000000000000012 /* ReporterSession.swift */, V70000000000000000000013 /* main.swift */, W90000000000000000000012 /* AI-Gauge-Reporter.entitlements */, W90000000000000000000013 /* Info.plist */); path = "AI Gauge Reporter"; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
@@ -337,7 +341,7 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		H80000000000000000000071 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (H80000000000000000000001 /* Assets.xcassets in Resources */); runOnlyForDeploymentPostprocessing = 0; };
+		H80000000000000000000071 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (H80000000000000000000001 /* Assets.xcassets in Resources */, AB1200000000000000000003 /* gauge-task in Resources */); runOnlyForDeploymentPostprocessing = 0; };
 		R20000000000000000000072 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (R20000000000000000000002 /* localocr-foundation-models-active.json in Resources */, V20000000000000000000002 /* roundtable-gemma-answer-generation-active.json in Resources */); runOnlyForDeploymentPostprocessing = 0; };
 		S40000000000000000000072 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
@@ -407,6 +411,7 @@
 				V40000000000000000000002 /* AIActivityFileStore.swift in Sources */,
 				V50000000000000000000002 /* RuntimeProcessIdentity.swift in Sources */,
 				V50000000000000000000003 /* RoundtableProcessAttribution.swift in Sources */,
+				AB1200000000000000000001 /* TaskResourceAttribution.swift in Sources */,
 				V60000000000000000000002 /* ReporterProtocol.swift in Sources */,
 				V70000000000000000000002 /* ReporterSession.swift in Sources */,
 				V80000000000000000000002 /* AIActivityPresentation.swift in Sources */,

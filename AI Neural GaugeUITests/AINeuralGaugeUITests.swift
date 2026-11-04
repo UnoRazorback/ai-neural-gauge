@@ -1,6 +1,31 @@
 import XCTest
 
 final class AINeuralGaugeUITests: XCTestCase {
+    func testTaskResourceAttributionIsVisible() async {
+        await Self.assertTaskResourceAttributionIsVisible()
+    }
+
+    @MainActor
+    private static func assertTaskResourceAttributionIsVisible() {
+        let app = dashboardApplication(width: 720)
+        app.launchArguments.append("--ui-test-task-resources")
+        app.launch()
+        defer { app.terminate() }
+        let section = app.descendants(matching: .any).matching(identifier: "dashboard.taskResources").firstMatch
+        XCTAssertTrue(section.waitForExistence(timeout: 10))
+        let taskLabel = section.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@ OR value CONTAINS %@", "Database refresh", "Database refresh")).firstMatch
+        XCTAssertTrue(taskLabel.waitForExistence(timeout: 10))
+        let text = section.descendants(matching: .any).allElementsBoundByIndex.map { accessibilityText(of: $0) }.joined(separator: " ")
+        XCTAssertTrue(text.contains("Database refresh"), text)
+        XCTAssertTrue(text.contains("verified process tree"))
+        XCTAssertTrue(text.contains("3 / 10 units reported"))
+        let screenshot = XCTAttachment(screenshot: app.windows["dashboard"].screenshot())
+        screenshot.name = "Task attribution dashboard"
+        screenshot.lifetime = .keepAlways
+        XCTContext.runActivity(named: "Task attribution dashboard") { $0.add(screenshot) }
+    }
+
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
@@ -189,7 +214,7 @@ final class AINeuralGaugeUITests: XCTestCase {
                 let summaries = app.windows["dashboard"].descendants(matching: .any).allElementsBoundByIndex
                     .filter { $0.identifier == "dashboard.workloadSummary" }
                 XCTAssertEqual(summaries.count, 1)
-                XCTAssertTrue(summaries.first.map { accessibilityText(of: $0).contains("Generating") } ?? false)
+                XCTAssertTrue(summaries.first.map { accessibilityText(of: $0).contains("Summarizing") } ?? false)
             }
         }
     }
@@ -222,7 +247,7 @@ final class AINeuralGaugeUITests: XCTestCase {
                 XCTFail("Missing approved active-local state")
                 return
             }
-            XCTAssertTrue(Self.accessibilityText(of: workload).contains("Generating"))
+            XCTAssertTrue(Self.accessibilityText(of: workload).contains("Summarizing"))
             let captureReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 FileManager.default.fileExists(atPath: screenshotURL.appendingPathExtension("status").path)
             }, object: nil)
@@ -300,7 +325,7 @@ final class AINeuralGaugeUITests: XCTestCase {
             XCTAssertTrue(text.contains(meaning), "Missing full accessible meaning: \(meaning)")
         }
         let health = app.descendants(matching: .any).matching(identifier: "dashboard.healthSummary").firstMatch
-        XCTAssertTrue(accessibilityText(of: health).contains("System healthy. Memory pressure: normal. Thermal: Cool."))
+        XCTAssertTrue(accessibilityText(of: health).contains("System healthy. Estimated memory pressure: normal. Thermal: Cool."))
         assertDashboardAccessibilityContentDoesNotContainPrivateRuntime(app, summaries: [workload, health])
         app.terminate()
     }
@@ -313,7 +338,7 @@ final class AINeuralGaugeUITests: XCTestCase {
 
         let identifiers = [
             "dashboard.systemHealth", "dashboard.activeWorkload", "dashboard.allocation",
-            "dashboard.recentActivity", "dashboard.disclosure.appMemory",
+            "dashboard.taskResources", "dashboard.recentActivity", "dashboard.disclosure.appMemory",
             "dashboard.disclosure.inactiveBackends", "dashboard.disclosure.hardware",
             "dashboard.advancedDiagnostics"
         ]
@@ -336,11 +361,11 @@ final class AINeuralGaugeUITests: XCTestCase {
         let cpu = app.descendants(matching: .any).matching(identifier: "dashboard.metric.AI CPU").firstMatch
         XCTAssertTrue(accessibilityText(of: cpu).contains("AI CPU — whole Mac"))
         let memory = app.descendants(matching: .any).matching(identifier: "dashboard.metric.AI memory").firstMatch
-        XCTAssertTrue(accessibilityText(of: memory).contains("Aggregate AI process memory"))
+        XCTAssertTrue(accessibilityText(of: memory).contains("Aggregate AI process RSS"))
         let scope = app.descendants(matching: .any).matching(identifier: "dashboard.allocation.scope").firstMatch
         XCTAssertTrue(
             accessibilityText(of: scope).contains(
-                "Aggregate measurements cover detected AI processes and are not attributed to the selected workload."
+                "Aggregate detected AI processes. CPU is averaged over up to a minute. RSS may count shared memory more than once. Task attribution is shown separately."
             )
         )
 
@@ -703,9 +728,10 @@ final class AINeuralGaugeUITests: XCTestCase {
             "Ollama: ",
             "LM Studio: ",
             "llama.cpp: ",
-            "Local AI Activity: "
+            "Local AI Activity: ",
+            "AI Roundtable Activity: "
         ]
-        XCTAssertEqual(lines.count, 15, "Diagnostics preview must contain only the 15 allowlisted lines: \(report)")
+        XCTAssertEqual(lines.count, 16, "Diagnostics preview must contain only the 16 allowlisted lines: \(report)")
         for (line, prefix) in zip(lines.dropLast(), exactPrefixes) {
             XCTAssertTrue(line.hasPrefix(prefix), "Expected diagnostics prefix \(prefix.debugDescription), got \(line.debugDescription)")
             XCTAssertGreaterThan(line.count, prefix.count, "Allowlisted diagnostics field must have a value: \(line)")
@@ -718,7 +744,7 @@ final class AINeuralGaugeUITests: XCTestCase {
             "Diagnostics version/build must be runtime bundle-derived semantic metadata: \(lines[0])"
         )
         XCTAssertEqual(lines[3], "Architecture: arm64")
-        XCTAssertEqual(lines[14], "Review this text before sharing it.")
+        XCTAssertEqual(lines[15], "Review this text before sharing it.")
     }
 
     func testDeniedNotificationsOfferSystemSettingsRecoveryWithoutToggle() async {

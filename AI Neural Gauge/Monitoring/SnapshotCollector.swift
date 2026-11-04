@@ -21,6 +21,7 @@ public actor SnapshotCollector: SnapshotCollecting {
     private let classifier: AIProcessClassifier
     private let logicalCoreCount: Int
     private let runtimeIdentityResolver: any RuntimeProcessIdentityResolving
+    private var taskHistory = TaskHistoryBuffer()
     private var lastSuccessfulProcessRecords: [ProcessRecord]?
     private var lastSuccessfulProcessSampledAt: Date?
 
@@ -157,11 +158,25 @@ public actor SnapshotCollector: SnapshotCollecting {
             sampledAt: collectedAt
         )
         let classifiedProcesses = classifier.classify(records)
-        let processes = RoundtableProcessAttribution.relabel(
+        let roundtableProcesses = RoundtableProcessAttribution.relabel(
             processes: classifiedProcesses,
             records: workloadValue.activeAIActivityRecords,
             resolver: runtimeIdentityResolver
         )
+        let taskMetadata = await Self.offMain { TaskRegistrationSource().read(now: collectedAt) }
+        let taskResult = TaskResourceAttribution.attribute(
+            records: processMetricAvailability.isFresh ? records : [], classified: roundtableProcesses,
+            registrations: taskMetadata.records, resolver: runtimeIdentityResolver, now: collectedAt)
+        let processes = taskResult.processes
+        taskHistory.prune(now: collectedAt)
+        let tasks = taskResult.tasks.map { task in
+            if processMetricAvailability.isFresh && !task.processes.isEmpty {
+                taskHistory.append(id: task.id, sample: HistorySample(timestamp: collectedAt, cpuPercent: task.cpuPercent, memoryBytes: task.memoryBytes))
+            }
+            var copy = task
+            copy.history = taskHistory.samples[task.id] ?? []
+            return copy
+        }
         let groups = ProcessGrouper.group(processes)
         let summary = ResourceSummary(processes: processes)
         let diagnostics = [coresResult.diagnostic, gpuResultValue.diagnostic].compactMap { $0 }
@@ -182,7 +197,7 @@ public actor SnapshotCollector: SnapshotCollecting {
         let hasLocalModel = workloadValue.backendStates.contains { state in
             state.status == .active
         }
-        return DashboardSnapshot(
+        var snapshot = DashboardSnapshot(
             timestamp: collectedAt, isAvailable: true, health: healthValue,
             aiCPUPercent: wholeMacCPUPercent,
             aiSummedCPUPercent: summary.totalCPUPercent,
@@ -201,6 +216,9 @@ public actor SnapshotCollector: SnapshotCollecting {
             processMetricAvailability: processMetricAvailability,
             processMetricsSampledAt: lastSuccessfulProcessSampledAt
         )
+        snapshot.taskResources = tasks
+        snapshot.taskAttributionDiagnostic = taskMetadata.diagnostic
+        return snapshot
     }
 
     public func warmSystemCPU() async {

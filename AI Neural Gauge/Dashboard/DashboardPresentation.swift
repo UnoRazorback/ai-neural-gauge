@@ -102,14 +102,14 @@ struct SystemHealthPresentation: Equatable {
     let thermalState: ThermalState
 
     var explanation: String {
-        "Memory pressure: \(memoryPressure.rawValue). Thermal: \(thermalState.displayTitle)."
+        "Estimated memory pressure: \(memoryPressure.rawValue). Thermal: \(thermalState.displayTitle)."
     }
 
     static func make(snapshot: DashboardSnapshot) -> Self {
         let title: String
         // Missing telemetry must not suppress an independently observed warning.
         if snapshot.health.memoryPressure == .critical {
-            title = "Memory pressure critical"
+            title = "Estimated memory pressure critical"
         } else if snapshot.health.thermalState == .serious || snapshot.health.thermalState == .critical {
             title = "Thermal pressure high"
         } else if snapshot.health.memoryPressure == .warning || snapshot.health.thermalState == .fair {
@@ -141,9 +141,9 @@ struct AllocationPresentation: Equatable {
         wholeMacCPUPercent = snapshot.aiCPUPercent
         summedProcessCPULabel = "AI process CPU — core-equivalents"
         summedProcessCPUPercent = snapshot.aiSummedCPUPercent
-        aiMemoryLabel = "Aggregate AI process memory"
+        aiMemoryLabel = "Aggregate AI process RSS"
         aiMemoryBytes = snapshot.aiMemoryBytes
-        scopeDisclosure = "Aggregate measurements cover detected AI processes and are not attributed to the selected workload."
+        scopeDisclosure = "Aggregate detected AI processes. CPU is averaged over up to a minute. RSS may count shared memory more than once. Task attribution is shown separately."
     }
 }
 

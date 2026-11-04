@@ -258,7 +258,7 @@ struct AINeuralGaugeApp: App {
         aiActivityState: AIActivitySourceState = .notConfigured,
         localBackendStates: [LocalBackendState]? = nil
     ) -> DashboardSnapshot {
-        DashboardSnapshot(
+        let snapshot = DashboardSnapshot(
             timestamp: timestamp,
             isAvailable: true,
             health: SystemHealthSnapshot(
@@ -295,6 +295,19 @@ struct AINeuralGaugeApp: App {
             processMetricAvailability: .available,
             processMetricsSampledAt: timestamp
         )
+#if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-task-resources") {
+            var copy = snapshot
+            let process = ClassifiedProcess(record: ProcessRecord(pid: 1234, ppid: 1, cpuPercent: 150,
+                memoryPercent: 0, rssKilobytes: 2048, commandName: "python3", arguments: "python3"),
+                confidence: .likelyHelper, reason: "Verified task tree", rootName: "ChatGPT / Codex")
+            copy.taskResources = [TaskResourceSample(id: UUID(), label: "Database refresh", application: "ChatGPT / Codex",
+                status: "Running · verified process tree", progress: "3 / 10 units reported", processes: [process],
+                history: [HistorySample(timestamp: timestamp, cpuPercent: 150, memoryBytes: 2_097_152)])]
+            return copy
+        }
+#endif
+        return snapshot
     }
 
 #if DEBUG

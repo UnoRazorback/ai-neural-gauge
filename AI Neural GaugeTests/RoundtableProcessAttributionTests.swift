@@ -187,3 +187,96 @@ private func replacingAttributionLifecycle(
 }
 
 private func attributionDate(_ value: String) -> Date { ISO8601DateFormatter().date(from: value)! }
+
+final class TaskResourceAttributionTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private func process(_ pid: Int, _ parent: Int, _ name: String = "gzip") -> ProcessRecord {
+        .init(pid: pid, ppid: parent, cpuPercent: 25, memoryPercent: 0, rssKilobytes: 10, commandName: name, arguments: name)
+    }
+    private func task(_ pid: Int, started: Date? = nil) -> TaskRegistration {
+        .init(version: 1, id: UUID(), label: "HVAC import", application: "ChatGPT / Codex", rootPID: pid,
+              rootStartedAt: started ?? now, heartbeatAt: now, state: "active", completed: 3, total: 10)
+    }
+    func testIncludesGenericDescendantsAndDoesNotDoubleCountKnownProcesses() {
+        let root = process(10, 1, "python3"), child = process(11, 10), grandchild = process(12, 11, "sqlite3")
+        let result = TaskResourceAttribution.attribute(records: [root, child, grandchild], classified: [
+            .init(record: root, confidence: .likelyHelper, reason: "helper", rootName: "ChatGPT / Codex")
+        ], registrations: [task(10)], resolver: TaskIdentityStub(start: now), now: now)
+        XCTAssertEqual(result.processes.count, 3)
+        XCTAssertEqual(result.tasks.first?.processes.count, 3)
+        XCTAssertEqual(result.tasks.first?.cpuPercent, 75)
+    }
+    func testRejectsReusedPIDAndExpiredHeartbeat() {
+        let root = process(10, 1)
+        XCTAssertTrue(TaskResourceAttribution.attribute(records: [root], classified: [], registrations: [task(10)],
+            resolver: TaskIdentityStub(start: now.addingTimeInterval(5)), now: now).tasks.first!.processes.isEmpty)
+        XCTAssertTrue(TaskResourceAttribution.attribute(records: [root], classified: [], registrations: [task(10)],
+            resolver: TaskIdentityStub(start: now), now: now.addingTimeInterval(31)).tasks.first!.processes.isEmpty)
+    }
+    func testOverlappingRootsRemainUnassigned() {
+        let root = process(10, 1), child = process(11, 10)
+        let result = TaskResourceAttribution.attribute(records: [root, child], classified: [], registrations: [task(10), task(11)],
+            resolver: TaskIdentityStub(start: now), now: now)
+        XCTAssertEqual(result.tasks.map { $0.processes.count }, [1, 0])
+        XCTAssertEqual(result.processes.count, 1)
+    }
+    func testInvalidRegistrationAndHistoryRetention() {
+        XCTAssertTrue(task(10).isValid(now: now))
+        XCTAssertFalse(task(-1).isValid(now: now))
+        var history = TaskHistoryBuffer()
+        history.append(id: task(10).id, sample: .init(timestamp: now, cpuPercent: 50, memoryBytes: 10))
+        history.prune(now: now.addingTimeInterval(601))
+        XCTAssertTrue(history.samples.isEmpty)
+    }
+}
+private struct TaskIdentityStub: RuntimeProcessIdentityResolving {
+    let start: Date
+    func resolve(pid: pid_t) throws -> RuntimeProcessIdentity { .init(executableBasename: "python3", startedAt: start) }
+}
+
+final class TaskResourceLiveTests: XCTestCase {
+    func testLauncherRegistersVerifiableProcessTreeAndCompletion() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let launcher = root.appendingPathComponent("scripts/gauge-task")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["python3", launcher.path, "--directory", directory.path, "--label", "Attribution test", "--", "/bin/sleep", "20"]
+        process.standardOutput = Pipe()
+        process.standardError = Pipe()
+        try process.run()
+        defer { if process.isRunning { process.terminate(); process.waitUntilExit() } }
+        let source = TaskRegistrationSource(directory: directory)
+        var registration: TaskRegistration?
+        for _ in 0..<50 {
+            registration = source.read(now: .now).records.first
+            if registration != nil { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let record = try XCTUnwrap(registration)
+        XCTAssertEqual(record.rootPID, Int(process.processIdentifier))
+        let identity = try SystemRuntimeProcessIdentityResolver().resolve(pid: process.processIdentifier)
+        XCTAssertEqual(floor(identity.startedAt.timeIntervalSince1970), floor(record.rootStartedAt.timeIntervalSince1970))
+        let records = ProcessListSampler().sample()
+        let result = TaskResourceAttribution.attribute(records: records, classified: [], registrations: [record],
+            resolver: SystemRuntimeProcessIdentityResolver(), now: .now)
+        XCTAssertTrue(result.tasks.first?.processes.contains { $0.record.pid == record.rootPID } == true)
+        // Signal forwarding must finish the worker and leave an explicit interrupted record.
+        process.terminate()
+        process.waitUntilExit()
+        XCTAssertEqual(source.read(now: .now).records.first?.state, "interrupted")
+    }
+
+    func testSourceRejectsSymlinksMalformedAndOversizedRecords() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Data("not JSON".utf8).write(to: directory.appendingPathComponent("bad.json"))
+        try Data(repeating: 65, count: 5000).write(to: directory.appendingPathComponent("large.json"))
+        try FileManager.default.createSymbolicLink(atPath: directory.appendingPathComponent("link.json").path, withDestinationPath: "/etc/hosts")
+        let result = TaskRegistrationSource(directory: directory).read(now: .now)
+        XCTAssertTrue(result.records.isEmpty)
+        XCTAssertNotNil(result.diagnostic)
+    }
+}

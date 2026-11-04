@@ -78,7 +78,7 @@ public enum AlertEvaluator {
                     kind: .criticalMemoryPressure,
                     severity: .critical,
                     title: "Critical memory pressure",
-                    condition: "macOS reported critical memory pressure.",
+                    condition: "Estimated memory pressure is critical (less than 5% RAM available).",
                     correlationNote: correlationNote(for: snapshot, alertKind: .criticalMemoryPressure),
                     suggestedAction: "Close an unused model or memory-heavy app to reduce pressure and avoid further slowdown."
                 )

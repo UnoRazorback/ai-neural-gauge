@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Run a local job with opt-in, metadata-only AI Neural Gauge attribution."""
+import argparse
+import datetime
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--label', required=True, help='Short generic task label, without private project details')
+    parser.add_argument('--app', choices=['codex', 'claude', 'other'], default='codex')
+    parser.add_argument('--progress-file', type=Path, help='Optional JSON file with numeric completed and total fields; path is never reported')
+    parser.add_argument('--directory', type=Path, default=Path.home() / 'Library/Application Support/AI Neural Gauge/Tasks')
+    parser.add_argument('command', nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    if not args.label or len(args.label) > 80 or not all(c.isalnum() or c in ' .,_()-' for c in args.label):
+        parser.error('label must be 1–80 letters, numbers, spaces, or .,_()-')
+    command = args.command[1:] if args.command[:1] == ['--'] else args.command
+    if not command:
+        parser.error('provide a command after --')
+    directory = args.directory.expanduser()
+    if directory.is_symlink():
+        parser.error('metadata directory must not be a symbolic link')
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    # ps lstart has whole-second precision, matching the app verifier.
+    env = dict(os.environ, LC_ALL='C')
+    started = subprocess.check_output(['/bin/ps', '-p', str(os.getpid()), '-o', 'lstart='], env=env, text=True).strip()
+    started_local = datetime.datetime.strptime(started, '%a %b %d %H:%M:%S %Y')
+    root_started = min((started_local.replace(fold=fold).timestamp() for fold in (0, 1)), key=lambda value: abs(time.time() - value))
+    activity_id = str(uuid.uuid4())
+    target = directory / (activity_id + '.json')
+    record = dict(version=1, id=activity_id, label=args.label,
+                  application={'codex': 'ChatGPT / Codex', 'claude': 'Claude', 'other': 'Other AI'}[args.app],
+                  rootPID=os.getpid(), rootStartedAt=root_started, heartbeatAt=time.time(), state='active')
+
+    def publish(state):
+        record.update(state=state, heartbeatAt=time.time())
+        if args.progress_file:
+            try:
+                if args.progress_file.stat().st_size > 4096:
+                    raise ValueError('oversized progress')
+                progress = json.loads(args.progress_file.read_text())
+                completed, total = progress.get('completed'), progress.get('total')
+                if type(completed) is int and 0 <= completed <= 2**63 - 1:
+                    record['completed'] = completed
+                    record.pop('total', None)
+                    if type(total) is int and 0 < total <= 2**63 - 1 and completed <= total:
+                        record['total'] = total
+            except (OSError, ValueError, AttributeError):
+                pass
+        fd, name = tempfile.mkstemp(prefix='.task-', dir=directory)
+        try:
+            with os.fdopen(fd, 'w') as stream:
+                json.dump(record, stream)
+            os.replace(name, target)
+        finally:
+            if os.path.exists(name):
+                os.unlink(name)
+
+    child = None
+    interrupted = False
+    def forward(signum, _frame):
+        nonlocal interrupted
+        interrupted = True
+        if child is not None and child.poll() is None:
+            try:
+                os.killpg(child.pid, signum)
+            except ProcessLookupError:
+                pass
+    signal.signal(signal.SIGTERM, forward)
+    signal.signal(signal.SIGINT, forward)
+    try:
+        publish('active')
+    except OSError as error:
+        print('gauge-task: metadata unavailable; job was not started: ' + str(error), file=sys.stderr)
+        return 74
+
+    def update(state):
+        try:
+            publish(state)
+        except OSError as error:
+            print('gauge-task: resource reporting unavailable: ' + str(error), file=sys.stderr)
+
+    try:
+        child = subprocess.Popen(command, start_new_session=True)
+        if interrupted:
+            os.killpg(child.pid, signal.SIGTERM)
+        while True:
+            try:
+                code = child.wait(timeout=5)
+                break
+            except subprocess.TimeoutExpired:
+                update('active')
+        update('interrupted' if interrupted else 'completed' if code == 0 else 'failed')
+        return code if code >= 0 else 128 - code
+    except OSError as error:
+        update('failed')
+        print('gauge-task: unable to run job: ' + str(error), file=sys.stderr)
+        return 127
+
+if __name__ == '__main__':
+    sys.exit(main())

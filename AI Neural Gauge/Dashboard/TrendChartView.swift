@@ -12,6 +12,7 @@ struct TrendChartView: View {
     let samples: [HistorySample]
     let tint: Color
     let provenance: MetricProvenance
+    var periodLabel: String = "Last two minutes"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -19,7 +20,7 @@ struct TrendChartView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.headline)
-                    Text("Last two minutes")
+                    Text(periodLabel)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     ProvenanceBadge(provenance: provenance)

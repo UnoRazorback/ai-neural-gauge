@@ -10,13 +10,13 @@ final class DashboardPresentationTests: XCTestCase {
             XCTAssertEqual(health.title, "Thermal pressure high")
             XCTAssertEqual(health.memoryPressure, .unavailable)
             XCTAssertEqual(health.thermalState, thermal)
-            XCTAssertTrue(health.explanation.contains("Memory pressure: unavailable."))
+            XCTAssertTrue(health.explanation.contains("Estimated memory pressure: unavailable."))
         }
     }
 
     func testKnownMemoryPressureIsNotHiddenByUnavailableThermals() {
         for (memory, title): (MemoryPressureLevel, String) in [
-            (.warning, "System pressure elevated"), (.critical, "Memory pressure critical")
+            (.warning, "System pressure elevated"), (.critical, "Estimated memory pressure critical")
         ] {
             let health = healthPresentation(memory: memory, thermal: .unavailable)
             XCTAssertEqual(health.title, title)
@@ -440,10 +440,10 @@ final class DashboardPresentationTests: XCTestCase {
 
         XCTAssertEqual(presentation.allocation.wholeMacCPULabel, "AI CPU — whole Mac")
         XCTAssertEqual(presentation.allocation.summedProcessCPULabel, "AI process CPU — core-equivalents")
-        XCTAssertEqual(presentation.allocation.aiMemoryLabel, "Aggregate AI process memory")
+        XCTAssertEqual(presentation.allocation.aiMemoryLabel, "Aggregate AI process RSS")
         XCTAssertEqual(
             presentation.allocation.scopeDisclosure,
-            "Aggregate measurements cover detected AI processes and are not attributed to the selected workload."
+            "Aggregate detected AI processes. CPU is averaged over up to a minute. RSS may count shared memory more than once. Task attribution is shown separately."
         )
         XCTAssertNotEqual(presentation.allocation.wholeMacCPULabel, presentation.allocation.summedProcessCPULabel)
     }

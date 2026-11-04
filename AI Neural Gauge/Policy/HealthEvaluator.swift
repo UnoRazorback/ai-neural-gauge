@@ -68,7 +68,7 @@ public enum HealthEvaluator {
             return assessment(
                 .heavy,
                 .memoryPressureCritical,
-                "macOS memory pressure is critical; AI activity is correlated with this condition."
+                "Estimated memory pressure is critical (less than 5% RAM available); this does not establish which task caused it."
             )
         case .normal, .warning, .unavailable:
             break
@@ -90,7 +90,7 @@ public enum HealthEvaluator {
 
         switch snapshot.health.memoryPressure {
         case .warning:
-            return assessment(.elevated, .memoryPressureWarning, "macOS memory pressure is elevated.")
+            return assessment(.elevated, .memoryPressureWarning, "Estimated memory pressure is elevated (less than 10% RAM available).")
         case .normal, .critical, .unavailable:
             break
         }

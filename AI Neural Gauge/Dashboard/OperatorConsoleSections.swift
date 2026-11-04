@@ -37,6 +37,7 @@ struct OperatorConsoleView: View {
                 ),
                 secondary: allocationSection
             )
+            TaskResourcesView(snapshot: snapshot)
             recentActivitySection
             Divider()
             DisclosureGroup(isExpanded: $appMemoryExpanded) {
@@ -235,7 +236,7 @@ struct OperatorConsoleView: View {
             Label("CPU cores", systemImage: "cpu").font(.headline)
             Text("\(presentation.allocation.summedProcessCPULabel): \(processValue(GaugeFormatter.percent(presentation.allocation.summedProcessCPUPercent)))")
                 .font(.callout)
-            Text("100% equals one fully used CPU core.")
+            Text("CPU is averaged over up to a minute; 100% equals one fully used CPU core.")
                 .font(.caption).foregroundStyle(.secondary)
             if snapshot.coreUsage.isEmpty {
                 Label("Per-core usage is unavailable.", systemImage: "questionmark.circle")
@@ -253,7 +254,7 @@ struct OperatorConsoleView: View {
                 }
             }
             Divider()
-            Label("GPU telemetry", systemImage: "square.stack.3d.up").font(.headline)
+            Label("Whole-Mac GPU telemetry", systemImage: "square.stack.3d.up").font(.headline)
             if snapshot.gpuTelemetry.status == .available {
                 Text(GaugeFormatter.percent(snapshot.gpuTelemetry.deviceUtilizationPercent))
                     .font(.system(.body, design: .monospaced))
@@ -353,5 +354,67 @@ struct ActiveWorkloadInstrument: View {
          workload.role, workload.route, workload.completionDisclosure, workload.model, workload.modelQualification,
          workload.provenance.accessibilityDescription]
             .compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+struct TaskResourcesView: View {
+    let snapshot: DashboardSnapshot
+    private var attributedPIDs: Set<Int> { Set(snapshot.taskResources.flatMap { $0.processes.map(\.record.pid) }) }
+    private var unassigned: [AppGroup] {
+        ProcessGrouper.group(snapshot.processes.filter { !attributedPIDs.contains($0.record.pid) })
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Task resource attribution", systemImage: "list.bullet.rectangle").font(.headline)
+            Text("Task roots are verified by PID and start time; descendant ownership follows the current process tree. Shared and unregistered work stays unassigned.")
+                .font(.caption).foregroundStyle(.secondary)
+            if let diagnostic = snapshot.taskAttributionDiagnostic {
+                Label(diagnostic, systemImage: "exclamationmark.triangle").font(.caption)
+            }
+            if !snapshot.processMetricAvailability.isFresh {
+                Text("Live task resources unavailable. Earlier history may be shown.").font(.caption).foregroundStyle(.orange)
+            }
+            if snapshot.taskResources.isEmpty {
+                Text("No registered tasks. Start local work with the gauge-task launcher to identify its resource use.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            ForEach(snapshot.taskResources) { task in
+                DisclosureGroup {
+                    if !task.history.isEmpty {
+                        TrendChartView(title: "Task averaged CPU — core-equivalents (10 minutes)", metric: .cpu,
+                                       samples: task.history, tint: .blue, provenance: .macOSSampled, periodLabel: "Last ten minutes")
+                        TrendChartView(title: "Task aggregate RSS (10 minutes)", metric: .memory,
+                                       samples: task.history, tint: .purple, provenance: .macOSSampled, periodLabel: "Last ten minutes")
+                    }
+                    ForEach(task.processes) { process in
+                        Text("\(process.record.commandName) · PID \(process.record.pid) · \(GaugeFormatter.percent(process.record.cpuPercent)) · \(GaugeFormatter.memory(process.record.memoryBytes)) RSS")
+                            .font(.caption).textSelection(.enabled)
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(task.application) · \(task.label)").font(.callout.weight(.medium))
+                        Text(task.status).font(.caption).foregroundStyle(.secondary)
+                        if let progress = task.progress { Text(progress).font(.caption) }
+                        if snapshot.processMetricAvailability.isFresh && !task.processes.isEmpty {
+                            Text("\(GaugeFormatter.percent(task.cpuPercent)) averaged CPU · \(GaugeFormatter.memory(task.memoryBytes)) RSS · \(task.processes.count) processes")
+                                .font(.caption).monospacedDigit()
+                        }
+                    }
+                }
+            }
+            ForEach(unassigned) { group in
+                HStack {
+                    Text("\(group.name) · shared / unattributed")
+                    Spacer()
+                    Text(snapshot.processMetricAvailability.isFresh
+                         ? "\(GaugeFormatter.percent(group.totalCPUPercent)) · \(GaugeFormatter.memory(group.totalMemoryBytes)) RSS"
+                         : "Live metrics unavailable")
+                }.font(.caption)
+            }
+            Text("CPU is a decaying average over up to a minute; 100% is one core. RSS can count shared memory more than once. Reported progress is evidence of advancement, not a guarantee that a job is healthy. History stays in memory for 10 minutes.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("dashboard.taskResources")
     }
 }

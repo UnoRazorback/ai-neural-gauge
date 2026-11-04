@@ -157,3 +157,7 @@ The reporter is not a daemon, login item, or independent background service. It 
 The independent product roadmap is in [ROADMAP.md](ROADMAP.md), informed by a feature-level review in [docs/research/comparable-products-2026-07.md](docs/research/comparable-products-2026-07.md). No competitor code or assets were copied.
 
 AI Neural Gauge is available under the [MIT License](LICENSE). Copyright © 2026 Scott Ray.
+
+## Task attribution
+
+Use the opt-in [`gauge-task` launcher](docs/task-attribution.md) for new local jobs. The dashboard can attribute verified process trees, including generic database/compression workers, to a task and show reported progress and a short resource timeline. Other application work stays explicitly shared/unattributed.

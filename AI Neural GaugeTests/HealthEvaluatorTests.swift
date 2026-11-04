@@ -83,7 +83,7 @@ final class HealthEvaluatorTests: XCTestCase {
 
         XCTAssertEqual(assessment.severity, .heavy)
         XCTAssertEqual(assessment.primaryExplanationCategory, .memoryPressureCritical)
-        XCTAssertTrue(assessment.primaryExplanation.contains("correlated with"))
+        XCTAssertTrue(assessment.primaryExplanation.contains("does not establish which task caused it"))
     }
 
     func testSeriousThermalStateIsHeavy() {

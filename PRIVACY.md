@@ -78,3 +78,11 @@ The current App Sandbox compatibility evidence is documented in
 ## Questions
 
 Privacy issues should be reported through the repository issue tracker without attaching private prompts, session logs, browser history, or full process listings.
+
+## Opt-in local task attribution
+
+The `scripts/gauge-task` launcher writes version, random task UUID, a user-selected generic label (80 characters maximum), application category, root PID and start time, heartbeat, lifecycle state, and optional numeric progress counts. It never writes the command, command arguments, working directory, progress-file path, prompts, or output. Labels are visible to local users with access to the metadata directory; choose labels accordingly.
+
+Metadata lives in `~/Library/Application Support/AI Neural Gauge/Tasks`, in atomically replaced UUID-named JSON files (4 KB maximum). The launcher creates private files and a private directory. The app reads at most 256 files, ignores malformed or symbolic-link files, and removes decodable UUID-named records older than 10 minutes on its next refresh. If the app is not running, files remain until its next refresh or manual removal. Heartbeats older than 30 seconds lose live attribution. Disabling monitoring stops reads and cleanup.
+
+The app verifies the root PID's start time before following the current parent chain. Overlapping registered trees remain unassigned where ownership is ambiguous. Attribution is process-tree evidence, not proof of productive work. Reparented or detached workers cannot reliably be followed. General application overhead and jobs launched without the wrapper stay shared/unattributed. Task progress is reported by the job and is not inferred from CPU use. Resource histories are retained only in memory for 10 minutes. No task metadata or resource history is sent over the network.

@@ -56,8 +56,8 @@ struct ProcessGroupsView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                metric(GaugeFormatter.percent(group.totalCPUPercent), label: "CPU core-equivalents")
-                                metric(GaugeFormatter.memory(group.totalMemoryBytes), label: "memory")
+                                metric(GaugeFormatter.percent(group.totalCPUPercent), label: "averaged CPU")
+                                metric(GaugeFormatter.memory(group.totalMemoryBytes), label: "RSS")
                             }
                         }
                         .padding(14)
@@ -101,8 +101,8 @@ struct ProcessGroupsView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            metric(GaugeFormatter.percent(process.record.cpuPercent), label: "per-core CPU")
-            metric(GaugeFormatter.memory(process.record.memoryBytes), label: "memory")
+            metric(GaugeFormatter.percent(process.record.cpuPercent), label: "averaged CPU")
+            metric(GaugeFormatter.memory(process.record.memoryBytes), label: "RSS")
         }
         .padding(.vertical, 8)
         .accessibilityElement(children: .combine)

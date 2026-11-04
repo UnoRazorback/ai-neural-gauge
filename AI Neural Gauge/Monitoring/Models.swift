@@ -130,7 +130,7 @@ public enum DiagnosticMetric: String, CaseIterable, Sendable {
     public var provenance: MetricProvenance {
         switch self {
         case .ollamaModel, .lmStudioModel, .llamaCppModel: .backendReported
-        case .processClassification, .browserClassification, .codexSession, .claudeSession: .estimated
+        case .memoryPressure, .processClassification, .browserClassification, .codexSession, .claudeSession: .estimated
         default: .macOSSampled
         }
     }
@@ -219,6 +219,8 @@ public enum ProcessMetricAvailability: Equatable, Sendable {
 }
 
 public struct DashboardSnapshot: Equatable, Sendable {
+    public var taskResources: [TaskResourceSample] = []
+    public var taskAttributionDiagnostic: String? = nil
     public let timestamp: Date
     public let isAvailable: Bool
     public let health: SystemHealthSnapshot
@@ -318,7 +320,7 @@ public struct DashboardSnapshot: Equatable, Sendable {
     )
 
     public func replacing(history: [HistorySample]) -> DashboardSnapshot {
-        DashboardSnapshot(
+        var copy = DashboardSnapshot(
             timestamp: timestamp,
             isAvailable: isAvailable,
             health: health,
@@ -343,5 +345,8 @@ public struct DashboardSnapshot: Equatable, Sendable {
             processMetricAvailability: processMetricAvailability,
             processMetricsSampledAt: processMetricsSampledAt
         )
+        copy.taskResources = taskResources
+        copy.taskAttributionDiagnostic = taskAttributionDiagnostic
+        return copy
     }
 }

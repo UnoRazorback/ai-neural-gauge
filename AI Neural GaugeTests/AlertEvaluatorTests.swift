@@ -95,7 +95,7 @@ final class AlertEvaluatorTests: XCTestCase {
         XCTAssertEqual(alert?.kind, .criticalMemoryPressure)
         XCTAssertEqual(alert?.severity, .critical)
         XCTAssertEqual(alert?.title, "Critical memory pressure")
-        XCTAssertEqual(alert?.condition, "macOS reported critical memory pressure.")
+        XCTAssertEqual(alert?.condition, "Estimated memory pressure is critical (less than 5% RAM available).")
         XCTAssertEqual(
             alert?.suggestedAction,
             "Close an unused model or memory-heavy app to reduce pressure and avoid further slowdown."
