@@ -50,7 +50,7 @@ verify_toolchain() {
     local version_output
     version_output="$("${DEVELOPER_DIR}/usr/bin/xcodebuild" -version)"
     release_xcode_version_matches "${version_output}" ||
-        fail "release requires Xcode 27.0 build 27A266a"
+        fail "release requires $(release_xcode_requirement)"
 
     echo "Using ${version_output//$'\n'/, }"
 }

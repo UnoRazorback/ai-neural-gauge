@@ -29,10 +29,16 @@ resolve_release_developer_dir() {
     /usr/bin/xcode-select -p
 }
 
+readonly RELEASE_XCODE_VERSION="27.1"
+readonly RELEASE_XCODE_BUILD="27A9275"
+
+release_xcode_requirement() {
+    printf 'Xcode %s build %s' "${RELEASE_XCODE_VERSION}" "${RELEASE_XCODE_BUILD}"
+}
+
 release_xcode_version_matches() {
     local version_output="$1"
-    grep -Fqx "Xcode 27.0" <<<"${version_output}" &&
-        grep -Fqx "Build version 27A266a" <<<"${version_output}"
+    [[ "${version_output}" == "Xcode ${RELEASE_XCODE_VERSION}"$'\n'"Build version ${RELEASE_XCODE_BUILD}" ]]
 }
 
 configure_release_developer_dir() {

@@ -37,7 +37,7 @@ verify_toolchain() {
     local version_output
     version_output="$("${DEVELOPER_DIR}/usr/bin/xcodebuild" -version)"
     release_xcode_version_matches "${version_output}" ||
-        fail "release verification requires Xcode 27.0 build 27A266a"
+        fail "release verification requires $(release_xcode_requirement)"
 }
 
 ALLOW_ADHOC=false

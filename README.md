@@ -34,24 +34,24 @@ AI Neural Gauge is a private, local-first macOS menu-bar monitor for understandi
 
 - Apple-silicon Mac (`arm64`).
 - macOS 13.0 or later.
-- To build: Xcode 27.0, exactly build `27A266a`.
+- To build: Xcode 27.1, exactly build `27A9275`.
 
 The release scripts use `DEVELOPER_DIR` when supplied, then
 `XCODE_BETA_PATH`, then the active developer directory from `xcode-select`.
 For example:
 
 ```bash
-DEVELOPER_DIR="/Applications/Xcode-beta.app/Contents/Developer" \
+DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer" \
 xcodebuild -version
 
-DEVELOPER_DIR="/Applications/Xcode-beta.app/Contents/Developer" \
+DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer" \
 xcodebuild build \
   -project "AI Neural Gauge.xcodeproj" \
   -scheme "AI Neural Gauge" \
   -destination "platform=macOS,arch=arm64"
 ```
 
-The version check must print both `Xcode 27.0` and `Build version 27A266a`.
+The version check must print both `Xcode 27.1` and `Build version 27A9275`. The exact pin is centralized in `scripts/release-toolchain.sh` and enforced by both build and verification scripts; update its positive and negative tests when adopting another toolchain.
 
 ## Privacy and local data sources
 
@@ -105,7 +105,7 @@ You can revoke access in **System Settings → Notifications → AI Neural Gauge
 Open `AI Neural Gauge.xcodeproj`, or run the complete unit and UI suite:
 
 ```bash
-DEVELOPER_DIR="/Applications/Xcode-beta.app/Contents/Developer" \
+DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer" \
 xcodebuild test \
   -project "AI Neural Gauge.xcodeproj" \
   -scheme "AI Neural Gauge" \
@@ -118,14 +118,14 @@ Focused unit tests can use the `AI Neural GaugeTests` scheme. Contributions must
 ## Release build
 
 ```bash
-XCODE_BETA_PATH="/Applications/Xcode-beta.app" \
+DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer" \
 scripts/build-release.sh
 
 release_verify_dir="$(mktemp -d /tmp/ai-neural-gauge-release-verify.XXXXXX)"
 ditto -x -k \
   "dist/AI-Neural-Gauge-0.3.1-5.zip" \
   "$release_verify_dir"
-XCODE_BETA_PATH="/Applications/Xcode-beta.app" \
+DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer" \
 scripts/verify-release.sh \
   "$release_verify_dir/AI-Neural-Gauge-0.3.1-5/AI Neural Gauge.app"
 ```
