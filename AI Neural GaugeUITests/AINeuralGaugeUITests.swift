@@ -20,10 +20,7 @@ final class AINeuralGaugeUITests: XCTestCase {
         XCTAssertTrue(text.contains("Database refresh"), text)
         XCTAssertTrue(text.contains("verified process tree"))
         XCTAssertTrue(text.contains("3 / 10 units reported"))
-        let screenshot = XCTAttachment(screenshot: app.windows["dashboard"].screenshot())
-        screenshot.name = "Task attribution dashboard"
-        screenshot.lifetime = .keepAlways
-        XCTContext.runActivity(named: "Task attribution dashboard") { $0.add(screenshot) }
+
     }
 
     override func setUpWithError() throws {
